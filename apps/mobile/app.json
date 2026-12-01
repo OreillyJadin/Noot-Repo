@@ -53,7 +53,7 @@
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#F4F2EC"
+        "backgroundColor": "#2E342D"
       },
       "permissions": [
         "android.permission.USE_BIOMETRIC",
@@ -76,10 +76,10 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#F4F2EC",
+          "backgroundColor": "#2E342D",
           "dark": {
             "image": "./assets/splash-icon.png",
-            "backgroundColor": "#161C16"
+            "backgroundColor": "#2E342D"
           }
         }
       ],
