@@ -9,6 +9,21 @@ test('the list has no duplicates and no degree suffixes', () => {
   for (const n of names) assert.doesNotMatch(n, /, B[A-Z]/, n);
 });
 
+test('workbook majors have categories and the first Economics row wins', () => {
+  assert.deepEqual(UA_MAJORS[0], { name: 'Undeclared', college: '', category: '' });
+  assert.ok(UA_MAJORS.slice(1).every(({ college, category }) => college && category));
+  assert.deepEqual(searchMajors('Economics'), [
+    { name: 'Economics', college: 'Business', category: 'Business & Economics' },
+  ]);
+  assert.deepEqual(searchMajors('Early Childhood Special Education'), []);
+});
+
+test('includes the catalog’s Artificial Intelligence major', () => {
+  assert.deepEqual(searchMajors('Artificial Intelligence'), [
+    { name: 'Artificial Intelligence', college: 'Engineering', category: 'Engineering & Computing' },
+  ]);
+});
+
 test('blank query returns nothing', () => {
   assert.deepEqual(searchMajors('   '), []);
 });

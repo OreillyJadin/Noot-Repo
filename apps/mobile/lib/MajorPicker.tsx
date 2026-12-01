@@ -2,7 +2,7 @@
 //
 // The old field had a search icon but was a plain text box, so "CS", "Comp Sci" and
 // "Computer Science" were all storable. You can now only pick a real major. Searching is
-// local (92 entries, no network). Used by student signup (student_profile) and tutor step 2 (t2).
+// local (no network). Used by student signup (student_profile) and tutor onboarding.
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
 import { searchMajors } from '@noot/core';
