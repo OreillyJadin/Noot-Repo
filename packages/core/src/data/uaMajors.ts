@@ -42,7 +42,6 @@ export const UA_MAJORS: readonly Major[] = [
   { name: "Dance", college: "Arts & Sciences", category: "Arts, Design & Media" },
   { name: "Data Science", college: "Arts & Sciences", category: "Natural Sciences & Math" },
   { name: "Early Childhood Education", college: "Human Environmental Sciences", category: "Education" },
-  { name: "Early Childhood Special Education", college: "Education", category: "Education" },
   { name: "Economics", college: "Business", category: "Business & Economics" },
   { name: "Educational Neuroscience", college: "Education", category: "Education" },
   { name: "Electrical Engineering", college: "Engineering", category: "Engineering & Computing" },
