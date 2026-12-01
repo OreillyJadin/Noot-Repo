@@ -15,7 +15,13 @@ test('workbook majors have categories and the first Economics row wins', () => {
   assert.deepEqual(searchMajors('Economics'), [
     { name: 'Economics', college: 'Business', category: 'Business & Economics' },
   ]);
-  assert.deepEqual(searchMajors('Artificial Intelligence'), []);
+  assert.deepEqual(searchMajors('Early Childhood Special Education'), []);
+});
+
+test('includes the catalog’s Artificial Intelligence major', () => {
+  assert.deepEqual(searchMajors('Artificial Intelligence'), [
+    { name: 'Artificial Intelligence', college: 'Engineering', category: 'Engineering & Computing' },
+  ]);
 });
 
 test('blank query returns nothing', () => {

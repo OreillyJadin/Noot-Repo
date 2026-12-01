@@ -1,6 +1,7 @@
 // University of Alabama undergraduate majors (tracker ST1 / D3).
 //
 // SOURCE: UA Majors by Category (2026–27) workbook, "Majors" sheet.
+// Artificial Intelligence source: https://catalog.ua.edu/programs/
 // Degree variants are merged by name, keeping the first row's college and category.
 // "Undeclared" is added by hand.
 //
@@ -24,6 +25,7 @@ export const UA_MAJORS: readonly Major[] = [
   { name: "Applied Liberal Arts and Sciences", college: "Arts & Sciences (New College)", category: "Social Sciences & Humanities" },
   { name: "Architectural Engineering", college: "Engineering", category: "Engineering & Computing" },
   { name: "Art History", college: "Arts & Sciences", category: "Social Sciences & Humanities" },
+  { name: "Artificial Intelligence", college: "Engineering", category: "Engineering & Computing" },
   { name: "Biology", college: "Arts & Sciences", category: "Natural Sciences & Math" },
   { name: "Business Cyber Security", college: "Business", category: "Business & Economics" },
   { name: "Business Statistics", college: "Business", category: "Business & Economics" },
