@@ -18,7 +18,7 @@ export async function updateConfirmedBookingRaiseOnly(
 ): Promise<{ data: RefundWriteRow | null; error: { message: string } | null }> {
   const refundStatus = refundPercent > 0 ? 'refunded' : 'not_refunded';
   const payload = guard?.clearLock
-    ? { ...base, settlement_locked_at: null, settlement_lock_id: null }
+    ? { ...base, settlement_locked_at: null, settlement_lock_id: null, settlement_intent: null }
     : base;
   const applyGuard = <T extends { eq: (col: string, val: unknown) => T }>(query: T): T => {
     let q = query;

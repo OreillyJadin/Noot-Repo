@@ -53,45 +53,139 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
     try {
       if (action === 'resolve' && outcome) {
         const { data: booking, error: bookingError } = await db.from('bookings')
-          .select('id, tutor_id, status, dispute_status, scheduled_at, duration_minutes, stripe_payment_intent_id, stripe_transfer_id, payout_failed_at, tutor_payout_amount, price, created_at')
+          .select('id, student_id, tutor_id, status, no_show_party, dispute_status, scheduled_at, duration_minutes, stripe_payment_intent_id, stripe_transfer_id, payout_failed_at, tutor_payout_amount, price, created_at')
           .eq('id', bookingId).maybeSingle();
         if (bookingError) throw bookingError;
         if (!booking) return Response.json({ error: 'booking not found' }, { status: 404, headers: cors });
         if (booking.dispute_status !== 'flagged') {
           return Response.json({ error: 'Only flagged sessions can be settled with an outcome' }, { status: 409, headers: cors });
         }
+
+        const alreadyMatchesNoShow =
+          booking.status === 'no_show'
+          && ((outcome === 'tutor_no_show' && booking.no_show_party === 'tutor')
+            || (outcome === 'student_no_show' && booking.no_show_party === 'student'));
+        const alreadyMatchesCompleted =
+          outcome === 'completed'
+          && booking.status === 'completed'
+          && !booking.payout_failed_at
+          && (Number(booking.price) <= 0 || booking.stripe_payment_intent_id?.startsWith('sim_pi_') || !!booking.stripe_transfer_id);
+
+        if (alreadyMatchesNoShow || alreadyMatchesCompleted) {
+          const { data: updated, error: resolveErr } = await db.from('bookings').update({
+            dispute_status: 'resolved',
+            dispute_resolution: outcome,
+            settlement_locked_at: null,
+            settlement_lock_id: null,
+            settlement_intent: null,
+          }).eq('id', bookingId).eq('dispute_status', 'flagged')
+            .select('id, dispute_status, student_id, tutor_id').maybeSingle();
+          if (resolveErr) return Response.json({ error: resolveErr.message }, { status: 400, headers: cors });
+          if (!updated) return Response.json({ error: 'This session is already resolved.' }, { status: 409, headers: cors });
+          finalized = true;
+          await logAdminAction(db, {
+            actorId: user.id,
+            action: 'dispute.resolve',
+            targetType: 'booking',
+            targetId: bookingId,
+            details: {
+              dispute_status: updated.dispute_status,
+              resolution: resolution ?? null,
+              outcome,
+              student_id: updated.student_id,
+              tutor_id: updated.tutor_id,
+            },
+          });
+          return Response.json({
+            ok: true,
+            disputeStatus: updated.dispute_status,
+            outcome,
+            status: booking.status,
+          }, { headers: cors });
+        }
+
         const expectedStatus = outcome === 'completed' && booking.status === 'completed' ? 'completed' : 'confirmed';
         lockId = await acquireSettlementLock(db, bookingId, {
+          intent: outcome,
           expectedStatus,
           expectedDisputeStatus: 'flagged',
         });
         if (!lockId) {
           return Response.json({ error: 'This session is already being settled or resolved.' }, { status: 409, headers: cors });
         }
+
+        const extraTerminalPatch = {
+          dispute_status: 'resolved',
+          dispute_resolution: outcome,
+        };
         const result = outcome === 'completed'
-          ? await completeBooking(db, url, booking, undefined, { expectedDisputeStatus: 'flagged', heldLockId: lockId })
+          ? await completeBooking(db, url, booking, undefined, {
+            expectedDisputeStatus: 'flagged',
+            heldLockId: lockId,
+            clearLockOnTerminal: true,
+            extraTerminalPatch,
+          })
           : await settleNoShow(db, bookingId, outcome === 'tutor_no_show' ? 'tutor' : 'student', undefined, {
             expectedDisputeStatus: 'flagged',
             heldLockId: lockId,
+            clearLockOnTerminal: true,
+            extraTerminalPatch,
           });
-        if (result.status !== 200) return Response.json(result.body, { status: result.status, headers: cors });
+        if (result.status !== 200) {
+          if (result.status === 502) {
+            finalized = true;
+            await logAdminAction(db, {
+              actorId: user.id,
+              action: 'dispute.resolve',
+              targetType: 'booking',
+              targetId: bookingId,
+              details: {
+                dispute_status: 'resolved',
+                resolution: resolution ?? null,
+                outcome,
+                payout_failed: true,
+                student_id: booking.student_id,
+                tutor_id: booking.tutor_id,
+              },
+            });
+          }
+          return Response.json(result.body, { status: result.status, headers: cors });
+        }
+        finalized = true;
         settlementBody = result.body;
+
+        await logAdminAction(db, {
+          actorId: user.id,
+          action: 'dispute.resolve',
+          targetType: 'booking',
+          targetId: bookingId,
+          details: {
+            dispute_status: 'resolved',
+            resolution: resolution ?? null,
+            outcome,
+            student_id: booking.student_id,
+            tutor_id: booking.tutor_id,
+          },
+        });
+
+        return Response.json({
+          ok: true,
+          disputeStatus: 'resolved',
+          outcome,
+          ...(settlementBody ?? {}),
+        }, { headers: cors });
       }
 
       const patch = action === 'flag'
         ? { dispute_status: 'flagged', dispute_reason: reason ?? null }
         : {
           dispute_status: 'resolved',
-          dispute_resolution: outcome ?? resolution ?? null,
-          ...(lockId ? { settlement_locked_at: null, settlement_lock_id: null } : {}),
+          dispute_resolution: resolution ?? null,
         };
 
       let updateQuery = db.from('bookings').update(patch).eq('id', bookingId);
       if (action === 'flag') {
         updateQuery = updateQuery.or(settlementUnlockedFilter());
-      } else if (action === 'resolve' && outcome) {
-        updateQuery = updateQuery.eq('dispute_status', 'flagged');
-        if (lockId) updateQuery = updateQuery.eq('settlement_lock_id', lockId);
       }
       const { data: updated, error } = await updateQuery.select('id, dispute_status, student_id, tutor_id').maybeSingle();
       if (error) return Response.json({ error: error.message }, { status: 400, headers: cors });
@@ -100,10 +194,7 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
           const { data: exists } = await db.from('bookings').select('id').eq('id', bookingId).maybeSingle();
           if (exists) return Response.json({ error: 'This session is currently being settled.' }, { status: 409, headers: cors });
         }
-        return Response.json(
-          { error: lockId ? 'This session is already resolved.' : 'booking not found' },
-          { status: lockId ? 409 : 404, headers: cors },
-        );
+        return Response.json({ error: 'booking not found' }, { status: 404, headers: cors });
       }
       finalized = true;
 
@@ -115,7 +206,6 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
         details: {
           dispute_status: updated.dispute_status,
           ...(action === 'flag' ? { reason: reason ?? null } : { resolution: resolution ?? null }),
-          ...(outcome ? { outcome } : {}),
           student_id: updated.student_id,
           tutor_id: updated.tutor_id,
         },
@@ -124,7 +214,6 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
       return Response.json({
         ok: true,
         disputeStatus: updated.dispute_status,
-        ...(outcome ? { outcome, ...(settlementBody ?? {}) } : {}),
       }, { headers: cors });
     } finally {
       if (lockId && !finalized) await releaseSettlementLock(db, bookingId, lockId);

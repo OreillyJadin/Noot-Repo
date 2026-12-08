@@ -185,6 +185,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
     }
 
     const lockId = await acquireSettlementLock(db, bookingId, {
+      intent: 'cancelled',
       expectedDisputeStatus: 'none',
       requireNoOpenClaims: true,
     });
@@ -195,6 +196,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
       );
     }
     let finalized = false;
+    let touchedStripe = false;
 
     try {
       // Compute refund percent per the cancellation policy.
@@ -280,6 +282,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
             const owed = refundOwedCents(charge, refunded, refundPercent);
             const refundedAfter = refunded + owed;
             if (owed > 0) {
+              touchedStripe = true;
               await stripe.refunds.create(
                 {
                   charge: charge.id,
@@ -292,8 +295,12 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
             refundPercent = Math.max(refundPercent, chargeRefundPercent(charge, refundedAfter));
             refundedCents = chargeRefundedCents(charge, refundedAfter);
             chargeId = charge.id;
-            if (refundPercent < 100) await payLateCancelTutor(charge);
+            if (refundPercent < 100) {
+              touchedStripe = true;
+              await payLateCancelTutor(charge);
+            }
           } else {
+            touchedStripe = true;
             if (refundPercent === 100) {
               await stripe.paymentIntents.cancel(pi, {}, { idempotencyKey: `cancel_${bookingId}` });
             } else {
@@ -371,7 +378,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
         { headers: cors },
       );
     } finally {
-      if (!finalized) await releaseSettlementLock(db, bookingId, lockId);
+      if (!finalized) await releaseSettlementLock(db, bookingId, lockId, { clearIntent: !touchedStripe });
     }
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 400, headers: cors });

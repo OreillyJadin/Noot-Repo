@@ -10,6 +10,8 @@ export type NoShowParty = 'student' | 'tutor';
 export type SettleNoShowOptions = {
   expectedDisputeStatus?: 'none' | 'flagged';
   heldLockId?: string;
+  clearLockOnTerminal?: boolean;
+  extraTerminalPatch?: Record<string, unknown>;
 };
 
 export async function settleNoShow(
@@ -33,18 +35,28 @@ export async function settleNoShow(
     return { status: 409, body: { error: 'This session is under review by the noot team.' } };
   }
 
+  const intent = party === 'tutor' ? 'tutor_no_show' : 'student_no_show';
   let ownedLockId: string | null = null;
   let lockId: string | null = options?.heldLockId ?? null;
   if (!lockId) {
-    ownedLockId = await acquireSettlementLock(db, bookingId, { expectedDisputeStatus });
+    ownedLockId = await acquireSettlementLock(db, bookingId, {
+      intent,
+      expectedDisputeStatus,
+    });
     if (!ownedLockId) {
       return { status: 409, body: { error: 'This session was already completed or cancelled.' } };
     }
     lockId = ownedLockId;
   }
 
-  const writeGuard = { disputeStatus: expectedDisputeStatus, lockId, clearLock: !!ownedLockId };
+  const writeGuard = {
+    disputeStatus: expectedDisputeStatus,
+    lockId,
+    clearLock: !!(ownedLockId || options?.clearLockOnTerminal),
+  };
+  const extraPatch = options?.extraTerminalPatch ?? {};
   let finalized = false;
+  let touchedStripe = false;
 
   const tutorNoShow = party === 'tutor';
   let refundPercent = tutorNoShow ? 100 : 0;
@@ -85,6 +97,7 @@ export async function settleNoShow(
               stripe_charge_id: chargeId,
               stripe_transfer_id: transferId,
               payout_failed_at: failedAt,
+              ...extraPatch,
             }, refundPercent, refundedCents, writeGuard);
             if (flagError) console.error('settle-no-show: payout failure status update failed', bookingId, flagError.message);
             if (!flagged) {
@@ -121,6 +134,7 @@ export async function settleNoShow(
           if (tutorNoShow) {
             owed = refundOwedCents(charge, refunded, targetPercent);
             if (owed > 0) {
+              touchedStripe = true;
               await stripe.refunds.create(
                 { charge: charge.id, amount: owed, metadata: { booking_id: bookingId, reason: 'tutor_no_show' } },
                 { idempotencyKey: `noshow_refund_${bookingId}` },
@@ -135,10 +149,12 @@ export async function settleNoShow(
               .eq('user_id', booking.tutor_id).maybeSingle();
             const connectId = (prof?.stripe_connect_account_id as string | null | undefined) ?? null;
             await assertPayoutReady(stripeKey, connectId);
+            touchedStripe = true;
             const result = await payNoShowTutor(charge, connectId!);
             if (result) return result;
           }
         } else if (tutorNoShow) {
+          touchedStripe = true;
           await stripe.paymentIntents.cancel(pi, {}, { idempotencyKey: `noshow_cancel_${bookingId}` });
           refundedCents = current.amount;
         } else {
@@ -146,6 +162,7 @@ export async function settleNoShow(
             .eq('user_id', booking.tutor_id).maybeSingle();
           const connectId = (prof?.stripe_connect_account_id as string | null | undefined) ?? null;
           await assertPayoutReady(stripeKey, connectId);
+          touchedStripe = true;
           const captured = await stripe.paymentIntents.capture(
             pi, { expand: ['latest_charge'] }, { idempotencyKey: `noshow_cap_${bookingId}` },
           );
@@ -167,6 +184,7 @@ export async function settleNoShow(
       no_show_party: party,
       stripe_charge_id: chargeId,
       stripe_transfer_id: transferId,
+      ...extraPatch,
     }, refundPercent, refundedCents, writeGuard);
     if (updateError) return { status: 400, body: { error: updateError.message } };
     if (!settled) return { status: 409, body: { error: 'This session was already completed or cancelled.' } };
@@ -188,7 +206,7 @@ export async function settleNoShow(
     };
   } finally {
     if (ownedLockId && !finalized) {
-      await releaseSettlementLock(db, bookingId, ownedLockId);
+      await releaseSettlementLock(db, bookingId, ownedLockId, { clearIntent: !touchedStripe });
     }
   }
 }

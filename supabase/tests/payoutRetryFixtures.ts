@@ -50,18 +50,42 @@ export function payoutBooking() {
     stripe_transfer_id: null as string | null, payout_failed_at: null as string | null,
     stripe_charge_id: null as string | null,
     settlement_locked_at: null as string | null, settlement_lock_id: null as string | null,
+    settlement_intent: null as string | null,
   };
 }
 
 export function payoutDb() {
   const booking = payoutBooking();
   const control = { failWrite: false };
-  const matchesOr = (expr: string) => expr.split(',').some((clause) => {
-    const [col, op, val] = clause.split('.');
+  const matchesAtom = (clause: string) => {
+    const [col, op, ...rest] = clause.split('.');
+    const val = rest.join('.');
     const cur = (booking as Params)[col];
     if (op === 'is' && val === 'null') return cur == null;
+    if (op === 'eq') return cur === val;
     if (op === 'lt') return cur != null && String(cur) < val;
     return false;
+  };
+  const splitTopLevel = (expr: string) => {
+    const parts: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < expr.length; i++) {
+      if (expr[i] === '(') depth++;
+      else if (expr[i] === ')') depth--;
+      else if (expr[i] === ',' && depth === 0) {
+        parts.push(expr.slice(start, i));
+        start = i + 1;
+      }
+    }
+    parts.push(expr.slice(start));
+    return parts;
+  };
+  const matchesOr = (expr: string) => splitTopLevel(expr).some((part) => {
+    if (part.startsWith('and(') && part.endsWith(')')) {
+      return splitTopLevel(part.slice(4, -1)).every(matchesAtom);
+    }
+    return matchesAtom(part);
   });
   const db = {
     from(table: string) {

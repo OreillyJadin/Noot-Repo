@@ -7,6 +7,8 @@ import { acquireSettlementLock, releaseSettlementLock } from './settlementLock.t
 export type CompleteBookingOptions = {
   expectedDisputeStatus?: 'none' | 'flagged';
   heldLockId?: string;
+  clearLockOnTerminal?: boolean;
+  extraTerminalPatch?: Record<string, unknown>;
 };
 
 type BookingToComplete = {
@@ -76,15 +78,22 @@ export async function completeBooking(
   let ownedLockId: string | null = null;
   let lockId: string | null = options?.heldLockId ?? null;
   if (!alreadyComplete && !lockId) {
-    ownedLockId = await acquireSettlementLock(db, bookingId, { expectedDisputeStatus });
+    ownedLockId = await acquireSettlementLock(db, bookingId, {
+      intent: 'completed',
+      expectedDisputeStatus,
+    });
     if (!ownedLockId) {
       return { status: 409, body: { error: CANCELLED_MESSAGE } };
     }
     lockId = ownedLockId;
   }
 
-  const clearLockPatch = ownedLockId ? { settlement_locked_at: null, settlement_lock_id: null } : {};
+  const clearLockPatch = (ownedLockId || options?.clearLockOnTerminal)
+    ? { settlement_locked_at: null, settlement_lock_id: null, settlement_intent: null }
+    : {};
+  const extraPatch = options?.extraTerminalPatch ?? {};
   let finalized = false;
+  let touchedStripe = false;
   let captured = false;
   let transferId: string | null = null;
   let chargeId: string | null = null;
@@ -142,6 +151,7 @@ export async function completeBooking(
 
       await assertPayoutReady(stripeKey, connectId);
 
+      touchedStripe = true;
       const capturedPi = currentPi.status === 'succeeded' ? currentPi : await stripe.paymentIntents.capture(
         pi,
         { expand: ['latest_charge'] },
@@ -173,6 +183,7 @@ export async function completeBooking(
             stripe_charge_id: chargeId,
             stripe_transfer_id: transferId,
             payout_failed_at: failedAt,
+            ...extraPatch,
             ...clearLockPatch,
           })
           .eq('id', bookingId)
@@ -207,6 +218,7 @@ export async function completeBooking(
         stripe_charge_id: chargeId,
         stripe_transfer_id: transferId,
         payout_failed_at: null,
+        ...extraPatch,
         ...clearLockPatch,
       })
       .eq('id', bookingId)
@@ -226,7 +238,7 @@ export async function completeBooking(
     return { status: 200, body: { status: 'completed', captured, transferId, ...(alreadyComplete ? { alreadyComplete: true } : {}) } };
   } finally {
     if (ownedLockId && !finalized) {
-      await releaseSettlementLock(db, bookingId, ownedLockId);
+      await releaseSettlementLock(db, bookingId, ownedLockId, { clearIntent: !touchedStripe });
     }
   }
 }
