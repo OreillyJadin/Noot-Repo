@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser } from '../_shared/auth.ts';
 import { fetchAttendance, classifyAttendance } from '../_shared/daily.ts';
 import { settleNoShow } from '../_shared/settleNoShow.ts';
+import { releaseSettlementLock, settlementAcquirableFilter, settlementUnlockedFilter } from '../_shared/settlementLock.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
 
 const cors = {
@@ -82,24 +83,54 @@ serveWithErrorReporting('contest-session-claim', async (req: Request) => {
         tutorSeconds: snapshot.tutor_seconds ?? 0,
       }) : null;
       const clearEvidence = attendance !== null && accusedSeconds === 0 && reporterSeconds >= 300;
+      const lockId = clearEvidence ? crypto.randomUUID() : null;
+      const intent = booking.no_show_claim_party === 'tutor' ? 'tutor_no_show' : 'student_no_show';
       const patch = {
         no_show_contested_at: checkedAt,
         no_show_contest_note: note || null,
         attendance: snapshot,
-        ...(!clearEvidence ? {
-          dispute_status: 'flagged',
-          dispute_reason: `No-show contested: ${note}`.slice(0, 400),
-        } : {}),
+        ...(clearEvidence
+          ? { settlement_locked_at: checkedAt, settlement_lock_id: lockId, settlement_intent: intent }
+          : {
+            dispute_status: 'flagged',
+            dispute_reason: `No-show contested: ${note}`.slice(0, 400),
+          }),
       };
       const { data: updated, error: updateError } = await db.from('bookings').update(patch)
         .eq('id', bookingId).eq('status', 'confirmed').eq('dispute_status', 'none')
         .eq('no_show_claimed_at', claimAt).is('no_show_contested_at', null)
+        .or(clearEvidence ? settlementAcquirableFilter(intent) : settlementUnlockedFilter())
         .select('id').maybeSingle();
       if (updateError) throw updateError;
       if (!updated) return Response.json({ error: 'This claim is no longer open' }, { status: 409, headers: cors });
-      if (clearEvidence) {
-        const result = await settleNoShow(db, bookingId, booking.no_show_claim_party);
-        return Response.json(result.body, { status: result.status, headers: cors });
+      if (clearEvidence && lockId) {
+        let settled = false;
+        try {
+          const result = await settleNoShow(db, bookingId, booking.no_show_claim_party, undefined, {
+            expectedDisputeStatus: 'none',
+            heldLockId: lockId,
+            clearLockOnTerminal: true,
+          });
+          if (result.terminalCommitted) {
+            settled = true;
+          }
+          return Response.json(result.body, { status: result.status, headers: cors });
+        } finally {
+          if (!settled) {
+            // Route failed clear-evidence settlement to admin review instead of
+            // stranding the booking in confirmed/none with no_show_contested_at set.
+            const { error: flagErr } = await db.from('bookings').update({
+              dispute_status: 'flagged',
+              dispute_reason: 'No-show settlement failed after clear-evidence contest; needs admin review',
+              settlement_locked_at: null,
+              settlement_lock_id: null,
+            }).eq('id', bookingId).eq('status', 'confirmed').eq('settlement_lock_id', lockId);
+            if (flagErr) {
+              console.error('contest-session-claim: failed to flag booking after settlement error', bookingId, flagErr.message);
+              await releaseSettlementLock(db, bookingId, lockId);
+            }
+          }
+        }
       }
       await notify(db, booking.student_id, 'Session under review', 'A no-show claim was contested. Our team will review it.', bookingId);
       await notify(db, booking.tutor_id, 'Session under review', 'A no-show claim was contested. Our team will review it.', bookingId);
@@ -121,6 +152,7 @@ serveWithErrorReporting('contest-session-claim', async (req: Request) => {
       dispute_reason: `Student objected to completion: ${note}`.slice(0, 400),
     }).eq('id', bookingId).eq('status', 'confirmed').eq('dispute_status', 'none')
       .eq('completion_claimed_at', completionAt).is('completion_objected_at', null)
+      .or(settlementUnlockedFilter())
       .select('id').maybeSingle();
     if (updateError) throw updateError;
     if (!updated) return Response.json({ error: 'This claim is no longer open' }, { status: 409, headers: cors });

@@ -1,7 +1,21 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import type Stripe from 'https://esm.sh/stripe@16?target=deno';
-import { assertPayoutReady, assertSessionElapsed } from './booking.ts';
+import { assertPayoutReady, assertSessionElapsed, BookingError } from './booking.ts';
 import { payTutor } from './payouts.ts';
+import {
+  acquireSettlementLock,
+  CLEAR_SETTLEMENT_LOCK_PATCH,
+  releaseSettlementLock,
+  type AcquiredSettlementLock,
+} from './settlementLock.ts';
+
+export type CompleteBookingOptions = {
+  expectedDisputeStatus?: 'none' | 'flagged';
+  heldLockId?: string;
+  clearLockOnTerminal?: boolean;
+  extraTerminalPatch?: Record<string, unknown>;
+  onStripeMutated?: () => void;
+};
 
 type BookingToComplete = {
   id: string;
@@ -19,6 +33,8 @@ type BookingToComplete = {
 export type CompleteResult = {
   status: number;
   body: Record<string, unknown>;
+  terminalCommitted?: boolean;
+  preStripeFailure?: boolean;
 };
 
 async function awardInvites(url: string, bookingId: string): Promise<void> {
@@ -41,6 +57,7 @@ export async function completeBooking(
   url: string,
   booking: BookingToComplete,
   stripeClient?: Stripe,
+  options?: CompleteBookingOptions,
 ): Promise<CompleteResult> {
   const bookingId = booking.id;
   const paidSession = Number(booking.price) > 0;
@@ -64,119 +81,203 @@ export async function completeBooking(
   if (alreadyComplete && (!stripeKey || !pi?.startsWith('pi_'))) {
     return { status: 503, body: { error: 'The session payout cannot be retried right now.' } };
   }
+
+  const expectedDisputeStatus = options?.expectedDisputeStatus ?? 'none';
+  let ownedLock: AcquiredSettlementLock | null = null;
+  let lockId: string | null = options?.heldLockId ?? null;
+  if (!alreadyComplete && !lockId) {
+    ownedLock = await acquireSettlementLock(db, bookingId, {
+      intent: 'completed',
+      expectedDisputeStatus,
+    });
+    if (!ownedLock) {
+      return { status: 409, body: { error: CANCELLED_MESSAGE } };
+    }
+    lockId = ownedLock.lockId;
+  }
+
+  const clearLockPatch = (ownedLock || options?.clearLockOnTerminal)
+    ? CLEAR_SETTLEMENT_LOCK_PATCH
+    : {};
+  const extraPatch = options?.extraTerminalPatch ?? {};
+  let finalized = false;
+  let touchedStripe = false;
+  let preStripeFailure = false;
+  const markStripeMutated = () => {
+    touchedStripe = true;
+    options?.onStripeMutated?.();
+  };
   let captured = false;
   let transferId: string | null = null;
   let chargeId: string | null = null;
 
-  if (stripeKey && pi && pi.startsWith('pi_')) {
-    const stripe = stripeClient ?? new (await import('https://esm.sh/stripe@16?target=deno')).default(
-      stripeKey, { apiVersion: '2024-06-20' },
-    );
-    const currentPi = await stripe.paymentIntents.retrieve(pi, { expand: ['latest_charge'] });
+  try {
+    if (stripeKey && pi && pi.startsWith('pi_')) {
+      const stripe = stripeClient ?? new (await import('https://esm.sh/stripe@16?target=deno')).default(
+        stripeKey, { apiVersion: '2024-06-20' },
+      );
+      const currentPi = await stripe.paymentIntents.retrieve(pi, { expand: ['latest_charge'] });
 
-    if (currentPi.status === 'canceled') {
-      if (alreadyComplete) return { status: 409, body: { error: 'This session has no captured payment to pay out.' } };
-      const now = new Date().toISOString();
-      const { data: expiredRows, error: expiredError } = await db
-        .from('bookings')
-        .update({
-          status: 'cancelled',
-          cancelled_at: now,
-          cancelled_from_status: 'confirmed',
-          refund_percent: 100,
-          refund_status: 'refunded',
-          hold_released_at: now,
-        })
-        .eq('id', bookingId)
-        .eq('status', 'confirmed')
-        .select('id');
-      if (expiredError) throw expiredError;
-      if (!expiredRows?.length) {
-        return { status: 409, body: { error: CANCELLED_MESSAGE } };
+      if (currentPi.status === 'canceled') {
+        if (alreadyComplete) {
+          preStripeFailure = true;
+          return {
+            status: 409,
+            body: { error: 'This session has no captured payment to pay out.' },
+            preStripeFailure: true,
+          };
+        }
+        const now = new Date().toISOString();
+        const expiredDisputePatch = options?.extraTerminalPatch
+          ? { ...options.extraTerminalPatch, dispute_resolution: 'hold_expired' }
+          : {};
+        let expiredQuery = db
+          .from('bookings')
+          .update({
+            status: 'cancelled',
+            cancelled_at: now,
+            cancelled_from_status: 'confirmed',
+            refund_percent: 100,
+            refund_status: 'refunded',
+            hold_released_at: now,
+            ...expiredDisputePatch,
+            ...clearLockPatch,
+          })
+          .eq('id', bookingId)
+          .eq('status', 'confirmed')
+          .eq('dispute_status', expectedDisputeStatus);
+        if (lockId) expiredQuery = expiredQuery.eq('settlement_lock_id', lockId);
+        const { data: expiredRows, error: expiredError } = await expiredQuery.select('id');
+        if (expiredError) throw expiredError;
+        if (!expiredRows?.length) {
+          return { status: 409, body: { error: CANCELLED_MESSAGE } };
+        }
+        finalized = true;
+        console.error('complete-session: payment hold expired', bookingId);
+        return {
+          status: 409,
+          body: {
+            error: "The payment hold for this session expired, so the student wasn't charged and the session has been closed.",
+            holdExpired: true,
+          },
+          terminalCommitted: true,
+        };
       }
-      console.error('complete-session: payment hold expired', bookingId);
-      return {
-        status: 409,
-        body: {
-          error: "The payment hold for this session expired, so the student wasn't charged and the session has been closed.",
-          holdExpired: true,
-        },
-      };
-    }
-    if (currentPi.status !== 'succeeded' && (alreadyComplete || currentPi.status !== 'requires_capture')) {
-      return { status: 409, body: { error: 'This session has no captured payment to pay out.' } };
-    }
-
-    const { data: prof } = await db
-      .from('tutor_profiles')
-      .select('stripe_connect_account_id')
-      .eq('user_id', booking.tutor_id)
-      .maybeSingle();
-    const connectId = (prof?.stripe_connect_account_id as string | null | undefined) ?? null;
-
-    await assertPayoutReady(stripeKey, connectId);
-
-    const capturedPi = currentPi.status === 'succeeded' ? currentPi : await stripe.paymentIntents.capture(
-      pi,
-      { expand: ['latest_charge'] },
-      { idempotencyKey: `capture_${bookingId}` },
-    );
-    captured = currentPi.status !== 'succeeded';
-    const charge = typeof capturedPi.latest_charge === 'string'
-      ? await stripe.charges.retrieve(capturedPi.latest_charge) : capturedPi.latest_charge;
-    if (!charge?.id || charge.amount_captured <= 0) throw new Error('Captured session charge missing');
-    chargeId = charge.id;
-
-    const payout = await payTutor({
-      stripe,
-      bookingId,
-      destination: connectId!,
-      payoutCents: Math.round(Number(booking.tutor_payout_amount) * 100),
-      originalPayoutCents: Math.round(Number(booking.tutor_payout_amount) * 100),
-      charge,
-      idempotencyKey: `transfer_${bookingId}`,
-      metadata: { booking_id: bookingId },
-    });
-    transferId = payout.transferId ?? booking.stripe_transfer_id ?? null;
-    if (!payout.complete) {
-      const failedAt = new Date().toISOString();
-      const { data: flagged, error: flagError } = await db
-        .from('bookings')
-        .update({ status: 'completed', stripe_charge_id: chargeId, stripe_transfer_id: transferId, payout_failed_at: failedAt })
-        .eq('id', bookingId)
-        .eq('status', alreadyComplete ? 'completed' : 'confirmed')
-        .select('id');
-      if (flagError) throw flagError;
-      if (!flagged?.length) {
-        await db.from('bookings').update({ payout_failed_at: failedAt }).eq('id', bookingId);
-        console.error('complete-session: captured, transfer failed and the booking left confirmed meanwhile', bookingId, chargeId);
+      if (currentPi.status !== 'succeeded' && (alreadyComplete || currentPi.status !== 'requires_capture')) {
+        preStripeFailure = true;
+        return {
+          status: 409,
+          body: { error: 'This session has no captured payment to pay out.' },
+          preStripeFailure: true,
+        };
       }
-      console.error('complete-session: captured but transfer failed', bookingId, `owed ${payout.shortfallCents}c`, String(payout.error));
-      if (paidSession) await awardInvites(url, bookingId);
-      return {
-        status: 502,
-        body: {
-          error: 'The payment was taken but the payout to the tutor failed. Our team has been notified and will complete it.',
-          captured,
-          payoutFailed: true,
-        },
-      };
+
+      const { data: prof } = await db
+        .from('tutor_profiles')
+        .select('stripe_connect_account_id')
+        .eq('user_id', booking.tutor_id)
+        .maybeSingle();
+      const connectId = (prof?.stripe_connect_account_id as string | null | undefined) ?? null;
+
+      await assertPayoutReady(stripeKey, connectId);
+
+      markStripeMutated();
+      const capturedPi = currentPi.status === 'succeeded' ? currentPi : await stripe.paymentIntents.capture(
+        pi,
+        { expand: ['latest_charge'] },
+        { idempotencyKey: `capture_${bookingId}` },
+      );
+      captured = currentPi.status !== 'succeeded';
+      const charge = typeof capturedPi.latest_charge === 'string'
+        ? await stripe.charges.retrieve(capturedPi.latest_charge) : capturedPi.latest_charge;
+      if (!charge?.id || charge.amount_captured <= 0) throw new Error('Captured session charge missing');
+      chargeId = charge.id;
+
+      const payout = await payTutor({
+        stripe,
+        bookingId,
+        destination: connectId!,
+        payoutCents: Math.round(Number(booking.tutor_payout_amount) * 100),
+        originalPayoutCents: Math.round(Number(booking.tutor_payout_amount) * 100),
+        charge,
+        idempotencyKey: `transfer_${bookingId}`,
+        metadata: { booking_id: bookingId },
+      });
+      transferId = payout.transferId ?? booking.stripe_transfer_id ?? null;
+      if (!payout.complete) {
+        const failedAt = new Date().toISOString();
+        let flagQuery = db
+          .from('bookings')
+          .update({
+            status: 'completed',
+            stripe_charge_id: chargeId,
+            stripe_transfer_id: transferId,
+            payout_failed_at: failedAt,
+            ...clearLockPatch,
+          })
+          .eq('id', bookingId)
+          .eq('status', alreadyComplete ? 'completed' : 'confirmed');
+        if (!alreadyComplete) flagQuery = flagQuery.eq('dispute_status', expectedDisputeStatus);
+        if (lockId) flagQuery = flagQuery.eq('settlement_lock_id', lockId);
+        const { data: flagged, error: flagError } = await flagQuery.select('id');
+        if (flagError) throw flagError;
+        if (!flagged?.length) {
+          await db.from('bookings').update({ payout_failed_at: failedAt }).eq('id', bookingId);
+          console.error('complete-session: captured, transfer failed and the booking left confirmed meanwhile', bookingId, chargeId);
+        } else {
+          finalized = true;
+        }
+        console.error('complete-session: captured but transfer failed', bookingId, `owed ${payout.shortfallCents}c`, String(payout.error));
+        if (paidSession) await awardInvites(url, bookingId);
+        return {
+          status: 502,
+          body: {
+            error: 'The payment was taken but the payout to the tutor failed. Our team has been notified and will complete it.',
+            captured,
+            payoutFailed: true,
+          },
+          terminalCommitted: Boolean(flagged?.length),
+        };
+      }
+    }
+
+    let completeQuery = db
+      .from('bookings')
+      .update({
+        status: 'completed',
+        stripe_charge_id: chargeId,
+        stripe_transfer_id: transferId,
+        payout_failed_at: null,
+        ...extraPatch,
+        ...clearLockPatch,
+      })
+      .eq('id', bookingId)
+      .eq('status', alreadyComplete ? 'completed' : 'confirmed');
+    if (!alreadyComplete) completeQuery = completeQuery.eq('dispute_status', expectedDisputeStatus);
+    if (lockId) completeQuery = completeQuery.eq('settlement_lock_id', lockId);
+    const { data: completedRows, error: upError } = await completeQuery.select('id');
+    if (upError) throw upError;
+    if (!completedRows?.length) {
+      if (captured) console.error('complete-session: captured but the booking left confirmed meanwhile', bookingId);
+      return { status: 409, body: { error: CANCELLED_MESSAGE }, terminalCommitted: false };
+    }
+    finalized = true;
+
+    if (paidSession) await awardInvites(url, bookingId);
+
+    return {
+      status: 200,
+      body: { status: 'completed', captured, transferId, ...(alreadyComplete ? { alreadyComplete: true } : {}) },
+      terminalCommitted: true,
+    };
+  } catch (err) {
+    if (err instanceof BookingError && !touchedStripe) preStripeFailure = true;
+    throw err;
+  } finally {
+    if (ownedLock && !finalized) {
+      await releaseSettlementLock(db, bookingId, ownedLock.lockId, {
+        clearIntent: ownedLock.createdIntent && !touchedStripe && preStripeFailure,
+      });
     }
   }
-
-  const { data: completedRows, error: upError } = await db
-    .from('bookings')
-    .update({ status: 'completed', stripe_charge_id: chargeId, stripe_transfer_id: transferId, payout_failed_at: null })
-    .eq('id', bookingId)
-    .eq('status', alreadyComplete ? 'completed' : 'confirmed')
-    .select('id');
-  if (upError) throw upError;
-  if (!completedRows?.length) {
-    if (captured) console.error('complete-session: captured but the booking left confirmed meanwhile', bookingId);
-    return { status: 409, body: { error: CANCELLED_MESSAGE } };
-  }
-
-  if (paidSession) await awardInvites(url, bookingId);
-
-  return { status: 200, body: { status: 'completed', captured, transferId, ...(alreadyComplete ? { alreadyComplete: true } : {}) } };
 }

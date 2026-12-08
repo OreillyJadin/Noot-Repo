@@ -2,6 +2,12 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { completeBooking, type CompleteResult } from './completeBooking.ts';
 import { fetchAttendance, classifyAttendance } from './daily.ts';
 import { settleNoShow } from './settleNoShow.ts';
+import { BookingError } from './booking.ts';
+import {
+  releaseSettlementLock,
+  settlementExistingIntentFilter,
+  settlementUnlockedFilter,
+} from './settlementLock.ts';
 
 type BookingRow = {
   id: string;
@@ -63,7 +69,8 @@ async function markUnderReview(
     dispute_status: 'flagged',
     dispute_reason: reason,
     attendance: snapshot,
-  }).eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none');
+  }).eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
+    .or(settlementUnlockedFilter());
   if (claimKind === 'no_show') {
     query = query.eq('no_show_claimed_at', booking.no_show_claimed_at).is('no_show_contested_at', null);
   } else {
@@ -167,21 +174,71 @@ export async function autoCompleteBookings(
       await markUnderReview(db, booking, 'Completed with no tutor video attendance', snapshot, claimKind);
       return;
     }
-    let eligibility = db.from('bookings').update({ attendance: snapshot })
-      .eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
-      .is('no_show_claimed_at', null);
-    eligibility = booking.completion_claimed_at
-      ? eligibility.eq('completion_claimed_at', booking.completion_claimed_at)
-      : eligibility.is('completion_claimed_at', null);
-    const { data: ready, error: attendanceError } = await eligibility.select('id').maybeSingle();
-    if (attendanceError) throw attendanceError;
+    const lockId = crypto.randomUUID();
+    const lockNow = new Date();
+    const applyClaimGuards = <T extends { eq: (c: string, v: unknown) => T; is: (c: string, v: unknown) => T }>(q: T) => {
+      let query = q.eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
+        .is('no_show_claimed_at', null);
+      return booking.completion_claimed_at
+        ? query.eq('completion_claimed_at', booking.completion_claimed_at)
+        : query.is('completion_claimed_at', null);
+    };
+    let createdIntent = false;
+    const { data: freshReady, error: freshErr } = await applyClaimGuards(
+      db.from('bookings').update({
+        attendance: snapshot,
+        settlement_locked_at: lockNow.toISOString(),
+        settlement_lock_id: lockId,
+        settlement_intent: 'completed',
+      }),
+    ).or(settlementUnlockedFilter(lockNow)).select('id').maybeSingle();
+    if (freshErr) throw freshErr;
+    let ready = freshReady;
+    if (ready) {
+      createdIntent = true;
+    } else {
+      const { data: inheritedReady, error: inheritedErr } = await applyClaimGuards(
+        db.from('bookings').update({
+          attendance: snapshot,
+          settlement_locked_at: lockNow.toISOString(),
+          settlement_lock_id: lockId,
+        }),
+      ).or(settlementExistingIntentFilter('completed', lockNow)).select('id').maybeSingle();
+      if (inheritedErr) throw inheritedErr;
+      ready = inheritedReady;
+    }
     if (!ready) return;
-    const result = await complete(db, url, booking);
-    if (result.status === 200 && result.body.status === 'completed') completed += 1;
-    else if (result.body.holdExpired === true) holdExpiredCount += 1;
-    else {
-      failed += 1;
-      console.error('auto-complete-sessions: booking was not completed', booking.id);
+    let finalized = false;
+    let stripeMutated = false;
+    let preStripeFailure = false;
+    try {
+      const result = await complete(db, url, booking, undefined, {
+        expectedDisputeStatus: 'none',
+        heldLockId: lockId,
+        clearLockOnTerminal: true,
+        onStripeMutated: () => { stripeMutated = true; },
+      });
+      if (result.preStripeFailure) preStripeFailure = true;
+      if (result.status === 200 && result.body.status === 'completed') {
+        finalized = true;
+        completed += 1;
+      } else if (result.body.holdExpired === true) {
+        finalized = true;
+        holdExpiredCount += 1;
+      } else {
+        if (result.terminalCommitted) finalized = true;
+        failed += 1;
+        console.error('auto-complete-sessions: booking was not completed', booking.id);
+      }
+    } catch (err) {
+      if (err instanceof BookingError && !stripeMutated) preStripeFailure = true;
+      throw err;
+    } finally {
+      if (!finalized) {
+        await releaseSettlementLock(db, booking.id, lockId, {
+          clearIntent: createdIntent && !stripeMutated && preStripeFailure,
+        });
+      }
     }
   };
 
@@ -200,17 +257,67 @@ export async function autoCompleteBookings(
         await markUnderReview(db, booking, 'No-show report contradicted by video attendance', snapshot, 'no_show');
         continue;
       }
-      const { data: stillOpen, error } = await db.from('bookings').update({ attendance: snapshot })
+      const party = booking.no_show_claim_party ?? 'student';
+      const intent = party === 'tutor' ? 'tutor_no_show' : 'student_no_show';
+      const lockId = crypto.randomUUID();
+      const lockNow = new Date();
+      let createdIntent = false;
+      const { data: freshOpen, error: freshErr } = await db.from('bookings').update({
+        attendance: snapshot,
+        settlement_locked_at: lockNow.toISOString(),
+        settlement_lock_id: lockId,
+        settlement_intent: intent,
+      })
         .eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
         .eq('no_show_claimed_at', booking.no_show_claimed_at).is('no_show_contested_at', null)
+        .or(settlementUnlockedFilter(lockNow))
         .select('id').maybeSingle();
-      if (error) throw error;
+      if (freshErr) throw freshErr;
+      let stillOpen = freshOpen;
+      if (stillOpen) {
+        createdIntent = true;
+      } else {
+        const { data: inheritedOpen, error: inheritedErr } = await db.from('bookings').update({
+          attendance: snapshot,
+          settlement_locked_at: lockNow.toISOString(),
+          settlement_lock_id: lockId,
+        })
+          .eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
+          .eq('no_show_claimed_at', booking.no_show_claimed_at).is('no_show_contested_at', null)
+          .or(settlementExistingIntentFilter(intent, lockNow))
+          .select('id').maybeSingle();
+        if (inheritedErr) throw inheritedErr;
+        stillOpen = inheritedOpen;
+      }
       if (!stillOpen) continue;
-      const result = await settleNoShow(db, booking.id, booking.no_show_claim_party ?? 'student');
-      if (result.status === 200) noShowsSettled += 1;
-      else {
-        failed += 1;
-        console.error('auto-complete-sessions: no-show claim settlement failed', booking.id);
+      let finalized = false;
+      let stripeMutated = false;
+      let preStripeFailure = false;
+      try {
+        const result = await settleNoShow(db, booking.id, party, undefined, {
+          expectedDisputeStatus: 'none',
+          heldLockId: lockId,
+          clearLockOnTerminal: true,
+          onStripeMutated: () => { stripeMutated = true; },
+        });
+        if (result.preStripeFailure) preStripeFailure = true;
+        if (result.status === 200) {
+          finalized = true;
+          noShowsSettled += 1;
+        } else {
+          if (result.terminalCommitted) finalized = true;
+          failed += 1;
+          console.error('auto-complete-sessions: no-show claim settlement failed', booking.id);
+        }
+      } catch (err) {
+        if (err instanceof BookingError && !stripeMutated) preStripeFailure = true;
+        throw err;
+      } finally {
+        if (!finalized) {
+          await releaseSettlementLock(db, booking.id, lockId, {
+            clearIntent: createdIntent && !stripeMutated && preStripeFailure,
+          });
+        }
       }
     } catch {
       failed += 1;

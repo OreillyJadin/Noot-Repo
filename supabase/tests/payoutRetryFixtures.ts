@@ -44,30 +44,71 @@ export function payoutStripe(cardCents = 2000, captured = false) {
 
 export function payoutBooking() {
   return {
-    id: 'booking_test', tutor_id: 'tutor_test', status: 'confirmed',
+    id: 'booking_test', tutor_id: 'tutor_test', status: 'confirmed', dispute_status: 'none',
     scheduled_at: new Date(Date.now() - 3 * 3600_000).toISOString(), duration_minutes: 60,
     stripe_payment_intent_id: 'pi_test_session', tutor_payout_amount: 18, price: 20,
     stripe_transfer_id: null as string | null, payout_failed_at: null as string | null,
     stripe_charge_id: null as string | null,
+    settlement_locked_at: null as string | null, settlement_lock_id: null as string | null,
+    settlement_intent: null as string | null,
   };
 }
 
 export function payoutDb() {
   const booking = payoutBooking();
   const control = { failWrite: false };
+  const matchesAtom = (clause: string) => {
+    const [col, op, ...rest] = clause.split('.');
+    const val = rest.join('.');
+    const cur = (booking as Params)[col];
+    if (op === 'is' && val === 'null') return cur == null;
+    if (op === 'eq') return cur === val;
+    if (op === 'lt') return cur != null && String(cur) < val;
+    return false;
+  };
+  const splitTopLevel = (expr: string) => {
+    const parts: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < expr.length; i++) {
+      if (expr[i] === '(') depth++;
+      else if (expr[i] === ')') depth--;
+      else if (expr[i] === ',' && depth === 0) {
+        parts.push(expr.slice(start, i));
+        start = i + 1;
+      }
+    }
+    parts.push(expr.slice(start));
+    return parts;
+  };
+  const matchesOr = (expr: string) => splitTopLevel(expr).some((part) => {
+    if (part.startsWith('and(') && part.endsWith(')')) {
+      return splitTopLevel(part.slice(4, -1)).every(matchesAtom);
+    }
+    return matchesAtom(part);
+  });
   const db = {
     from(table: string) {
-      const filters: [string, unknown][] = [];
+      const checks: (() => boolean)[] = [];
       let patch: Params | null = null;
-      const query = {
+      const query: Params = {
         update(values: Params) { patch = values; return query; },
-        eq(column: string, value: unknown) { filters.push([column, value]); return query; },
-        select() { return patch ? query.execute() : query; },
-        maybeSingle: async () => ({ data: { stripe_connect_account_id: 'acct_test' }, error: null }),
+        eq(column: string, value: unknown) { checks.push(() => (booking as Params)[column] === value); return query; },
+        is(column: string, value: unknown) { checks.push(() => (value === null ? (booking as Params)[column] == null : (booking as Params)[column] === value)); return query; },
+        or(expr: string) { checks.push(() => matchesOr(expr)); return query; },
+        select() { return query; },
+        maybeSingle: async () => {
+          if (table === 'tutor_profiles') return { data: { stripe_connect_account_id: 'acct_test' }, error: null };
+          const res = await query.execute();
+          return { data: Array.isArray(res.data) ? (res.data[0] ?? null) : res.data, error: res.error };
+        },
         execute: async () => {
           assert.equal(table, 'bookings');
-          if (control.failWrite) { control.failWrite = false; return { data: null, error: new Error('Stubbed database failure') }; }
-          if (!filters.every(([key, value]) => (booking as Params)[key] === value)) return { data: [], error: null };
+          if (control.failWrite && patch && 'status' in patch) {
+            control.failWrite = false;
+            return { data: null, error: new Error('Stubbed database failure') };
+          }
+          if (!checks.every((fn) => fn())) return { data: [], error: null };
           Object.assign(booking, patch);
           return { data: [{ id: booking.id }], error: null };
         },

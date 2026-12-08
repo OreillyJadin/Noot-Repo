@@ -10,6 +10,7 @@ import { requireActiveUser } from '../_shared/auth.ts';
 import { BookingError, assertSessionElapsed } from '../_shared/booking.ts';
 import { completeBooking } from '../_shared/completeBooking.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
+import { settlementUnlockedFilter } from '../_shared/settlementLock.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -37,7 +38,7 @@ serveWithErrorReporting('complete-session', async (req: Request) => {
 
     const { data: booking } = await db
       .from('bookings')
-      .select('id, student_id, tutor_id, subject, status, scheduled_at, duration_minutes, stripe_payment_intent_id, stripe_transfer_id, payout_failed_at, tutor_payout_amount, price, created_at, dispute_status, completion_claimed_at')
+      .select('id, student_id, tutor_id, subject, status, scheduled_at, duration_minutes, stripe_payment_intent_id, stripe_transfer_id, payout_failed_at, tutor_payout_amount, price, created_at, dispute_status, completion_claimed_at, no_show_claimed_at')
       .eq('id', bookingId)
       .maybeSingle();
     if (!booking) return Response.json({ error: 'booking not found' }, { status: 404, headers: cors });
@@ -47,6 +48,9 @@ serveWithErrorReporting('complete-session', async (req: Request) => {
     }
     if (booking.status === 'confirmed') {
       assertSessionElapsed(booking.scheduled_at, Number(booking.duration_minutes));
+      if (booking.no_show_claimed_at) {
+        return Response.json({ error: 'A no-show claim is already open for this session.' }, { status: 409, headers: cors });
+      }
       if (booking.completion_claimed_at) {
         return Response.json({
           status: 'completion_pending',
@@ -56,7 +60,9 @@ serveWithErrorReporting('complete-session', async (req: Request) => {
       const claimedAt = new Date().toISOString();
       const { data: claimed, error } = await db.from('bookings').update({ completion_claimed_at: claimedAt })
         .eq('id', bookingId).eq('status', 'confirmed').eq('dispute_status', 'none')
-        .is('completion_claimed_at', null).select('id').maybeSingle();
+        .is('completion_claimed_at', null).is('no_show_claimed_at', null)
+        .or(settlementUnlockedFilter())
+        .select('id').maybeSingle();
       if (error) throw error;
       if (!claimed) return Response.json({ error: 'This session changed. Refresh and try again.' }, { status: 409, headers: cors });
       const { data: tutor } = await db.from('users').select('first_name').eq('id', user.id).maybeSingle();
