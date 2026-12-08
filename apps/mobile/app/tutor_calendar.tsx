@@ -6,20 +6,25 @@
 // An interview the noot team has scheduled with the tutor sits on the same surface in its
 // own colour, and the times it covers are not shown as open (ERR-032).
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, type ScrollView } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen, Body, BandHeader, TabBar, Card, Avatar, Ic, useTheme, useLargeText, TEXT_CAPS } from '@noot/ui';
-import { campusParts, formatCampusSlot, formatCampusTime, api, type Booking, type TutorInterview } from '@noot/core';
+import { campusParts, formatCampusSlot, api, type Booking, type TutorInterview } from '@noot/core';
 import { draftFromBooking } from '../lib/bookingDraft';
 import { useApp } from '../lib/store';
 import { useMe } from '../lib/useMe';
 import { DAYS, MONTHS } from '../lib/data';
-import { isTimeOpen } from '../lib/availability';
+import { fmtSlot, isTimeOpen } from '../lib/availability';
+import { AV_DAYS } from '../lib/weekGrid';
 import { useTabNav } from '../lib/useTabNav';
 import { usePullToRefresh } from '../lib/usePullToRefresh';
 import { INTERVIEW_MINUTES, interviewBlockedSlots, interviewRange } from '../lib/interviewBlock';
+import { CAL_SLOT_MINUTES, calendarTimes, coveredRows, rowFor } from '../lib/calendarRows';
 
-const CAL_TIMES = ['9:00 AM', '10:30 AM', '12:00 PM', '1:30 PM', '3:00 PM', '4:30 PM', '6:00 PM', '7:30 PM'];
+// 8:00 AM to 11:00 PM in half-hour rows; the last row is 10:30 PM.
+const CAL_TIMES = calendarTimes().map(fmtSlot);
+/** Roughly one row plus its gap, for scrolling the day to its first open or booked time. */
+const ROW_STRIDE = 54;
 
 interface CalSession {
   booking: Booking;
@@ -29,11 +34,6 @@ interface CalSession {
   where: string;
   pay: string;
   len: string;
-}
-
-// Format a booking time into the same slot labels the grid renders (CAL_TIMES).
-function slotLabel(d: Date): string {
-  return formatCampusTime(d, false);
 }
 
 // Duration minutes -> friendly length label.
@@ -108,7 +108,10 @@ export default function TutorCalendar() {
           const online = b.sessionType === 'video';
           const student = names[b.studentId];
           const name = `${student?.firstName ?? ''} ${student?.lastName ?? ''}`.trim() || 'Student';
-          (byDay[di] ??= {})[slotLabel(at)] = {
+          // A start that is off the half-hour grid sits on the row it falls in.
+          const row = rowFor(campusParts(at).minutes);
+          if (row == null) continue; // outside the hours the calendar shows
+          (byDay[di] ??= {})[fmtSlot(row)] = {
             booking: b,
             name,
             av: name.charAt(0),
@@ -157,8 +160,9 @@ export default function TutorCalendar() {
   // This grid is a read-only view of the tutor's recurring availability. Editing it here
   // used to be local-only and was silently lost on reload, so it now routes to
   // edit_availability, which persists through api.profile.updateAvailability().
+  // It opens on the weekday selected here (AV_DAYS is Mon-first, dowNum is Sun = 0).
   const editAvailability = () => {
-    router.push('/edit_availability' as never);
+    router.push(`/edit_availability?day=${AV_DAYS[(dayObj.dowNum + 6) % 7]}` as never);
   };
   const pickWeek = (w: number) => {
     setWeek(w);
@@ -168,6 +172,26 @@ export default function TutorCalendar() {
     patchBooking(draftFromBooking(session.booking));
     router.push('/tb2' as never);
   };
+
+  // Rows a longer session runs through after the one it starts on: the card already says
+  // how long it is, so they are left out rather than shown as open or closed.
+  const covered = useMemo(
+    () =>
+      new Set(
+        Object.entries(sessions).flatMap(([label, sess]) => {
+          const start = CAL_TIMES.indexOf(label);
+          return coveredRows(sess.booking.durationMinutes).map((n) => CAL_TIMES[start + n]);
+        }),
+      ),
+    [sessions],
+  );
+
+  // The day's times scroll inside their own area; open it at the first open or booked time.
+  const timesRef = useRef<ScrollView>(null);
+  const firstRow = CAL_TIMES.findIndex((time) => sessions[time] || (openSet.has(time) && !blocked(day, time)) || blocked(day, time));
+  useEffect(() => {
+    timesRef.current?.scrollTo({ y: Math.max(0, firstRow) * ROW_STRIDE, animated: false });
+  }, [day, firstRow]);
 
   const scrollRef = useRef<ScrollView>(null);
   // Re-tapping Calendar snaps back to this-week / default day + scrolls to top.
@@ -266,7 +290,7 @@ export default function TutorCalendar() {
         <View style={styles.summaryRow}>
           <Text style={[styles.summaryText, { color: t.text3 }]}>
             <Text style={[styles.summaryStrong, { color: t.text }]}>{stats.b}</Text> booked ·{' '}
-            <Text style={[styles.summaryStrong, { color: t.text }]}>{stats.o}</Text> open this week
+            <Text style={[styles.summaryStrong, { color: t.text }]}>{(stats.o * CAL_SLOT_MINUTES) / 60}</Text> hr open this week
           </Text>
           <Text onPress={editAvailability} style={[styles.copyLink, { color: t.accent }]}>
             Edit availability
@@ -288,9 +312,15 @@ export default function TutorCalendar() {
             </View>
           </View>
         ) : null}
-        <View style={{ gap: 8 }}>
+        <ScrollView
+          ref={timesRef}
+          nestedScrollEnabled
+          style={[styles.times, { borderColor: t.border }]}
+          contentContainerStyle={styles.timesContent}
+        >
           {CAL_TIMES.map((time) => {
             const s = sessions[time];
+            if (!s && covered.has(time)) return null;
             const isBlocked = blocked(day, time);
             const isOpen = openSet.has(time) && !isBlocked;
             return (
@@ -351,14 +381,14 @@ export default function TutorCalendar() {
                       </Text>
                     </View>
                     <Text style={[styles.openSlotHint, { color: t.text3 }]}>
-                      {isOpen ? 'Tap to close' : 'Tap to open'}
+                      Tap to edit
                     </Text>
                   </Pressable>
                 )}
               </View>
             );
           })}
-        </View>
+        </ScrollView>
 
         <View style={styles.footnote}>
           <View style={{ marginTop: 1 }}>
@@ -391,6 +421,8 @@ const styles = StyleSheet.create({
   summaryStrong: { fontWeight: '700' },
   copyLink: { fontSize: 12.5, fontWeight: '600' },
   dayLabel: { fontSize: 15, fontWeight: '600' },
+  times: { maxHeight: 440, borderWidth: 1, borderRadius: 14 },
+  timesContent: { gap: 8, padding: 10 },
   slotRow: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   slotTime: { width: 60, flexShrink: 0, fontSize: 12, fontWeight: '600', textAlign: 'right' },
   // Large text: the time sits above its slot instead of in a 60pt column.
