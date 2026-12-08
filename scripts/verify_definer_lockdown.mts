@@ -42,7 +42,7 @@ const triggerFns: string[] = [
   'handle_new_user', 'enforce_active_role', 'notify_on_booking', 'notify_on_message',
   'on_ambassador_approved', 'on_ambassador_role_added', 'set_updated_at',
   'set_booking_scheduled_end', 'log_admin_write',
-  'sync_booking_series_first_booking',
+  'sync_booking_series_first_booking', 'enforce_signup_check_rate_limit',
   ...(hasRlsAuto ? ['rls_auto_enable'] : []),
 ]
 // Other locked-down functions, with dummy args of the right types.
@@ -147,37 +147,45 @@ const studentClient = createClient(URL, ANON, { auth: { persistSession: false } 
     `ALLOW signed-out search_courses for pre-signup catalog browsing → ${error?.message ?? `${data?.length ?? 0} hits`}`)
 }
 
-// 4) Rate limit: 30 checks per caller per 10 minutes. A forged cf-connecting-ip is the
-//    bucket key locally only if PostgREST forwards the header into request.headers.
-{
-  const ip = `203.0.113.${10 + Math.floor(Math.random() * 200)}`
-  const limited = createClient(URL, ANON, {
-    auth: { persistSession: false },
-    global: { headers: { 'cf-connecting-ip': ip } },
-  })
-  let succeeded = 0, limitErr: { message?: string } | null = null
-  for (let i = 0; i < 31; i++) {
-    const { error } = await limited.rpc('check_invite_code', { p_code: 'NOOT-ZZZZZZ' })
-    if (error) { limitErr = error; break }
-    succeeded++
+// 4) Rate limit: 30 checks per 10 minutes for signed-out callers regardless of spoofed IP
+//    headers, while signed-in users keep an independent bucket. Clear invite_code_checks
+//    around this block so earlier/later CI verify scripts share a clean bucket.
+await admin.from('invite_code_checks').delete().neq('id', 0)
+try {
+  {
+    let succeeded = 0, limitErr: { message?: string } | null = null
+    for (let i = 0; i < 31; i++) {
+      const ip = `203.0.113.${10 + i}`
+      const limited = createClient(URL, ANON, {
+        auth: { persistSession: false },
+        global: { headers: { 'cf-connecting-ip': ip, 'x-forwarded-for': ip } },
+      })
+      const { error } = await limited.rpc('check_invite_code', { p_code: 'NOOT-ZZZZZZ' })
+      if (error) { limitErr = error; break }
+      succeeded++
+    }
+    step(4, succeeded === 30 && !!limitErr?.message?.includes('Too many invite code checks'),
+      `RATE LIMIT signed-out with rotating forged IP headers: ${succeeded} calls succeeded, call ${succeeded + 1} → ${limitErr?.message ?? 'no error'}`)
   }
-  step(4, succeeded === 30 && !!limitErr?.message?.includes('Too many invite code checks'),
-    `RATE LIMIT at ${ip}: ${succeeded} calls succeeded, call ${succeeded + 1} → ${limitErr?.message ?? 'no error'}`)
-}
-{
-  const ip = `203.0.113.${10 + Math.floor(Math.random() * 200)}`
-  const other = createClient(URL, ANON, {
-    auth: { persistSession: false },
-    global: { headers: { 'cf-connecting-ip': ip } },
-  })
-  const { data, error } = await other.rpc('check_invite_code', { p_code: 'NOOT-ZZZZZZ' })
-  step('4b', !error && data === false, `ALLOW a different caller IP (${ip}) still gets a normal answer → ${error?.message ?? data}`)
-}
-// Which bucket did the header actually land in? client_key is stored per call.
-{
-  const { data: keys } = await admin.from('invite_code_checks').select('client_key')
-  const buckets = [...new Set((keys ?? []).map((r) => r.client_key))]
-  console.log(`note: invite_code_checks client_key buckets seen: ${buckets.join(', ') || '(none)'}`)
+  {
+    const ip = `203.0.113.${200 + Math.floor(Math.random() * 50)}`
+    const other = createClient(URL, ANON, {
+      auth: { persistSession: false },
+      global: { headers: { 'cf-connecting-ip': ip, 'x-forwarded-for': ip } },
+    })
+    const { error } = await other.rpc('check_invite_code', { p_code: 'NOOT-ZZZZZZ' })
+    const { data: authedData, error: authedErr } = await studentClient.rpc('check_invite_code', { p_code: 'NOOT-ZZZZZZ' })
+    step('4b', !!error?.message?.includes('Too many invite code checks') && !authedErr && authedData === false,
+      `DENY another spoofed signed-out header (${ip}) while signed-in user still works → anon: ${error?.message ?? 'ALLOWED'}, student: ${authedErr?.message ?? authedData}`)
+  }
+  // Which bucket did the calls actually land in? client_key is stored per call.
+  {
+    const { data: keys } = await admin.from('invite_code_checks').select('client_key')
+    const buckets = [...new Set((keys ?? []).map((r) => r.client_key))]
+    console.log(`note: invite_code_checks client_key buckets seen: ${buckets.join(', ') || '(none)'}`)
+  }
+} finally {
+  await admin.from('invite_code_checks').delete().neq('id', 0)
 }
 
 // 5) invite_code_checks: readable by the service key; closed to everyone else.
