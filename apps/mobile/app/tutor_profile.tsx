@@ -236,7 +236,9 @@ export default function TutorProfile() {
           <ListRow size="regular" title="Sign out" titleStyle={{ color: t.danger }} onPress={signOutNow} chevron={false} />
           <ListRow size="regular" title={deletingTutorProfile ? 'Deleting…' : 'Delete tutor profile'} titleStyle={{ color: t.danger }} onPress={deletingTutorProfile ? undefined : confirmLeaveTutorRole} chevron={false} />
         </ListSection>
-        <Text style={[styles.footer, { color: t.text3 }]}>noot {versionLabel(Constants.platform?.ios?.buildNumber ?? Constants.expoConfig?.ios?.buildNumber)}</Text>
+        <Text style={[styles.footer, { color: t.text3 }]}>
+          noot {versionLabel(Constants.expoConfig?.version, Constants.platform?.ios?.buildNumber)}
+        </Text>
       </Body>
       <TabBar active={active} onTab={onTab} role={role} />
     </Screen>
