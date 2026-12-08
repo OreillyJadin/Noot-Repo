@@ -2,7 +2,7 @@
 // ProfileTabTutor). Every row here now leads to a real screen or mutation; the old
 // stub-Alert helper is gone (APP_REVIEW_TICKETS.md T12). "Dark mode" is a local visual
 // toggle only (not wired to the real theme yet — that lives in ThemeProvider at the app root).
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, Alert, StyleSheet, type ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { resetToSignedOut } from '../lib/resetToSignedOut';
@@ -47,10 +47,15 @@ export default function TutorProfile() {
   const meYearMajor = [me?.year, me?.major].filter(Boolean).join(' · ') || '—';
   const identitySubtitle = [meYearMajor, gradesVerified ? 'Verified tutor' : null].filter(Boolean).join(' · ');
 
-  // Stripe Connect (payout) status → drives the "Payout account" row + earnings promo.
-  const [payouts, setPayouts] = useState<{ connected: boolean; payoutsEnabled: boolean; detailsSubmitted: boolean } | null>(null);
-  const refreshPayouts = () => api.connect.status().then((s) => setPayouts(s)).catch(() => {});
-  useEffect(() => { void refreshPayouts(); }, [reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [payouts, setPayouts] = useState<Awaited<ReturnType<typeof api.connect.status>> | 'error' | null>(null);
+  const refreshPayouts = useCallback(async () => {
+    try {
+      setPayouts(await api.connect.status());
+    } catch {
+      setPayouts('error');
+    }
+  }, []);
+  useEffect(() => { void refreshPayouts(); }, [reloadKey, refreshPayouts]);
   // Guard against concurrent taps. Each call to onboardingLink() used to be able to create
   // its own Stripe Connect account — the row is reachable while the Edge Function cold
   // starts, and double-tapping orphaned real accounts (APP_REVIEW_TICKETS.md T24). The
@@ -58,11 +63,12 @@ export default function TutorProfile() {
   const [payoutBusy, setPayoutBusy] = useState(false);
   const payoutSub = payoutBusy
     ? 'Opening Stripe…'
-    : payouts?.payoutsEnabled
-    ? 'Connected · payouts enabled'
-    : payouts?.connected
-      ? 'Setup incomplete — finish onboarding'
-      : 'Not connected — set up Stripe';
+    : payouts === 'error' ? 'Could not check status · tap to retry'
+    : !payouts ? 'Checking payout status…'
+    : payouts.payoutsEnabled ? 'Connected · payouts enabled'
+    : payouts.detailsSubmitted ? 'Details submitted · payouts not yet enabled'
+    : payouts.connected ? 'Setup incomplete · finish onboarding'
+    : 'Not connected · set up Stripe';
   const setupPayouts = async () => {
     if (payoutBusy) return;
     setPayoutBusy(true);
@@ -71,6 +77,10 @@ export default function TutorProfile() {
     } finally {
       setPayoutBusy(false);
     }
+  };
+  const retryPayoutStatus = () => {
+    setPayouts(null);
+    void refreshPayouts();
   };
 
   // Live teaching stats + the tutor's own courses (for the "Courses & rates" row).
@@ -192,7 +202,9 @@ export default function TutorProfile() {
         ) : null}
 
         <ListSection label="Earnings">
-          <ListRow size="regular" icon={large ? undefined : 'dollar'} title={stats ? `$${stats.earnedTotal.toFixed(2)} earned` : 'Earnings'} subtitle={payouts?.payoutsEnabled ? 'Payouts enabled — you’re all set' : 'Connect Stripe to start receiving payouts'} onPress={setupPayouts} />
+          <ListRow size="regular" icon={large ? undefined : 'doc'} title="Earnings & payment history" titleLines={0} subtitle={stats ? `$${stats.earnedTotal.toFixed(2)} earned` : undefined} onPress={() => router.push('/history')} />
+          <ListRow size="regular" icon={large ? undefined : 'dollar'} title="Payout account" subtitle={payoutSub} subtitleLines={0}
+            onPress={payouts === 'error' ? retryPayoutStatus : payouts && !payoutBusy ? setupPayouts : undefined} />
         </ListSection>
 
         <ListSection label="Account">
@@ -200,8 +212,6 @@ export default function TutorProfile() {
           <ListRow size="regular" icon={large ? undefined : 'cap'} title="Courses & rates" subtitle={coursesSub} onPress={() => router.push('/edit_rates')} />
           <ListRow size="regular" icon={large ? undefined : 'cal'} title="Availability" subtitle="Set your typical week" onPress={() => router.push('/edit_availability')} />
           <ListRow size="regular" icon={large ? undefined : 'edit'} title="Edit tutor profile" subtitle="Photo, bio — what students see" onPress={() => router.push('/edit_tutor')} />
-          <ListRow size="regular" icon={large ? undefined : 'dollar'} title="Payout account" subtitle={payoutSub} onPress={setupPayouts} />
-          <ListRow size="regular" icon={large ? undefined : 'doc'} title="Earnings & payment history" onPress={() => router.push('/history')} />
         </ListSection>
 
         <ListSection label="Standing">
