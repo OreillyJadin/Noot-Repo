@@ -113,7 +113,7 @@ export default function SignIn() {
           Forgot password?
         </Text>
 
-        {error ? <Text accessibilityRole="alert" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
 
         <Button label={busy ? 'Signing in…' : 'Sign in'} disabled={busy} onPress={handleSignIn} />
 

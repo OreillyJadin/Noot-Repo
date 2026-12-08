@@ -146,7 +146,7 @@ export default function SignUp() {
               }
             />
 
-            {error ? <Text accessibilityRole="alert" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
+            {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
 
             <Button label={busy ? 'Sending…' : 'Send verification link'} disabled={busy} onPress={handleSend} />
             <Text style={[styles.hint, { color: t.text3 }]}>You&apos;ll set a password after verifying.</Text>

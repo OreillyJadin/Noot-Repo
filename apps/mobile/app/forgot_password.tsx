@@ -63,7 +63,7 @@ export default function ForgotPassword() {
               onChangeText={(v) => { setEmail(v); if (error) setError(null); }}
               keyboardType="email-address"
             />
-            {error ? <Text accessibilityRole="alert" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
+            {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
             <Button label={busy ? 'Sending…' : 'Send reset link'} disabled={busy} onPress={handleSend} />
           </>
         ) : (

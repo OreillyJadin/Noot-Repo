@@ -16,6 +16,7 @@ test('auth Back works from a direct entry and reset does not duplicate sign-in',
   await page.goto('/signup');
   await page.getByRole('button', { name: 'Send verification link' }).click();
   await expect(page.getByRole('alert').getByText('Enter your full name.')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveAttribute('aria-live', 'polite');
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page).toHaveURL(/\/$/);
 
@@ -136,6 +137,7 @@ test('student profile blocks duplicate saves in flight and recovers after a fail
     firstUpdate.resolve();
   }
   await expect(page.getByRole('alert')).toHaveText('Couldn’t save your profile. Please try again.');
+  await expect(page.getByRole('alert')).toHaveAttribute('aria-live', 'polite');
   expect(personalUpdates + courseUpdates).toBe(1);
   await expect(complete).toBeEnabled();
   await complete.click();

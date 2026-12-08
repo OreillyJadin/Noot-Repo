@@ -136,7 +136,7 @@ export default function EditPersonal() {
         <GraduationYearField year={year} value={expectedYear} onChange={setExpectedYear} term={expectedTerm} onTermChange={setExpectedTerm} />
 
         <SubjectField value={major} onChange={setMajor} />
-        {error ? <Text accessibilityRole="alert" style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
 
         <View>
           <Label style={{ fontSize: 13, marginBottom: 8 }}>Campus email</Label>

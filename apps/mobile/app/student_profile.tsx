@@ -182,7 +182,7 @@ export default function StudentProfile() {
         </Text>
       </Body>
       <ActionBar style={styles.actions}>
-        {error ? <Text accessibilityRole="alert" style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
         <Button label={saving ? 'Saving…' : 'Complete profile'} kind="primary" full iconRight="chevron" disabled={saving} onPress={complete} />
       </ActionBar>
     </Screen>
