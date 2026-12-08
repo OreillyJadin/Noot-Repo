@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { campusInstant, campusParts, addCampusDays, formatCampusDate, api, attentionTotal, type AdminCalendarEvent, type AdminHubCounts } from '@noot/core';
-import { Body, Ic, Screen, Skeleton, TabBar, useTheme } from '@noot/ui';
+import { Body, Button, Ic, Screen, Skeleton, TabBar, useTheme } from '@noot/ui';
 import { useMe } from '../lib/useMe';
 import { interviewLabel } from '../lib/interviewSlots';
 import { AdminMfaGate } from '../lib/AdminMfaGate';
@@ -35,43 +35,48 @@ function AdminHomeScreen() {
   const { me, loading: meLoading } = useMe();
   const isAdmin = !!me?.roles?.includes('admin');
   const [counts, setCounts] = useState<AdminHubCounts | null>(null);
-  const [events, setEvents] = useState<AdminCalendarEvent[]>([]);
+  const [events, setEvents] = useState<AdminCalendarEvent[] | null>(null);
   const [openCourseRequestCount, setOpenCourseRequestCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [eventsLoading, setEventsLoading] = useState(true);
+  const request = useRef<AbortController | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      let alive = true;
-      const now = new Date();
-      const tomorrow = campusInstant(addCampusDays(campusParts(now), 1));
-      setToday(now);
-      setLoading(true);
-      setEventsLoading(true);
-      api.admin
-        .hubCounts()
-        .then((value) => { if (alive) setCounts(value); })
-        .catch(() => { if (alive) setCounts(null); })
-        .finally(() => { if (alive) setLoading(false); });
-      api.admin
-        .calendar(now.toISOString(), tomorrow.toISOString())
-        .then((value) => {
-          if (alive) {
-            setEvents(value
-              .filter((event) => Date.parse(event.startsAt) >= now.getTime())
-              .filter((event) => event.kind !== 'booking' || (event.status !== 'cancelled' && event.status !== 'no_show'))
-              .slice(0, 3));
-          }
-        })
-        .catch(() => { if (alive) setEvents([]); })
-        .finally(() => { if (alive) setEventsLoading(false); });
-      api.admin
-        .courseRequests()
-        .then((value) => { if (alive) setOpenCourseRequestCount(value.length); })
-        .catch(() => { if (alive) setOpenCourseRequestCount(null); });
-      return () => { alive = false; };
-    }, []),
-  );
+  const loadHub = useCallback(() => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const now = new Date();
+    const tomorrow = campusInstant(addCampusDays(campusParts(now), 1));
+    setToday(now);
+    setLoading(true);
+    setEventsLoading(true);
+    api.admin
+      .hubCounts()
+      .then((value) => { if (!controller.signal.aborted) setCounts(value); })
+      .catch(() => { if (!controller.signal.aborted) setCounts(null); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    api.admin
+      .calendar(now.toISOString(), tomorrow.toISOString())
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setEvents(value
+            .filter((event) => Date.parse(event.startsAt) >= now.getTime())
+            .filter((event) => event.kind !== 'booking' || (event.status !== 'cancelled' && event.status !== 'no_show'))
+            .slice(0, 3));
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setEvents(null); })
+      .finally(() => { if (!controller.signal.aborted) setEventsLoading(false); });
+    api.admin
+      .courseRequests()
+      .then((value) => { if (!controller.signal.aborted) setOpenCourseRequestCount(value.length); })
+      .catch(() => { if (!controller.signal.aborted) setOpenCourseRequestCount(null); });
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    loadHub();
+    return () => request.current?.abort();
+  }, [loadHub]));
 
   if (!meLoading && me && !isAdmin) {
     router.replace('/home');
@@ -80,6 +85,7 @@ function AdminHomeScreen() {
 
   const knownCounts = counts ?? EMPTY_COUNTS;
   const needsLook = counts ? attentionTotal(counts) : null;
+  const queueStatus = loading ? 'Loading…' : 'Count unavailable';
   const dateSubtitle = `${formatCampusDate(today, { weekday: 'long', month: 'long', day: 'numeric' })} · CT`;
 
   const ambassadorWork = (counts?.ambassadorApplications ?? 0) + (counts?.cashouts ?? 0);
@@ -88,8 +94,8 @@ function AdminHomeScreen() {
     {
       icon: 'cap' as const,
       title: 'Applications',
-      subtitle: counts ? (knownCounts.applications ? 'Waiting for approval' : 'All caught up') : 'Loading',
-      count: counts?.applications ?? 0,
+      subtitle: counts ? (knownCounts.applications ? 'Waiting for approval' : 'All caught up') : queueStatus,
+      count: counts?.applications,
       href: '/admin_tutors?tab=applications',
     },
     {
@@ -97,22 +103,22 @@ function AdminHomeScreen() {
       title: 'Interviews',
       subtitle: counts?.nextInterviewAt
         ? `Next: ${interviewLabel(new Date(counts.nextInterviewAt))}`
-        : counts ? 'All caught up' : 'Loading',
-      count: counts?.interviews ?? 0,
+        : counts ? 'All caught up' : queueStatus,
+      count: counts?.interviews,
       href: '/admin_tutors?tab=interviews',
     },
     {
       icon: 'doc' as const,
       title: 'Grade checks',
-      subtitle: counts ? (knownCounts.gradeChecks ? 'Transcripts to verify' : 'All caught up') : 'Loading',
-      count: counts?.gradeChecks ?? 0,
+      subtitle: counts ? (knownCounts.gradeChecks ? 'Transcripts to verify' : 'All caught up') : queueStatus,
+      count: counts?.gradeChecks,
       href: '/admin_tutors?tab=grades',
     },
     {
       icon: 'star' as const,
       title: 'Reviews',
-      subtitle: counts ? (knownCounts.reviews ? 'Waiting for moderation' : 'All caught up') : 'Loading',
-      count: counts?.reviews ?? 0,
+      subtitle: counts ? (knownCounts.reviews ? 'Waiting for moderation' : 'All caught up') : queueStatus,
+      count: counts?.reviews,
       href: '/admin_reviews',
     },
   ];
@@ -120,15 +126,15 @@ function AdminHomeScreen() {
     {
       icon: 'alert' as const,
       title: 'Complaints',
-      subtitle: counts ? (knownCounts.complaints ? 'Reports & auto-flags' : 'All caught up') : 'Loading',
-      count: counts?.complaints ?? 0,
+      subtitle: counts ? (knownCounts.complaints ? 'Reports & auto-flags' : 'All caught up') : queueStatus,
+      count: counts?.complaints,
       href: '/admin_reports',
     },
     {
       icon: 'card' as const,
       title: 'Disputes',
-      subtitle: counts ? (knownCounts.disputes ? 'Bookings to resolve' : 'All caught up') : 'Loading',
-      count: counts?.disputes ?? 0,
+      subtitle: counts ? (knownCounts.disputes ? 'Bookings to resolve' : 'All caught up') : queueStatus,
+      count: counts?.disputes,
       href: '/admin_bookings?tab=disputes',
     },
   ];
@@ -168,20 +174,27 @@ function AdminHomeScreen() {
           }
         />
 
-        <View style={styles.hero}>
-          {loading ? (
-            <Skeleton width={54} height={48} radius={12} />
-          ) : needsLook === 0 ? (
-            <View style={[styles.heroCheck, { backgroundColor: t.goodWeak }]}>
-              <Ic name="check" size={22} color={t.good} strokeWidth={2.2} />
-            </View>
-          ) : (
-            <Text style={[styles.heroNumber, { color: t.text }]}>{needsLook ?? '—'}</Text>
-          )}
-          <Text style={[styles.heroLabel, { color: t.text2 }]}>
-            {loading ? 'things need a look' : needsLook === 0 ? 'All caught up' : 'things need a look'}
-          </Text>
-        </View>
+        {!loading && needsLook === null ? (
+          <View style={styles.loadError}>
+            <Text style={[styles.heroLabel, { color: t.text2 }]}>Couldn’t load queue counts.</Text>
+            <Button label="Retry queues" kind="secondary" size="sm" onPress={loadHub} />
+          </View>
+        ) : (
+          <View style={styles.hero}>
+            {loading ? (
+              <Skeleton width={54} height={48} radius={12} />
+            ) : needsLook === 0 ? (
+              <View style={[styles.heroCheck, { backgroundColor: t.goodWeak }]}>
+                <Ic name="check" size={22} color={t.good} strokeWidth={2.2} />
+              </View>
+            ) : (
+              <Text style={[styles.heroNumber, { color: t.text }]}>{needsLook}</Text>
+            )}
+            <Text style={[styles.heroLabel, { color: t.text2 }]}>
+              {loading ? 'Loading queue counts…' : needsLook === 0 ? 'All caught up' : needsLook === 1 ? 'item needs attention' : 'items need attention'}
+            </Text>
+          </View>
+        )}
 
         <AdminSection label="Up next" action={{ label: 'Calendar', onPress: () => router.push('/admin_calendar') }}>
           {eventsLoading ? (
@@ -189,6 +202,8 @@ function AdminHomeScreen() {
               <Skeleton height={62} />
               <Skeleton height={62} />
             </View>
+          ) : events === null ? (
+            <AdminRow title="Couldn’t load upcoming events" subtitle="Tap to try again" onPress={loadHub} />
           ) : events.length ? (
             events.map((event) => (
               <CalendarEventRow
@@ -270,10 +285,10 @@ function AdminHomeScreen() {
                     knownCounts.cashouts ? `${knownCounts.cashouts} cash-out${knownCounts.cashouts === 1 ? '' : 's'} to pay` : '',
                   ].filter(Boolean).join(' · ')
                   : 'All caught up'
-                : 'Loading'
+                : queueStatus
             }
             subtitleLines={0}
-            count={ambassadorWork}
+            count={counts ? ambassadorWork : undefined}
             muted={!!counts && ambassadorWork === 0}
             onPress={() => router.push('/admin_ambassadors' as never)}
           />
@@ -297,6 +312,7 @@ const styles = StyleSheet.create({
   hero: { flexDirection: 'row', alignItems: 'baseline', gap: 10, minHeight: 52, paddingHorizontal: 2 },
   heroNumber: { fontSize: 46, fontWeight: '700', letterSpacing: -1.5, lineHeight: 50 },
   heroLabel: { fontSize: 15, fontWeight: '500' },
+  loadError: { alignItems: 'flex-start', gap: 8 },
   heroCheck: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
   eventSkeletons: { gap: 1, paddingHorizontal: 14 },
   note: { fontSize: 11.5, lineHeight: 17, textAlign: 'center', marginHorizontal: 8, marginTop: 1 },

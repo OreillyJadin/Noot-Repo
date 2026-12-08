@@ -1,26 +1,81 @@
 // C2 · Student Rates Tutor — ported from screens-completion.jsx (C2).
 // 1–5 stars, an optional public review (500 char cap), and a "did this happen
 // as expected?" toggle that surfaces a dispute warning when answered "No".
-import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, Alert, Platform, type GestureResponderEvent } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Screen, NavTop, Body, ActionBar, Button, Card, Field, Avatar, Ic, useTheme } from '@noot/ui';
+import { Screen, NavTop, Body, ActionBar, Button, Card, Field, Avatar, Ic, useTheme, useLargeText } from '@noot/ui';
 import { api } from '@noot/core';
 import { useApp } from '../lib/store';
 import { NoSession } from '../lib/NoSession';
 
 const RATING_WORDS = ['', 'Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 const REVIEW_MAX = 500;
+const BODY_PAD = 20;
+
+function useWebRadioKeys(count: number, checkedIndex: number, select: (index: number) => void) {
+  const radios = useRef<Array<View | null>>([]);
+  return (index: number) => {
+    const onPress = (event: GestureResponderEvent) => {
+      if (Platform.OS === 'web' && 'key' in event) {
+        const keyEvent = event as GestureResponderEvent & KeyboardEvent;
+        if (keyEvent.altKey || keyEvent.ctrlKey || keyEvent.metaKey) return;
+      }
+      select(index);
+    };
+    if (Platform.OS !== 'web') return { onPress };
+    return {
+      onPress,
+      ref: (node: View | null) => { radios.current[index] = node; },
+      tabIndex: index === Math.max(0, checkedIndex) ? 0 as const : -1 as const,
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key.startsWith('Arrow'))) return;
+        let next: number;
+        switch (event.key) {
+          case ' ':
+            next = index;
+            break;
+          case 'ArrowLeft':
+          case 'ArrowUp':
+            next = (index - 1 + count) % count;
+            break;
+          case 'ArrowRight':
+          case 'ArrowDown':
+            next = (index + 1) % count;
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        select(next);
+        if (next !== index) radios.current[next]?.focus();
+      },
+    };
+  };
+}
+
+const stars = [1, 2, 3, 4, 5];
+const happenedQuestion = 'Did this session happen as expected?';
 
 // Interactive 1–5 star rating. Defined locally (not shared) per porting guide.
 function StarRating({ value, onChange, size = 40 }: { value: number; onChange: (n: number) => void; size?: number }) {
   const t = useTheme();
+  const radioProps = useWebRadioKeys(stars.length, stars.indexOf(value), (index) => onChange(stars[index]!));
   return (
-    <View style={styles.stars}>
-      {[1, 2, 3, 4, 5].map((n) => {
+    <View style={styles.stars} {...(Platform.OS === 'web' ? { accessibilityRole: 'radiogroup', accessibilityLabel: 'Session rating' } : {})}>
+      {stars.map((n, index) => {
         const on = n <= value;
         return (
-          <Pressable key={n} onPress={() => onChange(n)} hitSlop={4} style={styles.starTap}>
+          <Pressable
+            key={n}
+            {...radioProps(index)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: value === n }}
+            aria-checked={value === n}
+            accessibilityLabel={`${n} ${n === 1 ? 'star' : 'stars'}, ${RATING_WORDS[n]}`}
+            hitSlop={4}
+            style={styles.starTap}
+          >
             <Ic name="star" size={size} color={on ? t.accent : t.borderStrong} strokeWidth={1.6} fill={on ? t.accent : 'none'} />
           </Pressable>
         );
@@ -38,23 +93,28 @@ function HappenedToggle({ value, onChange }: { value: Happened; onChange: (v: 'y
     ['yes', 'Yes', 'check'],
     ['no', 'No', 'alert'],
   ];
+  const radioProps = useWebRadioKeys(options.length, options.findIndex(([v]) => v === value), (index) => onChange(options[index]![0]));
   return (
-    <View style={styles.toggleRow}>
-      {options.map(([v, l, ic]) => {
+    <View style={styles.toggleRow} {...(Platform.OS === 'web' ? { accessibilityRole: 'radiogroup', accessibilityLabel: happenedQuestion } : {})}>
+      {options.map(([v, l, ic], index) => {
         const on = value === v;
         const danger = v === 'no';
         const color = on ? (danger ? t.accent : t.good) : t.text;
         return (
           <Pressable
             key={v}
-            onPress={() => onChange(v)}
+            {...radioProps(index)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            aria-checked={on}
             style={{
               flex: 1,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
               gap: 8,
-              height: 50,
+              minHeight: 50,
+              paddingVertical: 8,
               borderRadius: 14,
               borderWidth: 1.5,
               borderColor: on ? (danger ? t.accent : t.good) : t.borderStrong,
@@ -78,6 +138,7 @@ export default function C2() {
 
 function C2Inner() {
   const t = useTheme();
+  const large = useLargeText();
   const router = useRouter();
   const { booking } = useApp();
   const tutor = booking.tutor!;
@@ -110,10 +171,22 @@ function C2Inner() {
     }
   };
 
+  const submitAction = (
+    <ActionBar style={large ? styles.inlineActionBar : undefined}>
+      <Button
+        label={happened === 'no' ? 'Submit & open dispute' : 'Submit rating'}
+        kind="primary"
+        full
+        disabled={!ready || submitting}
+        onPress={submit}
+      />
+    </ActionBar>
+  );
+
   return (
     <Screen>
       <NavTop title="Rate your session" onBack={() => router.back()} />
-      <Body pad={20}>
+      <Body pad={BODY_PAD}>
         <View style={styles.header}>
           <Avatar size={72} uri={tutor.avatarUrl} />
           <Text style={[styles.h2, { color: t.text, fontFamily: t.headingFont }]}>{tutor.name}</Text>
@@ -138,7 +211,7 @@ function C2Inner() {
         />
 
         <Card flat style={{ marginTop: 16, padding: 16, backgroundColor: t.surfaceAlt }}>
-          <Text style={[styles.happenedTitle, { color: t.text }]}>Did this session happen as expected?</Text>
+          <Text style={[styles.happenedTitle, { color: t.text }]}>{happenedQuestion}</Text>
           <HappenedToggle value={happened} onChange={setHappened} />
           {happened === 'no' ? (
             <View style={[styles.warnBox, { backgroundColor: t.accentWeak, borderColor: t.accentBorder }]}>
@@ -149,27 +222,21 @@ function C2Inner() {
             </View>
           ) : null}
         </Card>
+        {large ? submitAction : null}
       </Body>
-      <ActionBar>
-        <Button
-          label={happened === 'no' ? 'Submit & open dispute' : 'Submit rating'}
-          kind="primary"
-          full
-          disabled={!ready || submitting}
-          onPress={submit}
-        />
-      </ActionBar>
+      {large ? null : submitAction}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  inlineActionBar: { marginHorizontal: -BODY_PAD },
   header: { alignItems: 'center' },
   h2: { fontSize: 19, marginTop: 12 },
   headerMeta: { fontSize: 13, marginTop: 2 },
-  stars: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
+  stars: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   starTap: { padding: 2 },
-  ratingWord: { textAlign: 'center', fontSize: 14, fontWeight: '600', marginTop: 12, height: 18 },
+  ratingWord: { textAlign: 'center', fontSize: 14, fontWeight: '600', marginTop: 12, minHeight: 18 },
   label: { fontSize: 12, fontWeight: '600', marginTop: 12, marginBottom: 6 },
   toggleRow: { flexDirection: 'row', gap: 10 },
   happenedTitle: { fontSize: 15, fontWeight: '600', marginBottom: 12 },

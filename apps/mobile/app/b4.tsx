@@ -6,7 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, Switch, ActivityIndicator, StyleSheet, Alert, Platform, Modal } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Screen, NavTop, Body, ActionBar, Button, Card, H2, Eyebrow, Divider, Ic, useTheme } from '@noot/ui';
+import { Screen, NavTop, Body, ActionBar, Button, Card, H2, Eyebrow, Divider, Ic, AdaptiveRow, useLargeText, useTheme } from '@noot/ui';
 import { useStripe } from '@stripe/stripe-react-native';
 import Constants from 'expo-constants';
 import { formatCampusTime, campusSlotISO, tryCampusSlotISO, api, bookingQuote, FunctionError, STUDENT_UNDER_AGE_MESSAGE, SHORT_NOTICE_HOURS } from '@noot/core';
@@ -36,6 +36,7 @@ export default function B4() {
 }
 
 function B4Inner() {
+  const large = useLargeText();
   const t = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -260,10 +261,10 @@ function B4Inner() {
           <Eyebrow style={{ color: t.text3, marginBottom: 12 }}>Session summary</Eyebrow>
           <View style={{ gap: 10 }}>
             {rows.map(([k, v]) => (
-              <View key={k} style={styles.rowBetween}>
+              <AdaptiveRow key={k} style={styles.rowBetween}>
                 <Text style={{ fontSize: 14, color: t.text3 }}>{k}</Text>
-                <Text style={{ fontSize: 14, fontWeight: '600', color: t.text, textAlign: 'right' }}>{v}</Text>
-              </View>
+                <Text style={{ flexShrink: 1, fontSize: 14, fontWeight: '600', color: t.text, textAlign: large ? 'left' : 'right' }}>{v}</Text>
+              </AdaptiveRow>
             ))}
           </View>
           <Divider style={{ marginVertical: 14 }} />
@@ -296,7 +297,7 @@ function B4Inner() {
             </View>
             {repeatEnabled ? (
               <View style={{ gap: 12, marginTop: 12 }}>
-                <View style={styles.repeatRow}>
+                <AdaptiveRow style={styles.repeatRow}>
                   <Text style={{ fontSize: 14, color: t.text2 }}>Total sessions</Text>
                   <View style={styles.stepper}>
                     <Pressable
@@ -315,7 +316,7 @@ function B4Inner() {
                       style={[styles.stepButton, { borderColor: t.border, opacity: repeatWeeks >= 12 ? 0.4 : 1 }]}
                     ><Text style={{ color: t.text, fontSize: 18 }}>+</Text></Pressable>
                   </View>
-                </View>
+                </AdaptiveRow>
                 <Text style={{ color: t.text2, fontSize: 12.5, lineHeight: 19 }}>
                   Your card is saved and each week is held 2 days before that session.{'\n'}
                   The tutor accepts once.{'\n'}
@@ -376,7 +377,13 @@ function B4Inner() {
         )}
 
         <Card style={styles.policyCard}>
-          <Pressable onPress={() => setPolicyOpen((o) => !o)} style={styles.policyHead}>
+          <Pressable
+            onPress={() => setPolicyOpen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: policyOpen }}
+            aria-expanded={policyOpen}
+            style={styles.policyHead}
+          >
             <Ic name="shield" size={17} color={t.good} strokeWidth={1.8} />
             <Text style={{ flex: 1, fontSize: 13, color: t.text2 }}>
               Free cancellation up to <Text style={{ color: t.text, fontWeight: '700' }}>12 hours</Text> before.

@@ -89,16 +89,23 @@ export default function Home() {
   // Next session: the soonest real upcoming booking, or null → a "find a tutor" CTA.
   const [next, setNext] = useState<{ course: string; when: string; where: string; tutorName: string; tutor: Tutor | null; at: number; endsAt: number } | null>(null);
   const [nextLoading, setNextLoading] = useState(true);
+  const [nextError, setNextError] = useState(false);
   useEffect(() => {
     let active = true;
     api
       .listUpcoming('student')
       .then(async (bookings) => {
+        if (!active) return;
         const b = bookings.find((booking) => booking.status === 'confirmed');
-        if (!b) { if (active) setNext(null); return; }
+        if (!b) {
+          setNext(null);
+          setNextError(false);
+          return;
+        }
         const summary = await api.tutors.getById(b.tutorId).catch(() => null);
         if (!active) return;
         const tutor = summary ? toTutor(summary) : null;
+        setNextError(false);
         setNext({
           course: b.subject,
           when: formatWhen(b.scheduledAt),
@@ -109,7 +116,11 @@ export default function Home() {
           endsAt: new Date(b.scheduledAt).getTime() + b.durationMinutes * 60_000,
         });
       })
-      .catch(() => { if (active) setNext(null); })
+      .catch(() => {
+        if (!active) return;
+        setNext(null);
+        setNextError(true);
+      })
       .finally(() => { if (active) setNextLoading(false); });
     return () => { active = false; };
   }, [reloadKey, now]);
@@ -162,6 +173,11 @@ export default function Home() {
     patchBooking({ tutor: next.tutor });
     router.push('/chat');
   };
+  const retryNext = () => {
+    setNextLoading(true);
+    setNextError(false);
+    void onRefresh();
+  };
   // Search results for that course (an exact course query lists only its tutors).
   const findForCourse = (course: string) => router.push({ pathname: '/b1', params: { q: course } });
 
@@ -213,7 +229,7 @@ export default function Home() {
               <Text style={[styles.nextLocation, { color: t.text2 }]}>{next.where}</Text>
             </View>
             <AdaptiveRow style={[styles.nextActions, large && styles.nextActionsLarge, { borderColor: t.border }]}>
-              <Pressable
+              {next.tutor ? <Pressable
                 onPress={openChat}
                 style={[styles.nextAction, large ? styles.nextActionLarge : styles.nextActionDivider, { borderColor: t.border }]}
                 accessibilityRole="button"
@@ -221,7 +237,7 @@ export default function Home() {
               >
                 <Ic name="chat" size={15} color={t.accent} strokeWidth={1.9} />
                 <Text style={[styles.nextBtnLabel, { color: t.accent }]}>Message</Text>
-              </Pressable>
+              </Pressable> : null}
               <Pressable
                 onPress={() => router.push('/sessions')}
                 style={[styles.nextAction, large && styles.nextActionLarge, { borderColor: t.border }]}
@@ -232,11 +248,22 @@ export default function Home() {
               </Pressable>
             </AdaptiveRow>
           </Card>
+        ) : nextLoading || nextError ? (
+          <Card raised style={[styles.nextCard, { marginTop: multiRole ? 0 : -56, backgroundColor: t.surface, borderColor: t.border }]}>
+            <Text accessibilityLiveRegion="polite" style={[styles.nextLabel, { color: t.text2 }]}>
+              {nextLoading ? 'Loading your next session…' : 'Couldn’t load your next session.'}
+            </Text>
+            {nextError ? (
+              <Pressable onPress={retryNext} accessibilityRole="button" style={styles.nextAction}>
+                <Text style={[styles.nextBtnLabel, { color: t.accent }]}>Try again</Text>
+              </Pressable>
+            ) : null}
+          </Card>
         ) : (
           <Card raised style={[styles.nextCard, { marginTop: multiRole ? 0 : -56, backgroundColor: t.surface, borderColor: t.border }]}>
             <Text style={[styles.nextLabel, { color: t.text2 }]}>No upcoming sessions</Text>
             <Text style={[styles.nextName, { color: t.text, marginTop: 6 }]}>
-              {nextLoading ? 'Loading…' : stats && stats.sessionsCompleted > 0 ? 'Book your next session' : 'Book your first session'}
+              {stats && stats.sessionsCompleted > 0 ? 'Book your next session' : 'Book your first session'}
             </Text>
             <Text style={[styles.nextMeta, { color: t.text2 }]}>
               Find a verified tutor for your courses and lock in a time.

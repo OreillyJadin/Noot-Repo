@@ -2,9 +2,9 @@
 // Lightweight dashboard: next session + payout countdown, weekly stats, quick
 // management actions. Tab root (tutor Home tab).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, Alert, StyleSheet, type ScrollView } from 'react-native';
+import { View, Text, Pressable, Alert, StyleSheet, useWindowDimensions, type ScrollView } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Body, BandHeader, TabBar, Card, Avatar, Ic, H2, Button, ViewingAs, useTheme, useLargeText, AdaptiveRow, ListSection, ListRow, CountPill, type IconName } from '@noot/ui';
+import { Body, BandHeader, TabBar, Card, Avatar, Ic, H2, Button, ViewingAs, Skeleton, useTheme, useLargeText, AdaptiveRow, ListSection, ListRow, CountPill, type IconName } from '@noot/ui';
 import { api, formatCampusDate, type Booking, type TutorSummary, type TutorDemand } from '@noot/core';
 import { useApp } from '../lib/store';
 import { draftFromBooking } from '../lib/bookingDraft';
@@ -29,6 +29,7 @@ export default function TutorHome() {
   const { reloadKey, onRefresh } = usePullToRefresh();
   const t = useTheme();
   const large = useLargeText();
+  const { fontScale } = useWindowDimensions();
   const router = useRouter();
   const { role, patchBooking } = useApp();
   const { me, tutorStatus } = useMe();
@@ -50,6 +51,7 @@ export default function TutorHome() {
   // Next confirmed session and pending requests from the live API.
   const [next, setNext] = useState<Booking | null>(null);
   const [requests, setRequests] = useState<Booking[]>([]);
+  const [bookingState, setBookingState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [busyRequest, setBusyRequest] = useState<string | null>(null);
   // Live dashboard numbers + counterparty names.
   const [stats, setStats] = useState<{ sessionsTaught: number; earnedThisWeek: number } | null>(null);
@@ -61,7 +63,8 @@ export default function TutorHome() {
       if (!active) return;
       setNext(list.find((booking) => booking.status === 'confirmed') ?? null);
       setRequests(list.filter((booking) => booking.status === 'pending'));
-    }).catch(() => {});
+      setBookingState('ready');
+    }).catch(() => { if (active) setBookingState('error'); });
     api.tutorStats().then((s) => { if (active) setStats(s); }).catch(() => {});
     return () => { active = false; };
   }, [reloadKey, now]);
@@ -87,6 +90,7 @@ export default function TutorHome() {
   const studentName = next && names[next.studentId]
     ? `${names[next.studentId]!.firstName} ${names[next.studentId]!.lastName}`.trim() || 'Your student'
     : 'Your student';
+  const hasCachedBookings = next !== null || requests.length > 0;
 
   const scrollRef = useRef<ScrollView>(null);
   const { active, onTab } = useTabNav({ scrollRef });
@@ -157,7 +161,9 @@ export default function TutorHome() {
         {next ? (
           <Card raised style={[styles.nextCard, { marginTop: previewing ? 0 : -56 }]}>
             <View style={styles.nextContent}>
-              <Text style={[styles.nextLabel, { color: t.text2 }]}>{inProgress ? 'Session in progress' : 'Next session'}</Text>
+              <Text key={fontScale} accessibilityRole="header" style={[styles.nextLabel, { color: t.text2 }]}>
+                {inProgress ? 'Session in progress' : 'Next session'}
+              </Text>
               <AdaptiveRow style={styles.nextTutorRow}>
                 <Avatar size={44} label={studentName.charAt(0) || 'S'} />
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -196,16 +202,38 @@ export default function TutorHome() {
           </Card>
         ) : (
           <Card raised style={[styles.nextCard, { marginTop: previewing ? 0 : -56 }]}>
-            <View style={styles.emptyCard}>
-              <Text style={[styles.nextLabel, { color: t.text2 }]}>No upcoming sessions</Text>
-              <Text style={[styles.emptyTitle, { color: t.text, fontFamily: t.headingFont }]}>You&apos;re all caught up</Text>
-              <Text style={[styles.nextMeta, { color: t.text2 }]}>Open your availability so students can book you.</Text>
-              <Pressable onPress={() => router.push('/edit_availability')} accessibilityRole="button" style={styles.emptyAvailability}>
-                <Text style={[styles.nextActionLabel, { color: t.accent }]}>Set availability</Text>
-              </Pressable>
-            </View>
+            {bookingState === 'loading' ? (
+              <Skeleton height={136} />
+            ) : bookingState === 'error' && !hasCachedBookings ? (
+              <View style={styles.emptyCard}>
+                <Text style={[styles.emptyTitle, { color: t.text, fontFamily: t.headingFont }]}>Could not load upcoming sessions</Text>
+                <Button label="Try again" size="sm" kind="secondary" onPress={() => void onRefresh()} />
+              </View>
+            ) : (
+              <View style={styles.emptyCard}>
+                <Text style={[styles.nextLabel, { color: t.text2 }]}>No upcoming sessions</Text>
+                <Text style={[styles.emptyTitle, { color: t.text, fontFamily: t.headingFont }]}>{requests.length ? 'Requests need your reply' : 'You’re all caught up'}</Text>
+                {requests.length === 0 ? (
+                  <>
+                    <Text style={[styles.nextMeta, { color: t.text2 }]}>Open your availability so students can book you.</Text>
+                    <Pressable onPress={() => router.push('/edit_availability')} accessibilityRole="button" style={styles.emptyAvailability}>
+                      <Text style={[styles.nextActionLabel, { color: t.accent }]}>Set availability</Text>
+                    </Pressable>
+                  </>
+                ) : null}
+              </View>
+            )}
           </Card>
         )}
+
+        {bookingState === 'error' && hasCachedBookings ? (
+          <Card>
+            <View style={styles.emptyCard}>
+              <Text style={[styles.nextMeta, { color: t.text2 }]}>Could not refresh sessions. The sessions and requests shown may be out of date.</Text>
+              <Button label="Try again" size="sm" kind="secondary" onPress={() => void onRefresh()} />
+            </View>
+          </Card>
+        ) : null}
 
         {showRoleContext ? <ViewingAs role="tutor" preview={previewing} /> : null}
         {tutorStatus === 'pending' ? (
@@ -221,11 +249,11 @@ export default function TutorHome() {
               <CountPill count={requests.length} />
             </View>
             <ListSection>
-              {requests.map((request) => {
+              {requests.map((request, index) => {
                 const name = names[request.studentId];
                 const requestName = name ? `${name.firstName} ${name.lastName}`.trim() : 'Student';
                 return (
-                  <View key={request.id} style={[styles.requestRow, { borderBottomColor: t.border }]}>
+                  <View key={request.id} style={[styles.requestRow, index < requests.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.border }]}>
                     <Text style={[styles.requestName, { color: t.text }]}>{requestName}</Text>
                     <Text style={[styles.requestMeta, { color: t.text2 }]}>
                       {request.subject} · {formatSessionTime(request.scheduledAt)}
@@ -233,6 +261,9 @@ export default function TutorHome() {
                     <Text style={[styles.requestReplyBy, { color: t.text3 }]}>
                       Reply by {formatSessionTime(request.acceptBy ?? request.scheduledAt)}
                     </Text>
+                    {request.requestNote ? (
+                      <Text style={[styles.requestMeta, { color: t.text2 }]}>“{request.requestNote}”</Text>
+                    ) : null}
                     <AdaptiveRow style={styles.requestActions}>
                       <Button label={busyRequest === request.id ? 'Accepting…' : 'Accept'} kind="primary" size="sm" disabled={!!busyRequest} onPress={() => void acceptRequest(request)} />
                       <Button label="Decline" kind="secondary" size="sm" disabled={!!busyRequest} onPress={() => declineRequest(request)} />
@@ -261,7 +292,7 @@ export default function TutorHome() {
         <View style={styles.section}>
           <View style={styles.sectionHeading}>
             <H2 style={styles.sectionTitle}>This week</H2>
-            <Pressable onPress={openEarnings} accessibilityRole="button">
+            <Pressable onPress={openEarnings} accessibilityRole="button" style={styles.earningsTouch}>
               <Text style={[styles.earningsLink, { color: t.accent }]}>Earnings</Text>
             </Pressable>
           </View>
@@ -354,9 +385,9 @@ const styles = StyleSheet.create({
   nextAction: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center' },
   nextActionLabel: { fontSize: 15, fontWeight: '600' },
   section: { gap: 10 },
-  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
+  sectionHeading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
   sectionTitle: { fontSize: 20 },
-  requestRow: { padding: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  requestRow: { padding: 14 },
   requestName: { fontSize: 16, fontWeight: '600' },
   requestMeta: { fontSize: 13, marginTop: 3 },
   requestReplyBy: { fontSize: 13, marginTop: 2 },
@@ -373,5 +404,6 @@ const styles = StyleSheet.create({
   demandCourseTitle: { fontSize: 15, fontWeight: '600' },
   demandCourseSubtitle: { fontSize: 13 },
   demandEmpty: { padding: 14, fontSize: 13 },
+  earningsTouch: { minHeight: 44, justifyContent: 'center' },
   earningsLink: { fontSize: 14, fontWeight: '600' },
 });
