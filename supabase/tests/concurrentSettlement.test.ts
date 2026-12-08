@@ -3,7 +3,7 @@ import { after, test } from 'node:test';
 import { autoCompleteBookings } from '../functions/_shared/autoCompleteBookings.ts';
 import { completeBooking } from '../functions/_shared/completeBooking.ts';
 import { settleNoShow } from '../functions/_shared/settleNoShow.ts';
-import { acquireSettlementLock, SETTLEMENT_LOCK_TTL_MS } from '../functions/_shared/settlementLock.ts';
+import { acquireSettlementLock, SETTLEMENT_LOCK_TTL_MS, settlementUnlockedFilter } from '../functions/_shared/settlementLock.ts';
 import { payoutBooking, payoutTestRuntime } from './payoutRetryFixtures.ts';
 
 const restore = payoutTestRuntime();
@@ -365,4 +365,42 @@ test('failed Stripe cancel pins settlement_intent so conflicting outcomes cannot
   assert.equal(retried.status, 200);
   assert.equal(row.status, 'no_show');
   assert.equal(row.settlement_intent, null);
+});
+
+test('disputed completeBooking keeps dispute_status=flagged on payout failure so admin can retry', async () => {
+  const { db, row } = createConcurrentDb({ dispute_status: 'flagged' });
+  const failingStripe = createConcurrentStripe({ failTransfer: true });
+
+  const lockId = await acquireSettlementLock(db, row.id, {
+    intent: 'completed',
+    expectedDisputeStatus: 'flagged',
+  });
+  assert.ok(lockId);
+
+  const failed = await completeBooking(db, url, { ...row }, failingStripe.stripe, {
+    expectedDisputeStatus: 'flagged',
+    heldLockId: lockId,
+    clearLockOnTerminal: true,
+    extraTerminalPatch: { dispute_status: 'resolved', dispute_resolution: 'completed' },
+  });
+  assert.equal(failed.status, 502);
+  assert.equal(row.status, 'completed');
+  assert.equal(row.dispute_status, 'flagged');
+  assert.ok(row.payout_failed_at);
+  assert.equal(row.settlement_lock_id, null);
+  assert.equal(row.settlement_intent, null);
+});
+
+test('settlementUnlockedFilter blocks claim opening when settlement_intent is pinned', async () => {
+  const { db, row } = createConcurrentDb({ settlement_intent: 'cancelled' });
+  const { data } = await db.from('bookings')
+    .update({ completion_claimed_at: new Date().toISOString() })
+    .eq('id', row.id)
+    .eq('status', 'confirmed')
+    .eq('dispute_status', 'none')
+    .or(settlementUnlockedFilter())
+    .select('id')
+    .maybeSingle();
+  assert.equal(data, null);
+  assert.equal(row.completion_claimed_at, null);
 });

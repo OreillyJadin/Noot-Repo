@@ -15,7 +15,10 @@ export type SettlementLockOptions = {
 
 export function settlementUnlockedFilter(now = new Date()): string {
   const staleBefore = new Date(now.getTime() - SETTLEMENT_LOCK_TTL_MS).toISOString();
-  return `settlement_locked_at.is.null,settlement_locked_at.lt.${staleBefore}`;
+  return [
+    `and(settlement_locked_at.is.null,settlement_intent.is.null)`,
+    `and(settlement_locked_at.lt.${staleBefore},settlement_intent.is.null)`,
+  ].join(',');
 }
 
 /**
