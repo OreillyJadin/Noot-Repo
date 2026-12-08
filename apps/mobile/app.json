@@ -3,7 +3,7 @@
     "name": "noot",
     "slug": "noot",
     "scheme": "noot",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
