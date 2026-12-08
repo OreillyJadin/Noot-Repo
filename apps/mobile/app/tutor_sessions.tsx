@@ -236,6 +236,16 @@ export default function TutorSessions() {
             );
           })}
         </HorizontalScrollView>
+        {tab === 'upcoming' && liveRows.length > 0 ? (
+          <Button
+            label={liveRows.length === 1 ? 'A session is in progress: open Live' : `${liveRows.length} sessions are in progress: open Live`}
+            kind="secondary"
+            size="sm"
+            full
+            onPress={() => setTab('live')}
+            style={{ marginBottom: 12 }}
+          />
+        ) : null}
         {tab === 'upcoming' || tab === 'live' ? (
           loading ? (
             <View style={{ gap: 10 }}>

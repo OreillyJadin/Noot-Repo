@@ -282,6 +282,16 @@ export default function Sessions() {
             </Pressable>
           ))}
         </HorizontalScrollView>
+        {tab === 'upcoming' && liveItems.length > 0 ? (
+          <Button
+            label={liveItems.length === 1 ? 'A session is in progress: open Live' : `${liveItems.length} sessions are in progress: open Live`}
+            kind="secondary"
+            size="sm"
+            full
+            onPress={() => setTab('live')}
+            style={{ marginBottom: 12 }}
+          />
+        ) : null}
         {tab === 'saved' ? (
           savedLoading ? (
             <View style={{ gap: 10 }}>
