@@ -201,6 +201,8 @@ test('tutor editors only enable saving after their existing data loads', async (
   await expect(page.getByRole('button', { name: '2 PM to 3 PM on Mon' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: '8 AM to 9 AM on Mon' }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
+  const savedAlert = page.getByRole('alert').filter({ hasText: 'Availability saved' });
+  await savedAlert.getByRole('button', { name: 'OK', exact: true }).click();
   await expect(page).toHaveURL(/\/tutor_calendar/);
   await expect(morningRow.getByText('Available', { exact: true })).toBeVisible();
 
