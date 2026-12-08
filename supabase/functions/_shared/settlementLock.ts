@@ -31,9 +31,19 @@ export const CLEAR_SETTLEMENT_LOCK_PATCH = {
   settlement_cancel_refund_percent: null,
 } as const;
 
-export function settlementLeaseFreeFilter(now = new Date()): string {
+/**
+ * PostgREST `or` filter for admin dispute flagging: requires no live settlement lease
+ * and forbids flagging an interrupted `cancelled` intent (which has no admin dispute
+ * outcome and must be resumed via cancel-booking instead of stranded while flagged).
+ */
+export function settlementFlaggableFilter(now = new Date()): string {
   const staleBefore = new Date(now.getTime() - SETTLEMENT_LOCK_TTL_MS).toISOString();
-  return `settlement_locked_at.is.null,settlement_locked_at.lt.${staleBefore}`;
+  return [
+    `and(settlement_locked_at.is.null,settlement_intent.is.null)`,
+    `and(settlement_locked_at.is.null,settlement_intent.neq.cancelled)`,
+    `and(settlement_locked_at.lt.${staleBefore},settlement_intent.is.null)`,
+    `and(settlement_locked_at.lt.${staleBefore},settlement_intent.neq.cancelled)`,
+  ].join(',');
 }
 
 export function settlementUnlockedFilter(now = new Date()): string {

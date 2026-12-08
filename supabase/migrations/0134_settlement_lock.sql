@@ -3,8 +3,12 @@
 -- cancellation, clear-evidence contest, admin dispute resolution) from both
 -- entering Stripe before either writes a terminal status, and prevents a stale-lock
 -- takeover or retry from switching outcomes or recomputing cancellation terms.
--- Constraints are added NOT VALID then validated separately to avoid scanning
--- bookings under AccessExclusiveLock.
+-- Constraints are added NOT VALID under a short lock_timeout so the metadata-only
+-- ALTER TABLE never scans bookings under AccessExclusiveLock; NOT VALID checks are
+-- enforced immediately on all new INSERT/UPDATE rows (all existing rows are NULL).
+-- VALIDATE CONSTRAINT can be run separately in its own transaction if desired.
+set local lock_timeout = '5s';
+
 alter table public.bookings
   add column settlement_locked_at timestamptz,
   add column settlement_lock_id uuid,
@@ -19,8 +23,3 @@ alter table public.bookings
     check (settlement_cancel_actor in ('student', 'tutor')) not valid,
   add constraint bookings_settlement_cancel_refund_percent_check
     check (settlement_cancel_refund_percent between 0 and 100) not valid;
-
-alter table public.bookings
-  validate constraint bookings_settlement_intent_check,
-  validate constraint bookings_settlement_cancel_actor_check,
-  validate constraint bookings_settlement_cancel_refund_percent_check;

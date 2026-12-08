@@ -6,7 +6,7 @@ import { settleNoShow } from '../functions/_shared/settleNoShow.ts';
 import {
   acquireSettlementLock,
   SETTLEMENT_LOCK_TTL_MS,
-  settlementLeaseFreeFilter,
+  settlementFlaggableFilter,
   settlementUnlockedFilter,
 } from '../functions/_shared/settlementLock.ts';
 import { payoutBooking, payoutTestRuntime } from './payoutRetryFixtures.ts';
@@ -70,6 +70,7 @@ function createConcurrentDb(initial: Partial<Row> = {}) {
     const cur = row[col];
     if (op === 'is' && val === 'null') return cur === null || cur === undefined;
     if (op === 'eq') return cur === val;
+    if (op === 'neq') return cur !== null && cur !== undefined && cur !== val;
     if (op === 'lt') return cur != null && String(cur) < val;
     if (op === 'lte') return cur != null && String(cur) <= val;
     if (op === 'not') return true;
@@ -426,7 +427,7 @@ test('settlementUnlockedFilter blocks claim opening when settlement_intent is pi
   assert.equal(row.completion_claimed_at, null);
 });
 
-test('settlementLeaseFreeFilter allows admin flagging after lease expiry even with pinned settlement_intent', async () => {
+test('settlementFlaggableFilter allows admin flagging for admin-resolvable intents but blocks cancelled intent', async () => {
   const stale = new Date(Date.now() - SETTLEMENT_LOCK_TTL_MS - 5_000).toISOString();
   const { db, row } = createConcurrentDb({
     settlement_locked_at: stale,
@@ -436,12 +437,30 @@ test('settlementLeaseFreeFilter allows admin flagging after lease expiry even wi
   const { data } = await db.from('bookings')
     .update({ dispute_status: 'flagged', dispute_reason: 'Admin recovery' })
     .eq('id', row.id)
-    .or(settlementLeaseFreeFilter())
+    .or(settlementFlaggableFilter())
     .select('id')
     .maybeSingle();
   assert.ok(data);
   assert.equal(row.dispute_status, 'flagged');
   assert.equal(row.settlement_intent, 'student_no_show');
+
+  // Interrupted cancellation must NOT be flaggable (cancel-booking rejects flagged bookings).
+  const { db: cancelDb, row: cancelRow } = createConcurrentDb({
+    settlement_locked_at: null,
+    settlement_lock_id: null,
+    settlement_intent: 'cancelled',
+    settlement_cancel_actor: 'student',
+    settlement_cancel_refund_percent: 50,
+  });
+  const { data: flaggedCancel } = await cancelDb.from('bookings')
+    .update({ dispute_status: 'flagged', dispute_reason: 'Should not strand cancellation' })
+    .eq('id', cancelRow.id)
+    .or(settlementFlaggableFilter())
+    .select('id')
+    .maybeSingle();
+  assert.equal(flaggedCancel, null);
+  assert.equal(cancelRow.dispute_status, 'none');
+  assert.equal(cancelRow.settlement_intent, 'cancelled');
 });
 
 test('post-Stripe DB write failure through a caller-owned lock preserves settlement_intent', async () => {
@@ -543,7 +562,7 @@ test('cancellation lock persists original cancelling role and refund terms acros
   assert.equal(lateStudentRetry.cancelRefundPercent, 50);
 });
 
-test('settleNoShow returns terminalCommitted=false on 502 when DB write fails so contest can flag for review', async () => {
+test('settleNoShow returns terminalCommitted=false on 502 when DB write fails so contest can flag and admin can resume', async () => {
   const { db, row, control } = createConcurrentDb();
   control.failTerminalWrite = true;
   const fake = createConcurrentStripe({ failTransfer: true });
@@ -562,6 +581,40 @@ test('settleNoShow returns terminalCommitted=false on 502 when DB write fails so
   assert.equal(result.status, 502);
   assert.equal(result.terminalCommitted, false);
   assert.equal(row.status, 'confirmed');
+
+  // Mirror contest-session-claim's finally recovery: flag for admin review, release only lease, keep intent.
+  await db.from('bookings')
+    .update({
+      dispute_status: 'flagged',
+      dispute_reason: 'Clear-evidence no-show settlement failed; requires admin review',
+      settlement_locked_at: null,
+      settlement_lock_id: null,
+    })
+    .eq('id', row.id)
+    .eq('settlement_lock_id', lock.lockId);
+  assert.equal(row.dispute_status, 'flagged');
+  assert.equal(row.settlement_lock_id, null);
+  assert.equal(row.settlement_intent, 'student_no_show');
+
+  // Matching admin outcome can now resume and finish once DB + payout succeed.
+  control.failTerminalWrite = false;
+  const healthyStripe = createConcurrentStripe();
+  const adminLock = await acquireSettlementLock(db, row.id, {
+    intent: 'student_no_show',
+    expectedDisputeStatus: 'flagged',
+  });
+  assert.ok(adminLock);
+  assert.equal(adminLock.createdIntent, false);
+  const resumed = await settleNoShow(db, row.id, 'student', healthyStripe.stripe, {
+    expectedDisputeStatus: 'flagged',
+    heldLockId: adminLock.lockId,
+    clearLockOnTerminal: true,
+    extraTerminalPatch: { dispute_status: 'resolved', dispute_resolution: 'student_no_show' },
+  });
+  assert.equal(resumed.status, 200);
+  assert.equal(resumed.terminalCommitted, true);
+  assert.equal(row.status, 'no_show');
+  assert.equal(row.dispute_status, 'resolved');
 });
 
 test('completing a flagged booking with an expired Stripe hold resolves the dispute atomically', async () => {

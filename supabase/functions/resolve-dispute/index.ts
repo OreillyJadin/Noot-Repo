@@ -13,7 +13,7 @@ import {
   acquireSettlementLock,
   CLEAR_SETTLEMENT_LOCK_PATCH,
   releaseSettlementLock,
-  settlementLeaseFreeFilter,
+  settlementFlaggableFilter,
   type AcquiredSettlementLock,
 } from '../_shared/settlementLock.ts';
 
@@ -212,7 +212,7 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
 
       let updateQuery = db.from('bookings').update(patch).eq('id', bookingId);
       if (action === 'flag') {
-        updateQuery = updateQuery.or(settlementLeaseFreeFilter());
+        updateQuery = updateQuery.or(settlementFlaggableFilter());
       }
       const { data: updated, error } = await updateQuery.select('id, dispute_status, student_id, tutor_id').maybeSingle();
       if (error) return Response.json({ error: error.message }, { status: 400, headers: cors });
