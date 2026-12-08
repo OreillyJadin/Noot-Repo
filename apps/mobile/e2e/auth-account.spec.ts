@@ -94,7 +94,7 @@ test('role picker follows keyboard focus and selection without a mouse', async (
   await expect(page.getByRole('button', { name: 'Continue as Student' })).toBeFocused();
 });
 
-test('admin hub offers retry instead of showing failed queues or calendar as empty', async ({ page }) => {
+async function openAdminHub(page: Page, failures: { queues?: boolean; calendar?: boolean }) {
   const id = '00000000-0000-4000-8000-000000000001';
   const email = 'admin-fixture@crimson.ua.edu';
   const user = { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} };
@@ -105,7 +105,6 @@ test('admin hub offers retry instead of showing failed queues or calendar as emp
     tokenPart({ sub: id, aal: 'aal2', exp: Math.floor(Date.now() / 1000) + 3600 }),
     'fixture',
   ].join('.');
-  let fail = true;
   await page.route('**/auth/v1/**', (route) => {
     if (new URL(route.request().url()).pathname.endsWith('/token')) {
       return route.fulfill({ json: { access_token: accessToken, refresh_token: 'fixture', token_type: 'bearer', expires_in: 3600, user } });
@@ -122,7 +121,8 @@ test('admin hub offers retry instead of showing failed queues or calendar as emp
         guidelines_accepted_at: now, guidelines_version: GUIDELINES_VERSION,
       }] });
     }
-    if (fail && (path.endsWith('/content_reports') || (path.endsWith('/bookings') && request.method() === 'GET'))) {
+    if ((failures.queues && path.endsWith('/content_reports')) ||
+        (failures.calendar && path.endsWith('/bookings') && request.method() === 'GET')) {
       return route.fulfill({ status: 400, json: { message: 'Fixture: dashboard read unavailable' } });
     }
     if (request.method() === 'HEAD') return route.fulfill({ headers: { 'content-range': '*/0' } });
@@ -135,12 +135,33 @@ test('admin hub offers retry instead of showing failed queues or calendar as emp
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).not.toHaveURL(/\/signin/);
   await page.goto('/admin_home');
+}
+
+test('admin hub offers retry instead of showing failed queues or calendar as empty', async ({ page }) => {
+  const failures = { queues: true, calendar: true };
+  await openAdminHub(page, failures);
   await expect(page.getByText('Couldn’t load queue counts.', { exact: true })).toBeVisible();
   await expect(page.getByText('Couldn’t load upcoming events', { exact: true })).toBeVisible();
   await expect(page.getByText('Nothing else scheduled', { exact: true })).toHaveCount(0);
 
-  fail = false;
+  failures.queues = false;
+  failures.calendar = false;
   await page.getByRole('button', { name: 'Retry queues' }).click();
   await expect(page.getByText('Nothing else scheduled', { exact: true })).toBeVisible();
   await expect(page.getByText('All caught up', { exact: true }).first()).toBeVisible();
+});
+
+test('admin calendar retries independently of queue errors', async ({ page }) => {
+  const failures = { calendar: true };
+  await openAdminHub(page, failures);
+  const retry = page.getByRole('button', { name: 'Couldn’t load upcoming events, Tap to try again' });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText('All caught up', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry queues' })).toHaveCount(0);
+  await expect(page.getByText('Nothing else scheduled', { exact: true })).toHaveCount(0);
+
+  failures.calendar = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByText('Nothing else scheduled', { exact: true })).toBeVisible();
 });
