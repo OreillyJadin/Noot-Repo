@@ -1,8 +1,8 @@
 // C2 · Student Rates Tutor — ported from screens-completion.jsx (C2).
 // 1–5 stars, an optional public review (500 char cap), and a "did this happen
 // as expected?" toggle that surfaces a dispute warning when answered "No".
-import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, Pressable, StyleSheet, Alert, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen, NavTop, Body, ActionBar, Button, Card, Field, Avatar, Ic, useTheme } from '@noot/ui';
 import { api } from '@noot/core';
@@ -12,16 +12,50 @@ import { NoSession } from '../lib/NoSession';
 const RATING_WORDS = ['', 'Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 const REVIEW_MAX = 500;
 
+function useWebRadioKeys(count: number, checkedIndex: number, select: (index: number) => void) {
+  const radios = useRef<Array<View | null>>([]);
+  return (index: number) => Platform.OS === 'web' ? {
+    ref: (node: View | null) => { radios.current[index] = node; },
+    tabIndex: index === Math.max(0, checkedIndex) ? 0 as const : -1 as const,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      let next: number;
+      switch (event.key) {
+        case ' ':
+          next = index;
+          break;
+        case 'ArrowLeft':
+        case 'ArrowUp':
+          next = (index - 1 + count) % count;
+          break;
+        case 'ArrowRight':
+        case 'ArrowDown':
+          next = (index + 1) % count;
+          break;
+        default:
+          return;
+      }
+      event.preventDefault();
+      select(next);
+      if (next !== index) radios.current[next]?.focus();
+    },
+  } : {};
+}
+
+const stars = [1, 2, 3, 4, 5];
+const happenedQuestion = 'Did this session happen as expected?';
+
 // Interactive 1–5 star rating. Defined locally (not shared) per porting guide.
 function StarRating({ value, onChange, size = 40 }: { value: number; onChange: (n: number) => void; size?: number }) {
   const t = useTheme();
+  const radioProps = useWebRadioKeys(stars.length, stars.indexOf(value), (index) => onChange(stars[index]!));
   return (
-    <View style={styles.stars}>
-      {[1, 2, 3, 4, 5].map((n) => {
+    <View style={styles.stars} {...(Platform.OS === 'web' ? { accessibilityRole: 'radiogroup', accessibilityLabel: 'Session rating' } : {})}>
+      {stars.map((n, index) => {
         const on = n <= value;
         return (
           <Pressable
             key={n}
+            {...radioProps(index)}
             onPress={() => onChange(n)}
             accessibilityRole="radio"
             accessibilityState={{ checked: value === n }}
@@ -47,15 +81,17 @@ function HappenedToggle({ value, onChange }: { value: Happened; onChange: (v: 'y
     ['yes', 'Yes', 'check'],
     ['no', 'No', 'alert'],
   ];
+  const radioProps = useWebRadioKeys(options.length, options.findIndex(([v]) => v === value), (index) => onChange(options[index]![0]));
   return (
-    <View style={styles.toggleRow}>
-      {options.map(([v, l, ic]) => {
+    <View style={styles.toggleRow} {...(Platform.OS === 'web' ? { accessibilityRole: 'radiogroup', accessibilityLabel: happenedQuestion } : {})}>
+      {options.map(([v, l, ic], index) => {
         const on = value === v;
         const danger = v === 'no';
         const color = on ? (danger ? t.accent : t.good) : t.text;
         return (
           <Pressable
             key={v}
+            {...radioProps(index)}
             onPress={() => onChange(v)}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
@@ -151,7 +187,7 @@ function C2Inner() {
         />
 
         <Card flat style={{ marginTop: 16, padding: 16, backgroundColor: t.surfaceAlt }}>
-          <Text style={[styles.happenedTitle, { color: t.text }]}>Did this session happen as expected?</Text>
+          <Text style={[styles.happenedTitle, { color: t.text }]}>{happenedQuestion}</Text>
           <HappenedToggle value={happened} onChange={setHappened} />
           {happened === 'no' ? (
             <View style={[styles.warnBox, { backgroundColor: t.accentWeak, borderColor: t.accentBorder }]}>

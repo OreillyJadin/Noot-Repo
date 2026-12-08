@@ -163,6 +163,72 @@ test('checkout exposes the cancellation policy disclosure state', async ({ page 
   await onScreen(page, 'Full refund');
 });
 
+test('students can select a rating and session outcome with the keyboard', async ({ page }) => {
+  const bookingId = '11111111-1111-4111-8111-111111111111';
+  const tutorId = '22222222-2222-4222-8222-222222222222';
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.has('student_id') &&
+      url.searchParams.get('status') === 'in.(confirmed,completed,cancelled,no_show)',
+    (route) => route.fulfill({ json: [{
+      id: bookingId, tutor_id: tutorId, subject: 'MGT 300', scheduled_at: new Date(Date.now() - 86_400_000).toISOString(),
+      duration_minutes: 60, session_type: 'in_person', status: 'completed',
+    }] }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/tutor_public_profiles') && url.searchParams.get('id') === `eq.${tutorId}`,
+    (route) => route.fulfill({ json: [{ id: tutorId, first_name: 'Sara', last_name: 'Williams', hourly_rate: 25 }] }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/reviews') && url.searchParams.get('booking_id') === `in.(${bookingId})`,
+    (route) => route.fulfill({ json: [] }),
+  );
+
+  await signIn(page, STUDENT);
+  await page.getByRole('link', { name: 'Sessions' }).click();
+  await page.getByRole('tab', { name: 'Past' }).click();
+  await page.getByRole('button', { name: 'Rate session' }).click();
+
+  const stars = page.getByRole('radiogroup', { name: 'Session rating' });
+  const first = stars.getByRole('radio', { name: '1 star, Poor' });
+  const last = stars.getByRole('radio', { name: '5 stars, Excellent' });
+  await expect(stars.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(stars.locator('[tabindex="0"]')).toHaveCount(1);
+  await expect(first).toHaveAttribute('tabindex', '0');
+  await first.focus();
+  await page.keyboard.press('Space');
+  await expect(first).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute('aria-checked', 'true');
+  await expect(last).toHaveAttribute('tabindex', '0');
+  await expect(first).toHaveAttribute('tabindex', '-1');
+  await page.keyboard.press('ArrowRight');
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAttribute('aria-checked', 'true');
+
+  const outcome = page.getByRole('radiogroup', { name: 'Did this session happen as expected?' });
+  const yes = outcome.getByRole('radio', { name: 'Yes' });
+  const no = outcome.getByRole('radio', { name: 'No' });
+  await expect(outcome.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(outcome.locator('[tabindex="0"]')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(page.getByPlaceholder(/^What stood out/)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(yes).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(yes).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(no).toBeFocused();
+  await expect(no).toHaveAttribute('aria-checked', 'true');
+  await expect(no).toHaveAttribute('tabindex', '0');
+  await expect(yes).toHaveAttribute('tabindex', '-1');
+  await expect(page.getByRole('button', { name: 'Submit & open dispute' })).toBeEnabled();
+  await page.keyboard.press('ArrowUp');
+  await expect(yes).toBeFocused();
+  await expect(yes).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'Submit rating' })).toBeEnabled();
+});
+
 test('book a session, the tutor accepts, and they chat', async ({ page, browser }) => {
   await openCheckout(page);
   await page.getByRole('button', { name: /^(Confirm & pay|Save card & request|Confirm booking)/ }).click();
