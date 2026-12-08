@@ -3010,7 +3010,7 @@ export const api = {
       return (data ?? []).map((r) => r.booking_id as string);
     },
 
-    /** Approved reviews for a tutor, with reviewer name + course (RLS hides unapproved). */
+    /** Approved reviews for a tutor, with reviewer name + course. Admins only: RLS returns nothing about other people's reviews to anyone else. */
     async listForTutor(tutorId: string): Promise<ReviewSummary[]> {
       const { data, error } = await getSupabase()
         .from('reviews')
