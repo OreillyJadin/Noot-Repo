@@ -18,6 +18,14 @@ function onScreen(page: Page, text: string, timeout?: number) {
   return expect(page.getByText(text, { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout });
 }
 
+async function failNextResponse(page: Page, url: string) {
+  await page.route(url, (route) => route.fulfill({
+    status: 400,
+    headers: { 'access-control-allow-origin': '*' },
+    json: { message: 'Test request failed' },
+  }), { times: 1 });
+}
+
 async function signIn(page: Page, email: string) {
   await page.goto('/signin');
   await page.getByPlaceholder('yourname@crimson.ua.edu').fill(email);
@@ -87,8 +95,12 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   const tutor = await tutorContext.newPage();
   await signIn(tutor, TUTOR);
   await viewAsTutor(tutor);
+  await failNextResponse(tutor, '**/rest/v1/messages?*');
   await tutor.getByRole('button', { name: 'Accept', exact: true }).first().click();
   await expect(tutor).toHaveURL(/\/chat_tutor/);
+  await onScreen(tutor, 'Could not load this chat');
+  await expect(tutor.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+  await tutor.getByRole('button', { name: 'Try again' }).click();
 
   const hello = `Got your request, see you then (${Date.now()})`;
   await tutor.getByPlaceholder(/^Message /).fill(hello);
@@ -106,4 +118,40 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   // Arrives live over Realtime; no reload.
   await onScreen(tutor, reply, 30_000);
   await tutorContext.close();
+});
+
+test('tutor editors only enable saving after their existing data loads', async ({ page }) => {
+  await signIn(page, TUTOR);
+  await viewAsTutor(page);
+  await Promise.all([
+    page.waitForResponse((response) => response.url().includes('/rest/v1/tutor_availability?') && response.ok()),
+    page.getByRole('link', { name: 'Calendar' }).click(),
+  ]);
+  await failNextResponse(page, '**/rest/v1/tutor_availability?*');
+  await page.getByRole('button', { name: 'Edit availability', exact: true }).click();
+  await onScreen(page, 'Could not load your availability');
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+
+  await page.getByRole('link', { name: 'Profile' }).click();
+  await failNextResponse(page, '**/rest/v1/tutor_public_profiles?*');
+  await page.getByRole('button', { name: /^Edit tutor profile/ }).click();
+  await onScreen(page, 'Could not load your tutor profile');
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await onScreen(page, 'Display name shown to students');
+  await expect(page.getByRole('textbox').filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByPlaceholder('Write a short intro')).toBeEditable();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+});
+
+test('tutor payout status can be retried without opening Stripe', async ({ page }) => {
+  await signIn(page, TUTOR);
+  await viewAsTutor(page);
+  await failNextResponse(page, '**/functions/v1/connect-status');
+  await page.getByRole('link', { name: 'Profile' }).click();
+  await page.getByRole('button', { name: /Payout account, Could not check status/ }).click();
+  await expect(page.getByRole('button', { name: /^Payout account, (Connected|Details submitted|Setup incomplete|Not connected)/ })).toBeVisible();
+  await expect(page).toHaveURL(/\/tutor_profile/);
 });

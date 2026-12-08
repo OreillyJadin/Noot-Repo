@@ -8,6 +8,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Screen, NavTop, Body, ActionBar, Button, Card, Avatar, H1, H2, Sub, Ic, ListSection, ListRow, useTheme } from '@noot/ui';
 import { api, responseLabel, type ReviewSummary } from '@noot/core';
 import { useApp } from '../lib/store';
+import { useMe } from '../lib/useMe';
 import { NoSession } from '../lib/NoSession';
 import { VERIFIED_EXPLAINER } from '../lib/VerifiedBadge';
 import { GraduatedCap } from '../lib/GraduatedCap';
@@ -23,6 +24,7 @@ function B2Inner() {
   const t = useTheme();
   const router = useRouter();
   const { booking, patchBooking } = useApp();
+  const { isAdmin } = useMe();
   // preview=1 → the tutor is viewing their OWN public profile from "Edit tutor
   // profile". Same layout students see, but the booking/save actions are hidden.
   const { preview, source } = useLocalSearchParams<{ preview?: string; source?: string }>();
@@ -34,6 +36,7 @@ function B2Inner() {
   const reviews = !reviewsLoading ? reviewState.rows : [];
   const reviewError = !reviewsLoading && reviewState.error;
   useEffect(() => {
+    if (!isAdmin) return;
     let active = true;
     api.reviews.listForTutor(tutor.id).then((rows) => {
       if (active) setReviewState({ tutorId: tutor.id, rows, error: false });
@@ -41,7 +44,7 @@ function B2Inner() {
       if (active) setReviewState({ tutorId: tutor.id, rows: [], error: true });
     });
     return () => { active = false; };
-  }, [tutor.id]);
+  }, [tutor.id, isAdmin]);
   const minRate = Math.min(...tutor.courses.map((c) => c[2]));
   const activeCourse = booking.course ?? tutor.courses[0]?.[0] ?? '';
   useEffect(() => {
@@ -168,24 +171,27 @@ function B2Inner() {
           </ListSection>
         </Section>
 
-        <Section title="Reviews">
-          {reviewsLoading ? <Sub>Loading reviews…</Sub> : reviewError ? <Sub>Reviews couldn’t be loaded. Please try again later.</Sub> : reviews.length === 0 ? <Sub>No published reviews yet.</Sub> : (
-            <View>
-              {reviews.map((review) => (
-                <View key={review.id} style={{ paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.border, gap: 6 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                    <Text style={{ color: t.text, fontWeight: '600', flex: 1 }}>{review.reviewerName || 'Student'} · {review.rating}/5</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Report this review" hitSlop={8} onPress={() => void reportReview(review.id)} style={{ paddingVertical: 6 }}>
-                      <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>Report</Text>
-                    </Pressable>
+        {/* Reviews are for the noot team only; the database returns none to anyone else. */}
+        {isAdmin ? (
+          <Section title="Reviews">
+            {reviewsLoading ? <Sub>Loading reviews…</Sub> : reviewError ? <Sub>Reviews couldn’t be loaded. Please try again later.</Sub> : reviews.length === 0 ? <Sub>No published reviews yet.</Sub> : (
+              <View>
+                {reviews.map((review) => (
+                  <View key={review.id} style={{ paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.border, gap: 6 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <Text style={{ color: t.text, fontWeight: '600', flex: 1 }}>{review.reviewerName || 'Student'} · {review.rating}/5</Text>
+                      <Pressable accessibilityRole="button" accessibilityLabel="Report this review" hitSlop={8} onPress={() => void reportReview(review.id)} style={{ paddingVertical: 6 }}>
+                        <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>Report</Text>
+                      </Pressable>
+                    </View>
+                    {review.comment ? <Text style={{ color: t.text2, fontSize: 14, lineHeight: 21 }}>{review.comment}</Text> : null}
+                    <Text style={{ color: t.text3, fontSize: 12 }}>{new Date(review.createdAt).toLocaleDateString()}</Text>
                   </View>
-                  {review.comment ? <Text style={{ color: t.text2, fontSize: 14, lineHeight: 21 }}>{review.comment}</Text> : null}
-                  <Text style={{ color: t.text3, fontSize: 12 }}>{new Date(review.createdAt).toLocaleDateString()}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </Section>
+                ))}
+              </View>
+            )}
+          </Section>
+        ) : null}
 
         {/* Says only what's true for THIS tutor: "confirmed against transcripts" was shown
             for everyone, verified or not (T6). */}
