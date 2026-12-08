@@ -122,6 +122,7 @@ try {
   await runAt(central('14:31', '16'));
   found = await reminders(defaultBefore);
   step(found.length === 2 && found.every((n) => n.body.includes('29 minutes')), 'no-row defaults send only the 60-minute offset');
+  step(found.every((n) => n.body.endsWith('starts in 29 minutes, at 3:00 PM CT.')), 'a before-reminder names the session time');
 
   await setPrefs(studentId, [10], false);
   await clearPrefsForTutor();
@@ -171,7 +172,7 @@ try {
   step((await reminders(today)).length === 0, 'morning reminder is not sent before 7 AM Chicago time');
   await runAt(central('07:05', '17'));
   const morningSent = await reminders(today);
-  step(morningSent.length === 2 && morningSent.every((n) => n.title === 'Session today' && n.body.endsWith('today.')), 'morning reminder sends to both participants at 7:05');
+  step(morningSent.length === 2 && morningSent.every((n) => n.title === 'Session today' && n.body.endsWith('today at 3:00 PM CT.')), 'morning reminder sends to both participants at 7:05');
 
   const lateMorning = await makeBooking(central('15:00', '18'));
   await runAt(central('07:20', '18'));

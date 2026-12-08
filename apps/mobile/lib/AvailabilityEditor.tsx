@@ -14,9 +14,9 @@ const PRESETS: { label: string; hours: number[] }[] = [
   { label: 'Evening', hours: [17, 18, 19, 20, 21, 22] },
 ];
 
-export function AvailabilityEditor({ value, onChange }: { value: WeekGrid; onChange: (next: WeekGrid) => void }) {
+export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { value: WeekGrid; onChange: (next: WeekGrid) => void; initialDay?: Day }) {
   const t = useTheme();
-  const [day, setDay] = useState<Day>('Mon');
+  const [day, setDay] = useState<Day>(initialDay);
 
   const setDayHours = (d: Day, next: Set<number>) => onChange({ ...value, [d]: next });
 
