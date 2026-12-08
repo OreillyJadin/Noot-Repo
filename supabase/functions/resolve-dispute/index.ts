@@ -8,7 +8,7 @@ import { logAdminAction } from '../_shared/audit.ts';
 import { completeBooking } from '../_shared/completeBooking.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
 import { settleNoShow } from '../_shared/settleNoShow.ts';
-import { acquireSettlementLock, releaseSettlementLock, settlementUnlockedFilter } from '../_shared/settlementLock.ts';
+import { acquireSettlementLock, releaseSettlementLock, settlementLeaseFreeFilter } from '../_shared/settlementLock.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -189,7 +189,7 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
 
       let updateQuery = db.from('bookings').update(patch).eq('id', bookingId);
       if (action === 'flag') {
-        updateQuery = updateQuery.or(settlementUnlockedFilter());
+        updateQuery = updateQuery.or(settlementLeaseFreeFilter());
       }
       const { data: updated, error } = await updateQuery.select('id, dispute_status, student_id, tutor_id').maybeSingle();
       if (error) return Response.json({ error: error.message }, { status: 400, headers: cors });

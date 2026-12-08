@@ -3,7 +3,12 @@ import { after, test } from 'node:test';
 import { autoCompleteBookings } from '../functions/_shared/autoCompleteBookings.ts';
 import { completeBooking } from '../functions/_shared/completeBooking.ts';
 import { settleNoShow } from '../functions/_shared/settleNoShow.ts';
-import { acquireSettlementLock, SETTLEMENT_LOCK_TTL_MS, settlementUnlockedFilter } from '../functions/_shared/settlementLock.ts';
+import {
+  acquireSettlementLock,
+  SETTLEMENT_LOCK_TTL_MS,
+  settlementLeaseFreeFilter,
+  settlementUnlockedFilter,
+} from '../functions/_shared/settlementLock.ts';
 import { payoutBooking, payoutTestRuntime } from './payoutRetryFixtures.ts';
 
 const restore = payoutTestRuntime();
@@ -403,4 +408,22 @@ test('settlementUnlockedFilter blocks claim opening when settlement_intent is pi
     .maybeSingle();
   assert.equal(data, null);
   assert.equal(row.completion_claimed_at, null);
+});
+
+test('settlementLeaseFreeFilter allows admin flagging after lease expiry even with pinned settlement_intent', async () => {
+  const stale = new Date(Date.now() - SETTLEMENT_LOCK_TTL_MS - 5_000).toISOString();
+  const { db, row } = createConcurrentDb({
+    settlement_locked_at: stale,
+    settlement_lock_id: 'old-lock',
+    settlement_intent: 'student_no_show',
+  });
+  const { data } = await db.from('bookings')
+    .update({ dispute_status: 'flagged', dispute_reason: 'Admin recovery' })
+    .eq('id', row.id)
+    .or(settlementLeaseFreeFilter())
+    .select('id')
+    .maybeSingle();
+  assert.ok(data);
+  assert.equal(row.dispute_status, 'flagged');
+  assert.equal(row.settlement_intent, 'student_no_show');
 });

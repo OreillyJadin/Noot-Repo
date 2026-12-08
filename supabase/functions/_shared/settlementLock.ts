@@ -13,6 +13,11 @@ export type SettlementLockOptions = {
   requireNoOpenClaims?: boolean;
 };
 
+export function settlementLeaseFreeFilter(now = new Date()): string {
+  const staleBefore = new Date(now.getTime() - SETTLEMENT_LOCK_TTL_MS).toISOString();
+  return `settlement_locked_at.is.null,settlement_locked_at.lt.${staleBefore}`;
+}
+
 export function settlementUnlockedFilter(now = new Date()): string {
   const staleBefore = new Date(now.getTime() - SETTLEMENT_LOCK_TTL_MS).toISOString();
   return [
