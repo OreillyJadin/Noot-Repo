@@ -282,6 +282,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
             refundPercent = 100;
           } else if (current.status === 'succeeded') {
             if (await otherOutcomeTransferExists(stripe, bookingId, refundPercent < 100 ? 'late_cancel' : null)) {
+              if (!touchedStripe) preStripeFailure = true;
               return Response.json({ error: 'This session was already completed or cancelled.' }, { status: 409, headers: cors });
             }
             const charge = current.latest_charge;
@@ -325,6 +326,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
             }
           }
         } catch (stripeErr) {
+          if (!touchedStripe) preStripeFailure = true;
           console.error('cancel-booking: payment step failed', bookingId, String(stripeErr));
           return Response.json(
             { error: 'The payment step failed. Please try again.' },
