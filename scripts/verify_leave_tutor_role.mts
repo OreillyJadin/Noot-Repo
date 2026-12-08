@@ -100,7 +100,6 @@ const makeTutor = async (name: string) => {
     stripe_charges_enabled: true,
     stripe_payouts_enabled: true,
     stripe_onboarded_at: new Date(Date.now() - 86400000).toISOString(),
-    rating_avg: 4.8,
     total_sessions: 12,
   }, { onConflict: 'user_id' });
   if (profileErr) throw profileErr;
@@ -223,7 +222,6 @@ try {
       && profileAfter.stripe_charges_enabled === true
       && profileAfter.stripe_payouts_enabled === true
       && profileAfter.stripe_onboarded_at !== null
-      && Number(profileAfter.rating_avg) === 4.8
       && profileAfter.total_sessions === 12
       && coursesAfter?.length === 0
       && availabilityAfter?.length === 0,
