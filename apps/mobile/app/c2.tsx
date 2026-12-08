@@ -4,13 +4,14 @@
 import React, { useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Alert, Platform, type GestureResponderEvent } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Screen, NavTop, Body, ActionBar, Button, Card, Field, Avatar, Ic, useTheme } from '@noot/ui';
+import { Screen, NavTop, Body, ActionBar, Button, Card, Field, Avatar, Ic, useTheme, useLargeText } from '@noot/ui';
 import { api } from '@noot/core';
 import { useApp } from '../lib/store';
 import { NoSession } from '../lib/NoSession';
 
 const RATING_WORDS = ['', 'Poor', 'Fair', 'Good', 'Great', 'Excellent'];
 const REVIEW_MAX = 500;
+const BODY_PAD = 20;
 
 function useWebRadioKeys(count: number, checkedIndex: number, select: (index: number) => void) {
   const radios = useRef<Array<View | null>>([]);
@@ -137,6 +138,7 @@ export default function C2() {
 
 function C2Inner() {
   const t = useTheme();
+  const large = useLargeText();
   const router = useRouter();
   const { booking } = useApp();
   const tutor = booking.tutor!;
@@ -169,10 +171,22 @@ function C2Inner() {
     }
   };
 
+  const submitAction = (
+    <ActionBar style={large ? styles.inlineActionBar : undefined}>
+      <Button
+        label={happened === 'no' ? 'Submit & open dispute' : 'Submit rating'}
+        kind="primary"
+        full
+        disabled={!ready || submitting}
+        onPress={submit}
+      />
+    </ActionBar>
+  );
+
   return (
     <Screen>
       <NavTop title="Rate your session" onBack={() => router.back()} />
-      <Body pad={20}>
+      <Body pad={BODY_PAD}>
         <View style={styles.header}>
           <Avatar size={72} uri={tutor.avatarUrl} />
           <Text style={[styles.h2, { color: t.text, fontFamily: t.headingFont }]}>{tutor.name}</Text>
@@ -208,21 +222,15 @@ function C2Inner() {
             </View>
           ) : null}
         </Card>
+        {large ? submitAction : null}
       </Body>
-      <ActionBar>
-        <Button
-          label={happened === 'no' ? 'Submit & open dispute' : 'Submit rating'}
-          kind="primary"
-          full
-          disabled={!ready || submitting}
-          onPress={submit}
-        />
-      </ActionBar>
+      {large ? null : submitAction}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  inlineActionBar: { marginHorizontal: -BODY_PAD },
   header: { alignItems: 'center' },
   h2: { fontSize: 19, marginTop: 12 },
   headerMeta: { fontSize: 13, marginTop: 2 },

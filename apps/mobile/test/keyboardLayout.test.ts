@@ -48,3 +48,10 @@ test('student no-show recap gives the name, course, and time separate space at l
   assert.match(source, /const StripLayout = who === 'student' \? AdaptiveRow : View/);
   assert.match(source, /<StripLayout[^>]*>[\s\S]*?<Avatar[\s\S]*?\{name\}[\s\S]*?\{sub\}[\s\S]*?\{sessionTime\.time\}[\s\S]*?<\/StripLayout>/);
 });
+
+test('student rating keeps the submit action below the outcome controls at large text sizes', () => {
+  const source = screen('c2');
+  assert.match(source, /const large = useLargeText\(\)/);
+  assert.match(source, /const submitAction = \(\s*<ActionBar[^>]*>[\s\S]*?onPress=\{submit\}[\s\S]*?<\/ActionBar>/);
+  assert.match(source, /<Body[^>]*>[\s\S]*?<HappenedToggle[^>]*\/>[\s\S]*?<\/Card>\s*\{large \? submitAction : null\}\s*<\/Body>\s*\{large \? null : submitAction\}/);
+});
