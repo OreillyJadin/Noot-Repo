@@ -2,8 +2,8 @@
 // pick what to start as. Student → S1 profile setup → Home; Tutor → T1 onboarding → … → Tutor Home.
 // The choice is persisted to the shared app store so the whole app (tab bar, role-gated
 // screens) reflects the active role.
-import React, { useState } from 'react';
-import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Platform, View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button, Card, useTheme } from '@noot/ui';
@@ -21,6 +21,22 @@ export default function Role() {
   const router = useRouter();
   const { setRole } = useApp();
   const [sel, setSel] = useState<RoleId>('student');
+  const roleOptions = useRef<Partial<Record<RoleId, View | null>>>({});
+
+  const onRoleKeyDown = (event: React.KeyboardEvent, index: number) => {
+    if (event.key === ' ') {
+      event.preventDefault();
+      setSel(ROLES[index].id);
+      return;
+    }
+    const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
+      : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : 0;
+    if (!direction) return;
+    event.preventDefault();
+    const next = ROLES[(index + direction + ROLES.length) % ROLES.length].id;
+    setSel(next);
+    roleOptions.current[next]?.focus();
+  };
 
   const onContinue = () => {
     setRole(sel);
@@ -42,8 +58,12 @@ export default function Role() {
           One account holds both. Add the other role anytime from your profile.
         </Text>
 
-        <View style={{ gap: 12, marginTop: 8 }}>
-          {ROLES.map((r) => {
+        <View
+          accessibilityRole={Platform.OS === 'web' ? 'radiogroup' : undefined}
+          accessibilityLabel={Platform.OS === 'web' ? 'How will you start?' : undefined}
+          style={{ gap: 12, marginTop: 8 }}
+        >
+          {ROLES.map((r, index) => {
             const on = sel === r.id;
             return (
               <Pressable
@@ -53,6 +73,11 @@ export default function Role() {
                 accessibilityHint={r.bullets.join('. ')}
                 aria-checked={on}
                 onPress={() => setSel(r.id)}
+                {...(Platform.OS === 'web' ? {
+                  ref: (node: View | null) => { roleOptions.current[r.id] = node; },
+                  tabIndex: on ? 0 : -1,
+                  onKeyDown: (event: React.KeyboardEvent) => onRoleKeyDown(event, index),
+                } : {})}
               >
                 <Card selected={on}>
                   <View style={styles.cardHead}>

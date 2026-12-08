@@ -68,6 +68,32 @@ test('onboarding announces which role is selected', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Continue as Tutor' })).toBeVisible();
 });
 
+test('role picker follows keyboard focus and selection without a mouse', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/role');
+  const group = page.getByRole('radiogroup', { name: 'How will you start?' });
+  const student = group.getByRole('radio', { name: "I'm a student" });
+  const tutor = group.getByRole('radio', { name: 'I want to tutor' });
+  await page.keyboard.press('Tab');
+  if (!(await student.evaluate((element) => element === document.activeElement))) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(student).toBeFocused();
+  await expect(student).toBeChecked();
+  await page.keyboard.press('ArrowDown');
+  await expect(tutor).toBeFocused();
+  await expect(tutor).toBeChecked();
+  await expect(student).not.toBeChecked();
+  await page.keyboard.press('Space');
+  await expect(tutor).toBeChecked();
+  await page.keyboard.press('ArrowRight');
+  await expect(student).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(student).toBeChecked();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Continue as Student' })).toBeFocused();
+});
+
 test('admin hub offers retry instead of showing failed queues or calendar as empty', async ({ page }) => {
   const id = '00000000-0000-4000-8000-000000000001';
   const email = 'admin-fixture@crimson.ua.edu';
