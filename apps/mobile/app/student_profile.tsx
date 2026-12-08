@@ -2,7 +2,7 @@
 // Step 3 of 3 in onboarding. "Complete profile" → Student Home.
 // Prefills from useMe(); persists name/year/major/courses via @noot/core.
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, Alert, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api, ACADEMIC_YEAR_OPTIONS, academicYearLabel } from '@noot/core';
 import { GraduationYearField } from '../lib/GraduationYearField';
@@ -121,12 +121,12 @@ export default function StudentProfile() {
       // the data just entered, not the empty row from sign-up.
       await refresh();
       if (!(await routeAfterAuth(router, setRole)).ok) {
-        Alert.alert('Could not save', 'Please sign in and try again.');
+        setError('Couldn’t finish setting up your profile. Please try again.');
       } else {
         void api.analytics.track('onboarding_completed', { role: 'student' });
       }
     } catch {
-      Alert.alert('Could not save', 'Please sign in and try again.');
+      setError('Couldn’t save your profile. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -160,7 +160,6 @@ export default function StudentProfile() {
         <View style={styles.mt14}>
           <MajorPicker value={major} onChange={setMajor} />
         </View>
-        {error ? <Text style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
 
         <Divider style={styles.divider} />
 
@@ -183,6 +182,7 @@ export default function StudentProfile() {
         </Text>
       </Body>
       <ActionBar>
+        {error ? <Text accessibilityRole="alert" style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
         <Button label={saving ? 'Saving…' : 'Complete profile'} kind="primary" full iconRight="chevron" disabled={saving} onPress={complete} />
       </ActionBar>
     </Screen>
@@ -201,5 +201,5 @@ const styles = StyleSheet.create({
   chipLabel: { fontSize: 13, fontWeight: '600' },
   cancel: { fontSize: 13, fontWeight: '600', marginTop: 8, textAlign: 'center' },
   helpText: { fontSize: 13, marginTop: 10, lineHeight: 18 },
-  error: { fontSize: 14, marginTop: 10 },
+  error: { fontSize: 14, marginBottom: 10 },
 });

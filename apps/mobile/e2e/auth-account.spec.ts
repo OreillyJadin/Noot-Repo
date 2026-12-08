@@ -94,6 +94,56 @@ test('role picker follows keyboard focus and selection without a mouse', async (
   await expect(page.getByRole('button', { name: 'Continue as Student' })).toBeFocused();
 });
 
+test('student profile blocks duplicate saves in flight and recovers after a failed save', async ({ page }) => {
+  await signIn(page);
+  let personalUpdates = 0;
+  let courseUpdates = 0;
+  const firstUpdate = Promise.withResolvers<void>();
+
+  await page.route('**/rest/v1/users?*', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET' && new URL(request.url()).searchParams.get('select')?.includes('user_roles(role)')) {
+      const response = await route.fetch();
+      const rows = await response.json();
+      return route.fulfill({
+        response,
+        json: rows.map((row: object) => ({
+          ...row, first_name: 'Alex', last_name: 'Rivera', year: 'Sophomore', major: 'Undecided',
+        })),
+      });
+    }
+    if (request.method() !== 'PATCH') return route.continue();
+    if ('courses' in request.postDataJSON()) {
+      courseUpdates++;
+    } else if (++personalUpdates === 1) {
+      await firstUpdate.promise;
+      return route.fulfill({ status: 400, json: { message: 'Fixture: profile write unavailable' } });
+    }
+    return route.fulfill({ status: 204 });
+  });
+
+  await page.goto('/student_profile');
+  await expect(page.locator('input[value="Alex"]')).toBeVisible();
+  const complete = page.getByRole('button', { name: 'Complete profile' });
+  await complete.click();
+  const saving = page.getByRole('button', { name: 'Saving…' });
+  try {
+    await expect(saving).toBeDisabled();
+    await expect.poll(() => personalUpdates).toBe(1);
+    await saving.evaluate((button) => (button as HTMLElement).click());
+    expect(personalUpdates + courseUpdates).toBe(1);
+  } finally {
+    firstUpdate.resolve();
+  }
+  await expect(page.getByRole('alert')).toHaveText('Couldn’t save your profile. Please try again.');
+  expect(personalUpdates + courseUpdates).toBe(1);
+  await expect(complete).toBeEnabled();
+  await complete.click();
+  await expect(page).not.toHaveURL(/\/student_profile$/);
+  expect(personalUpdates).toBe(2);
+  expect(courseUpdates).toBe(1);
+});
+
 async function openAdminHub(page: Page, failures: { queues?: boolean; calendar?: boolean }) {
   const id = '00000000-0000-4000-8000-000000000001';
   const email = 'admin-fixture@crimson.ua.edu';
