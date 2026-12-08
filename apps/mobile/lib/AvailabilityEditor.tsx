@@ -108,7 +108,7 @@ export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { va
               key={h}
               onPress={() => toggleHour(h)}
               accessibilityRole="button"
-              accessibilityState={{ selected: sel }}
+              aria-selected={sel}
               accessibilityLabel={`${hourLabel(h)} to ${hourLabel(h + 1)} on ${day}`}
               style={[
                 styles.hour,

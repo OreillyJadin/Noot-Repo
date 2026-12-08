@@ -2,7 +2,7 @@
 // Lightweight dashboard: next session + payout countdown, weekly stats, quick
 // management actions. Tab root (tutor Home tab).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, Alert, StyleSheet, type ScrollView } from 'react-native';
+import { View, Text, Pressable, Alert, StyleSheet, useWindowDimensions, type ScrollView } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Body, BandHeader, TabBar, Card, Avatar, Ic, H2, Button, ViewingAs, Skeleton, useTheme, useLargeText, AdaptiveRow, ListSection, ListRow, CountPill, type IconName } from '@noot/ui';
 import { api, formatCampusDate, type Booking, type TutorSummary, type TutorDemand } from '@noot/core';
@@ -29,6 +29,7 @@ export default function TutorHome() {
   const { reloadKey, onRefresh } = usePullToRefresh();
   const t = useTheme();
   const large = useLargeText();
+  const { fontScale } = useWindowDimensions();
   const router = useRouter();
   const { role, patchBooking } = useApp();
   const { me, tutorStatus } = useMe();
@@ -89,6 +90,7 @@ export default function TutorHome() {
   const studentName = next && names[next.studentId]
     ? `${names[next.studentId]!.firstName} ${names[next.studentId]!.lastName}`.trim() || 'Your student'
     : 'Your student';
+  const hasCachedBookings = next !== null || requests.length > 0;
 
   const scrollRef = useRef<ScrollView>(null);
   const { active, onTab } = useTabNav({ scrollRef });
@@ -159,7 +161,9 @@ export default function TutorHome() {
         {next ? (
           <Card raised style={[styles.nextCard, { marginTop: previewing ? 0 : -56 }]}>
             <View style={styles.nextContent}>
-              <Text style={[styles.nextLabel, { color: t.text2 }]}>{inProgress ? 'Session in progress' : 'Next session'}</Text>
+              <Text key={fontScale} accessibilityRole="header" style={[styles.nextLabel, { color: t.text2 }]}>
+                {inProgress ? 'Session in progress' : 'Next session'}
+              </Text>
               <AdaptiveRow style={styles.nextTutorRow}>
                 <Avatar size={44} label={studentName.charAt(0) || 'S'} />
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -200,7 +204,7 @@ export default function TutorHome() {
           <Card raised style={[styles.nextCard, { marginTop: previewing ? 0 : -56 }]}>
             {bookingState === 'loading' ? (
               <Skeleton height={136} />
-            ) : bookingState === 'error' ? (
+            ) : bookingState === 'error' && !hasCachedBookings ? (
               <View style={styles.emptyCard}>
                 <Text style={[styles.emptyTitle, { color: t.text, fontFamily: t.headingFont }]}>Could not load upcoming sessions</Text>
                 <Button label="Try again" size="sm" kind="secondary" onPress={() => void onRefresh()} />
@@ -221,6 +225,15 @@ export default function TutorHome() {
             )}
           </Card>
         )}
+
+        {bookingState === 'error' && hasCachedBookings ? (
+          <Card>
+            <View style={styles.emptyCard}>
+              <Text style={[styles.nextMeta, { color: t.text2 }]}>Could not refresh sessions. The sessions and requests shown may be out of date.</Text>
+              <Button label="Try again" size="sm" kind="secondary" onPress={() => void onRefresh()} />
+            </View>
+          </Card>
+        ) : null}
 
         {showRoleContext ? <ViewingAs role="tutor" preview={previewing} /> : null}
         {tutorStatus === 'pending' ? (
