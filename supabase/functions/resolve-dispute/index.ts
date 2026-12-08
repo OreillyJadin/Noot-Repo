@@ -134,20 +134,22 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
         if (result.status !== 200) {
           if (result.status === 502) {
             finalized = true;
-            await logAdminAction(db, {
-              actorId: user.id,
-              action: 'dispute.resolve',
-              targetType: 'booking',
-              targetId: bookingId,
-              details: {
-                dispute_status: 'resolved',
-                resolution: resolution ?? null,
-                outcome,
-                payout_failed: true,
-                student_id: booking.student_id,
-                tutor_id: booking.tutor_id,
-              },
-            });
+            if (outcome !== 'completed') {
+              await logAdminAction(db, {
+                actorId: user.id,
+                action: 'dispute.resolve',
+                targetType: 'booking',
+                targetId: bookingId,
+                details: {
+                  dispute_status: 'resolved',
+                  resolution: resolution ?? null,
+                  outcome,
+                  payout_failed: true,
+                  student_id: booking.student_id,
+                  tutor_id: booking.tutor_id,
+                },
+              });
+            }
           }
           return Response.json(result.body, { status: result.status, headers: cors });
         }

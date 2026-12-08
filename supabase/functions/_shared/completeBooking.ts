@@ -183,7 +183,6 @@ export async function completeBooking(
             stripe_charge_id: chargeId,
             stripe_transfer_id: transferId,
             payout_failed_at: failedAt,
-            ...extraPatch,
             ...clearLockPatch,
           })
           .eq('id', bookingId)
