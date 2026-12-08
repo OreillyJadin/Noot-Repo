@@ -6,9 +6,9 @@
 //     the popular list (ERR-010);
 //   • a tab per category that has tutors (ERR-011).
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, View, Text, ScrollView, Pressable, TextInput, StyleSheet } from 'react-native';
+import { Alert, View, Text, ScrollView, Pressable, TextInput, StyleSheet, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Screen, Body, BandHeader, ListSection, Avatar, Ic, H2, TabBar, Skeleton, EmptyState, useTheme, useLargeText } from '@noot/ui';
+import { Screen, Body, BandHeader, ListSection, Avatar, Ic, H2, TabBar, Skeleton, EmptyState, useTheme, useLargeText, LARGE_TEXT_SCALE } from '@noot/ui';
 import { api, type CatalogCourse } from '@noot/core';
 import { useApp } from '../lib/store';
 import { toTutor, type Tutor } from '../lib/data';
@@ -19,6 +19,8 @@ import { useCourseSuggestions } from '../lib/useCourseSuggestions';
 import { VERIFIED_EXPLAINER } from '../lib/VerifiedBadge';
 import { tutorMeta } from '../lib/tutorMeta';
 import { byPopularity, forYou, populatedCategories, tutorsIn } from '../lib/browse';
+
+const SEARCH_FONT_SIZE = 15;
 
 function courseFor(tutor: Tutor): string {
   return tutor.courses[0]?.[0] ?? '';
@@ -86,7 +88,9 @@ function TutorRow({ tutor, onPress, course }: { tutor: Tutor; onPress: () => voi
 
 export default function StudentHome() {
   const t = useTheme();
-  const largeText = useLargeText();
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale >= LARGE_TEXT_SCALE;
+  const searchInputMinHeight = Math.ceil(SEARCH_FONT_SIZE * fontScale * 1.3);
   const router = useRouter();
   const { patchBooking, role } = useApp();
   const { me } = useMe();
@@ -157,7 +161,7 @@ export default function StudentHome() {
             <View style={[styles.searchField, { backgroundColor: t.surface }]}>
               <Ic name="search" size={18} color={t.text3} strokeWidth={1.8} />
               <TextInput
-                style={[styles.searchInput, { color: t.text }]}
+                style={[styles.searchInput, { color: t.text, minHeight: searchInputMinHeight }]}
                 value={query}
                 onChangeText={setQuery}
                 placeholder={largeText ? 'Search' : 'Course or tutor'}
@@ -330,8 +334,8 @@ const styles = StyleSheet.create({
   suggestion: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1 },
   suggestionCode: { fontSize: 13.5, fontWeight: '700' },
   suggestionTitle: { flex: 1, fontSize: 12 },
-  searchField: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingLeft: 14, paddingRight: 8, borderRadius: 12 },
-  searchInput: { flex: 1, fontSize: 15, fontWeight: '500', padding: 0 },
+  searchField: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingVertical: 6, paddingLeft: 14, paddingRight: 8, borderRadius: 12 },
+  searchInput: { flex: 1, minWidth: 0, fontSize: SEARCH_FONT_SIZE, fontWeight: '500', padding: 0 },
   filterBtn: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
   bodyContent: { paddingTop: 16, paddingBottom: 18, gap: 18 },
   list: { paddingHorizontal: 20, gap: 10 },

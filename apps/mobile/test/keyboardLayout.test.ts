@@ -32,3 +32,19 @@ test('tutor search wraps sort chips at large text sizes and lets the filter chip
   assert.match(filterStyle, /paddingVertical:/);
   assert.doesNotMatch(filterStyle, /\b(?:height|maxHeight):/);
 });
+
+test('browse search leaves room for text after a live font-size change', () => {
+  const source = screen('student_home');
+  assert.match(source, /const \{ fontScale \} = useWindowDimensions\(\)/);
+  assert.match(source, /searchInputMinHeight = Math\.ceil\(SEARCH_FONT_SIZE \* fontScale/);
+  assert.match(source, /<TextInput\s+style=\{\[styles\.searchInput, \{[^}]*minHeight: searchInputMinHeight/);
+  const fieldStyle = source.match(/searchField: \{([^}]+)\}/)?.[1] ?? '';
+  assert.match(fieldStyle, /paddingVertical:/);
+  assert.doesNotMatch(fieldStyle, /\b(?:height|maxHeight):/);
+});
+
+test('student no-show recap gives the name, course, and time separate space at large text sizes', () => {
+  const source = screen('xns');
+  assert.match(source, /const StripLayout = who === 'student' \? AdaptiveRow : View/);
+  assert.match(source, /<StripLayout[^>]*>[\s\S]*?<Avatar[\s\S]*?\{name\}[\s\S]*?\{sub\}[\s\S]*?\{sessionTime\.time\}[\s\S]*?<\/StripLayout>/);
+});
