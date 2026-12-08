@@ -2,8 +2,8 @@
 // pick what to start as. Student → S1 profile setup → Home; Tutor → T1 onboarding → … → Tutor Home.
 // The choice is persisted to the shared app store so the whole app (tab bar, role-gated
 // screens) reflects the active role.
-import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Platform, View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button, Card, useTheme } from '@noot/ui';
@@ -21,6 +21,23 @@ export default function Role() {
   const router = useRouter();
   const { setRole } = useApp();
   const [sel, setSel] = useState<RoleId>('student');
+  const roleOptions = useRef<Partial<Record<RoleId, View | null>>>({});
+
+  const onRoleKeyDown = (event: React.KeyboardEvent, role: RoleId, index: number) => {
+    if (event.key === ' ') {
+      event.preventDefault();
+      setSel(role);
+      return;
+    }
+    const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
+      : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : 0;
+    if (!direction) return;
+    event.preventDefault();
+    const next = ROLES[(index + direction + ROLES.length) % ROLES.length];
+    if (!next) return;
+    setSel(next.id);
+    roleOptions.current[next.id]?.focus();
+  };
 
   const onContinue = () => {
     setRole(sel);
@@ -42,19 +59,37 @@ export default function Role() {
           One account holds both. Add the other role anytime from your profile.
         </Text>
 
-        <View style={{ gap: 12, marginTop: 8 }}>
-          {ROLES.map((r) => {
+        <View
+          accessibilityRole={Platform.OS === 'web' ? 'radiogroup' : undefined}
+          accessibilityLabel={Platform.OS === 'web' ? 'How will you start?' : undefined}
+          style={{ gap: 12, marginTop: 8 }}
+        >
+          {ROLES.map((r, index) => {
             const on = sel === r.id;
             return (
-              <Card key={r.id} selected={on} onPress={() => setSel(r.id)}>
-                <View style={styles.cardHead}>
-                  <Text style={[styles.cardTitle, { color: t.text }]}>{r.title}</Text>
-                  <View style={[styles.radio, { borderColor: on ? t.accent : t.borderStrong, backgroundColor: on ? t.accent : 'transparent' }]}>
-                    {on ? <Text style={{ color: t.onAccent, fontWeight: '700', fontSize: 12 }}>✓</Text> : null}
+              <Pressable
+                key={r.id}
+                accessibilityRole="radio"
+                accessibilityLabel={r.title}
+                accessibilityHint={r.bullets.join('. ')}
+                aria-checked={on}
+                onPress={() => setSel(r.id)}
+                {...(Platform.OS === 'web' ? {
+                  ref: (node: View | null) => { roleOptions.current[r.id] = node; },
+                  tabIndex: on ? 0 : -1,
+                  onKeyDown: (event: React.KeyboardEvent) => onRoleKeyDown(event, r.id, index),
+                } : {})}
+              >
+                <Card selected={on}>
+                  <View style={styles.cardHead}>
+                    <Text style={[styles.cardTitle, { color: t.text }]}>{r.title}</Text>
+                    <View style={[styles.radio, { borderColor: on ? t.accent : t.borderStrong, backgroundColor: on ? t.accent : 'transparent' }]}>
+                      {on ? <Text style={{ color: t.onAccent, fontWeight: '700', fontSize: 12 }}>✓</Text> : null}
+                    </View>
                   </View>
-                </View>
-                <Text style={{ color: t.text2, fontSize: 14, marginTop: 8 }}>{r.bullets.join(' · ')}</Text>
-              </Card>
+                  <Text style={{ color: t.text2, fontSize: 14, marginTop: 8 }}>{r.bullets.join(' · ')}</Text>
+                </Card>
+              </Pressable>
             );
           })}
         </View>
@@ -78,8 +113,8 @@ const styles = StyleSheet.create({
   body: { padding: 20, gap: 10 },
   h1: { fontSize: 25 },
   sub: { fontSize: 15, lineHeight: 21 },
-  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardTitle: { fontSize: 17, fontWeight: '700' },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  cardTitle: { flexShrink: 1, fontSize: 17, fontWeight: '700' },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   actionBar: { padding: 20 },
 });
