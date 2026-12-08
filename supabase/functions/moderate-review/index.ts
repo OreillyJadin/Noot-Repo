@@ -56,15 +56,7 @@ serveWithErrorReporting('moderate-review', async (req: Request) => {
       details: { decision, subject_user_id: review.subject_user_id },
     });
 
-    // Recompute the rated user's denormalized average from their APPROVED reviews.
-    if (decision === 'approved') {
-      const { data: approved } = await db
-        .from('reviews').select('rating').eq('subject_user_id', review.subject_user_id).eq('approval_status', 'approved');
-      const list = approved ?? [];
-      const avg = list.length ? list.reduce((s, r) => s + Number(r.rating), 0) / list.length : null;
-      await db.from('tutor_profiles').update({ rating_avg: avg }).eq('user_id', review.subject_user_id);
-    }
-
+    // No average to refresh: tutor_public_profiles computes it from the approved reviews (0133).
     return Response.json({ ok: true }, { headers: cors });
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 400, headers: cors });

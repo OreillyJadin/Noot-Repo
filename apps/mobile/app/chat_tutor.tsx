@@ -19,7 +19,7 @@ import {
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Ic, Avatar, useTheme, type IconName } from '@noot/ui';
+import { Ic, Avatar, EmptyState, useTheme, type IconName } from '@noot/ui';
 import { formatCampusSessionWhen, api, auth, type Message as ApiMessage, type OutgoingAttachment } from '@noot/core';
 import { useApp } from '../lib/store';
 import { NoSession } from '../lib/NoSession';
@@ -81,7 +81,7 @@ export default function ChatTutor() {
   if (!booking.studentId) {
     return <NoSession title="No conversation yet" subtitle="Open a chat from one of your sessions." />;
   }
-  return <ChatTutorInner />;
+  return <ChatTutorInner key={booking.studentId} />;
 }
 
 function ChatTutorInner() {
@@ -104,6 +104,8 @@ function ChatTutorInner() {
   const [pending, setPending] = useState<OutgoingAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [convId, setConvId] = useState<string | null>(null);
+  const [threadState, setThreadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [uid, setUid] = useState<string | null>(null);
   // Blocking is symmetric and enforced by RLS (0028); this only drives the UI so the composer
   // explains itself instead of failing on send.
@@ -145,7 +147,6 @@ function ChatTutorInner() {
         const conv = await api.chat.getConversationWithStudent(studentId!);
         if (!active) return;
         setUid(me);
-        setConvId(conv.id);
         if (studentId) {
           api.moderation.isBlocked(studentId).then((b) => { if (active) setBlocked(b); }).catch(() => {});
         }
@@ -157,17 +158,23 @@ function ChatTutorInner() {
             prev.some((p) => p.id === m.id) ? prev : [...prev, toLocal(m, me, 'tutor', 'student')],
           ),
         );
+        setConvId(conv.id);
+        setThreadState('ready');
       } catch {
-        // No session / backend unavailable → gentle empty thread.
+        if (active) setThreadState('error');
       }
     })();
     return () => {
       active = false;
       unsub();
     };
-  }, [studentId]);
+  }, [studentId, loadAttempt]);
 
-  const canSend = (draft.trim().length > 0 || pending.length > 0) && !uploading && !blocked && !sending;
+  const retry = () => {
+    setThreadState('loading');
+    setLoadAttempt((attempt) => attempt + 1);
+  };
+  const canSend = !!convId && (draft.trim().length > 0 || pending.length > 0) && !uploading && !blocked && !sending;
 
   const addAttachment = async () => {
     if (!convId || uploading) return;
@@ -183,10 +190,9 @@ function ChatTutorInner() {
   const removePending = (i: number) => setPending((p) => p.filter((_, j) => j !== i));
 
   const send = async () => {
-    if (sending) return;
+    if (!canSend || !convId) return;
     const text = draft.trim();
     const attachments = pending;
-    if ((!text && attachments.length === 0) || !convId) return;
     setSending(true);
     try {
       const created = await api.chat.sendMessage(convId, text, attachments);
@@ -211,12 +217,12 @@ function ChatTutorInner() {
         keyboardVerticalOffset={8}
       >
         <View style={styles.nav}>
-          <Pressable onPress={() => router.back()} hitSlop={8} style={styles.navSide}>
+          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back" style={styles.navSide}>
             <Ic name="back" size={24} color={t.accent} strokeWidth={2.4} />
           </Pressable>
           <View style={styles.navCenter}>
             <Avatar size={34} label={other[0]} />
-            <View style={{ minWidth: 0 }}>
+            <View style={styles.navIdentity}>
               <Text numberOfLines={1} style={[styles.navName, { color: t.text }]}>{other}</Text>
               {otherSub ? <Text numberOfLines={1} style={[styles.navSub, { color: t.text3 }]}>{otherSub}</Text> : null}
             </View>
@@ -240,9 +246,17 @@ function ChatTutorInner() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          <Text style={[styles.threadHint, { color: t.text3 }]}>
-            This is your full conversation with {other.split(' ')[0]}. Touch and hold a received message to report it.
-          </Text>
+          {threadState === 'loading' ? (
+            <ActivityIndicator accessibilityLabel="Loading conversation" color={t.accent} />
+          ) : threadState === 'error' ? (
+            <EmptyState icon="chat" title="Could not load this chat" subtitle="Check your connection and try again." actionLabel="Try again" onAction={retry} />
+          ) : messages.length === 0 ? (
+            <EmptyState icon="chat" title="No messages yet" subtitle={blocked ? 'You can’t message this person.' : 'Send a message to start the conversation.'} />
+          ) : (
+            <Text style={[styles.threadHint, { color: t.text3 }]}>
+              This is your full conversation with {other.split(' ')[0]}. Touch and hold a received message to report it.
+            </Text>
+          )}
 
           {messages.map((m, i) => {
             const mine = m.who === perspective;
@@ -269,7 +283,7 @@ function ChatTutorInner() {
           )}
         </ScrollView>
 
-        {drafts.length > 0 && !draft && !blocked ? (
+        {threadState === 'ready' && drafts.length > 0 && !draft && !blocked ? (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -295,9 +309,10 @@ function ChatTutorInner() {
         <View style={[styles.composer, { backgroundColor: t.surface, borderTopColor: t.border }]}>
           <Pressable
             onPress={addAttachment}
-            disabled={!convId || uploading || sending}
+            disabled={!convId || uploading || sending || blocked}
+            accessibilityRole="button"
             accessibilityLabel="Attach"
-            style={[styles.roundBtn, { backgroundColor: t.surface2, opacity: convId && !uploading ? 1 : 0.5 }]}
+            style={[styles.roundBtn, { backgroundColor: t.surface2, opacity: convId && !uploading && !blocked ? 1 : 0.5 }]}
           >
             {uploading ? (
               <ActivityIndicator size="small" color={t.text2} />
@@ -310,7 +325,8 @@ function ChatTutorInner() {
             <TextInput
               value={draft}
               onChangeText={setDraft}
-              editable={!blocked && !sending}
+              editable={!!convId && !blocked && !sending}
+              accessibilityLabel="Message"
               placeholder={blocked ? 'You can’t message this person' : `Message ${other.split(' ')[0]}…`}
               placeholderTextColor={t.text3}
               multiline
@@ -321,6 +337,7 @@ function ChatTutorInner() {
           <Pressable
             onPress={send}
             disabled={!canSend}
+            accessibilityRole="button"
             accessibilityLabel="Send"
             style={[styles.roundBtn, { backgroundColor: canSend ? t.accent : t.surface2 }]}
           >
@@ -400,14 +417,15 @@ function AttachChip({ a, url, onRemove }: { a: Attachment; url?: string; onRemov
 const styles = StyleSheet.create({
   draftBar: { flexGrow: 0, borderTopWidth: 1 },
   draftRow: { gap: 8, paddingHorizontal: 12, paddingVertical: 8 },
-  draftChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 999, borderWidth: 1 },
+  draftChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 6, minHeight: 44, borderRadius: 999, borderWidth: 1 },
   draftLabel: { fontSize: 13, fontWeight: '600' },
   root: { flex: 1 },
   nav: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: 8, paddingVertical: 6, gap: 4 },
   navSide: { width: 48, justifyContent: 'center' },
   navSideEnd: { alignItems: 'flex-end' },
   navCenter: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  navName: { fontSize: 15, fontWeight: '700', lineHeight: 18 },
+  navIdentity: { flex: 1, minWidth: 0 },
+  navName: { fontSize: 15, fontWeight: '700' },
   navSub: { fontSize: 11.5 },
 
   thread: { flexGrow: 1, padding: 16, paddingTop: 14, paddingBottom: 8, gap: 8 },
@@ -424,7 +442,7 @@ const styles = StyleSheet.create({
   removeBtn: { position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
 
   composer: { flexShrink: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 12, borderTopWidth: 1 },
-  roundBtn: { flexShrink: 0, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  inputWrap: { flex: 1, minHeight: 40, maxHeight: 110, borderWidth: 1.5, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 2, justifyContent: 'center' },
-  input: { fontSize: 15, lineHeight: 20, paddingVertical: 8, maxHeight: 100 },
+  roundBtn: { flexShrink: 0, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  inputWrap: { flex: 1, minHeight: 44, maxHeight: 110, borderWidth: 1.5, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 2, justifyContent: 'center' },
+  input: { fontSize: 15, paddingVertical: 8, maxHeight: 100 },
 });

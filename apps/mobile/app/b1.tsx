@@ -11,7 +11,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, ScrollView, Pressable, Modal, TextInput, StyleSheet, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { Screen, Body, Chip, Avatar, Button, H2, Label, Ic, ListSection, useTheme } from '@noot/ui';
+import { Screen, Body, Chip, Avatar, Button, H2, Label, Ic, ListSection, AdaptiveRow, useLargeText, useTheme } from '@noot/ui';
 import { api } from '@noot/core';
 import { useApp } from '../lib/store';
 import { toTutor, type Tutor } from '../lib/data';
@@ -51,6 +51,7 @@ const SORTERS: Record<SortKey, (a: TutorWithAvail, b: TutorWithAvail) => number>
 
 export default function B1() {
   const t = useTheme();
+  const large = useLargeText();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { patchBooking } = useApp();
@@ -68,6 +69,12 @@ export default function B1() {
   const [availById, setAvailById] = useState<Record<string, { dayIndex: number; label: string }>>({});
   const [loading, setLoading] = useState(true);
   const [searchReady, setSearchReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const searchError = !loading && !searchReady;
+  const retry = () => {
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  };
   const [requestMatches, setRequestMatches] = useState<Awaited<ReturnType<typeof api.courses.search>>>([]);
   const [requestMatchesQuery, setRequestMatchesQuery] = useState('');
   const [requestedCourseCodes, setRequestedCourseCodes] = useState<Record<string, boolean>>({});
@@ -81,7 +88,7 @@ export default function B1() {
       .catch(() => { if (active) setTutors([]); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   const [sort, setSort] = useState<SortKey>('best');
   // Deep-linked from the browse screen's filter button (/b1?filters=1) → open the sheet.
@@ -146,7 +153,7 @@ export default function B1() {
   );
   const list = [...filtered].sort(SORTERS[sort]);
   useEffect(() => {
-    if (loading || !trimmed || list.length > 0) return;
+    if (!searchReady || !trimmed || list.length > 0) return;
     let active = true;
     const mine = ++requestSearchSeq.current;
     const timer = setTimeout(() => {
@@ -168,7 +175,7 @@ export default function B1() {
       active = false;
       clearTimeout(timer);
     };
-  }, [loading, trimmed, list.length]);
+  }, [searchReady, trimmed, list.length]);
   const visibleRequestMatches = requestMatchesQuery === trimmed ? requestMatches : [];
   const lastSearch = useRef('');
   const resultCount = list.length;
@@ -204,11 +211,15 @@ export default function B1() {
     }
   };
 
+  const sortChips = SORTS.map(([k, l]) => (
+    <Chip key={k} label={l} on={sort === k} onPress={() => setSort(k)} />
+  ));
+
   return (
     <Screen>
       <View style={[styles.topBar, { paddingTop: insets.top + 4, backgroundColor: t.bg }]}>
         <View style={styles.searchRow}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
+          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Go back">
             <Ic name="back" size={24} color={t.accent} strokeWidth={2.4} />
           </Pressable>
           <View style={[styles.searchField, { backgroundColor: t.surface, borderColor: t.borderStrong }]}>
@@ -240,19 +251,19 @@ export default function B1() {
         </View>
       </View>
 
-      <View style={styles.sortBar}>
+      <View style={[styles.sortBar, large && styles.sortBarWrap]}>
         {/* keyboardShouldPersistTaps: without it the first tap on a sort chip only dismisses
             the keyboard (the results list already persists taps) — the inconsistency users hit. */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.sortScroll}
-          keyboardShouldPersistTaps="handled"
-        >
-          {SORTS.map(([k, l]) => (
-            <Chip key={k} label={l} on={sort === k} onPress={() => setSort(k)} />
-          ))}
-        </ScrollView>
+        {large ? sortChips : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.sortScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            {sortChips}
+          </ScrollView>
+        )}
         <Pressable
           onPress={() => setFilterOpen(true)}
           style={[
@@ -261,7 +272,7 @@ export default function B1() {
           ]}
         >
           <Ic name="filter" size={15} color={activeFilters ? t.onAccent : t.text} strokeWidth={1.8} />
-          <Text style={{ color: activeFilters ? t.onAccent : t.text, fontSize: 13, fontWeight: '600' }}>
+          <Text style={{ flexShrink: 1, color: activeFilters ? t.onAccent : t.text, fontSize: 13, fontWeight: '600' }}>
             Filters{activeFilters ? ` · ${activeFilters}` : ''}
           </Text>
         </Pressable>
@@ -298,7 +309,7 @@ export default function B1() {
       ) : null}
 
       <Body pad={16} contentStyle={{ paddingTop: 4 }}>
-        {!loading ? (
+        {searchReady ? (
           <Text style={{ fontSize: 13, color: t.text3, marginBottom: 12 }}>
             <Text style={{ color: t.text2, fontWeight: '700' }}>{list.length}</Text> tutor
             {list.length !== 1 ? 's' : ''}
@@ -307,7 +318,12 @@ export default function B1() {
         ) : null}
 
         <View style={{ gap: 10 }}>
-          {list.length > 0 ? (
+          {searchError ? (
+            <View style={styles.empty}>
+              <Text accessibilityLiveRegion="polite" style={{ color: t.text2, textAlign: 'center' }}>Couldn’t load tutors.</Text>
+              <Button label="Try again" kind="secondary" size="sm" onPress={retry} />
+            </View>
+          ) : list.length > 0 ? (
             <ListSection>
               {list.map((tt) => {
                 const courseCode = courseForQuery(tt, trimmed);
@@ -323,11 +339,11 @@ export default function B1() {
                       { backgroundColor: pressed ? t.surface2 : 'transparent' },
                     ]}
                   >
-                    <Avatar size={56} uri={tt.avatarUrl} />
+                    {!large ? <Avatar size={56} uri={tt.avatarUrl} /> : null}
                     <View style={{ flex: 1, minWidth: 0 }}>
-                      <View style={styles.rowBetween}>
+                      <AdaptiveRow style={styles.rowBetween}>
                         <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontWeight: '700', color: t.text }}>{tt.name}</Text>
+                          <Text numberOfLines={large ? undefined : 1} style={{ flexShrink: 1, fontSize: 16, fontWeight: '700', color: t.text }}>{tt.name}</Text>
                           <GraduatedCap year={tt.year} />
                           {tt.verified ? (
                             <Pressable
@@ -343,13 +359,13 @@ export default function B1() {
                         <Text style={{ fontSize: 16, fontWeight: '700', color: t.text }}>
                           ${tt.rate}<Text style={{ fontSize: 11, color: t.text3, fontWeight: '500' }}>/hr</Text>
                         </Text>
-                      </View>
-                      <Text numberOfLines={2} style={{ fontSize: 13, color: t.text3, marginTop: 2 }}>
+                      </AdaptiveRow>
+                      <Text numberOfLines={large ? undefined : 2} style={{ fontSize: 13, color: t.text3, marginTop: 2 }}>
                         {meta}
                       </Text>
                       <View style={[styles.nextRow, { marginTop: 6 }]}>
                         <Ic name="clock" size={14} color={t.text3} strokeWidth={1.8} />
-                        <Text style={{ fontSize: 12, color: t.text3 }}>Next available: {tt.availLabel}</Text>
+                        <Text style={{ flexShrink: 1, fontSize: 12, color: t.text3 }}>Next available: {tt.availLabel}</Text>
                       </View>
                     </View>
                   </Pressable>
@@ -528,19 +544,22 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: 15, fontWeight: '600', padding: 0 },
   sortBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  sortBarWrap: { flexWrap: 'wrap' },
   activeBar: { paddingHorizontal: 16, paddingBottom: 6 },
   activeScroll: { gap: 6, alignItems: 'center', paddingRight: 4 },
   activeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   activeChipLabel: { fontSize: 12.5, fontWeight: '600' },
   clearAll: { paddingHorizontal: 8, paddingVertical: 6 },
   clearAllLabel: { fontSize: 12.5, fontWeight: '600', textDecorationLine: 'underline' },
-  sortScroll: { flexDirection: 'row', gap: 7, flexGrow: 1 },
+  sortScroll: { flexDirection: 'row', alignItems: 'center', gap: 7, flexGrow: 1 },
   filterBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 32,
+    minHeight: 32,
+    maxWidth: '100%',
     paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
   },

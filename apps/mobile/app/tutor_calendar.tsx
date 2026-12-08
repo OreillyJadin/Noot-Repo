@@ -5,9 +5,9 @@
 // tutor_sessions/tutor_profile).
 // An interview the noot team has scheduled with the tutor sits on the same surface in its
 // own colour, and the times it covers are not shown as open (ERR-032).
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Screen, Body, BandHeader, TabBar, Card, Avatar, Ic, useTheme, useLargeText, TEXT_CAPS } from '@noot/ui';
 import { campusParts, formatCampusSlot, api, type Booking, type TutorInterview } from '@noot/core';
 import { draftFromBooking } from '../lib/bookingDraft';
@@ -62,6 +62,7 @@ export default function TutorCalendar() {
   const router = useRouter();
   const { role, patchBooking } = useApp();
   const { me } = useMe();
+  const meId = me?.id;
 
   const [week, setWeek] = useState(0); // 0 = this week · 1 = next week
   const [day, setDay] = useState(1); // selected index into DAYS
@@ -72,11 +73,11 @@ export default function TutorCalendar() {
 
   // Seed the open-slot grid from the signed-in tutor's real weekly availability:
   // for each calendar day, mark the CAL_TIMES that fall inside a saved window.
-  useEffect(() => {
-    if (!me) return;
+  useFocusEffect(useCallback(() => {
+    if (!meId) return;
     let active = true;
     api.tutors
-      .getAvailability(me.id)
+      .getAvailability(meId)
       .then((windows) => {
         if (!active) return;
         const map: Record<number, Set<string>> = {};
@@ -87,10 +88,8 @@ export default function TutorCalendar() {
       })
       .catch(() => {});
     return () => { active = false; };
-    // Keyed on the id, not the object: useMe re-reads in the background (S1), and
-    // re-seeding on every re-read would wipe edits in progress.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [me?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pull-to-refresh re-reads availability
+  }, [meId, reloadKey]));
 
   useEffect(() => {
     let active = true;
@@ -292,9 +291,9 @@ export default function TutorCalendar() {
             <Text style={[styles.summaryStrong, { color: t.text }]}>{stats.b}</Text> booked ·{' '}
             <Text style={[styles.summaryStrong, { color: t.text }]}>{(stats.o * CAL_SLOT_MINUTES) / 60}</Text> hr available this week
           </Text>
-          <Text onPress={editAvailability} style={[styles.copyLink, { color: t.accent }]}>
-            Edit availability
-          </Text>
+          <Pressable onPress={editAvailability} accessibilityRole="button" style={styles.editAvailabilityAction}>
+            <Text style={[styles.copyLink, { color: t.accent }]}>Edit availability</Text>
+          </Pressable>
         </View>
         </View>
         <Text style={[styles.dayLabel, { color: t.text2 }]}>{dayObj.label}</Text>
@@ -419,6 +418,7 @@ const styles = StyleSheet.create({
   summaryRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginBottom: 4 },
   summaryText: { fontSize: 12.5 },
   summaryStrong: { fontWeight: '700' },
+  editAvailabilityAction: { minHeight: 44, justifyContent: 'center' },
   copyLink: { fontSize: 12.5, fontWeight: '600' },
   dayLabel: { fontSize: 15, fontWeight: '600' },
   times: { maxHeight: 440, borderWidth: 1, borderRadius: 14 },

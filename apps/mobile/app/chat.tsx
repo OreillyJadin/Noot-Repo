@@ -18,7 +18,7 @@ import {
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { Ic, Avatar, useTheme, type IconName } from '@noot/ui';
+import { Ic, Avatar, Button, useTheme, type IconName } from '@noot/ui';
 import { api, auth, type Message as ApiMessage, type OutgoingAttachment } from '@noot/core';
 import { useApp } from '../lib/store';
 import { NoSession } from '../lib/NoSession';
@@ -77,7 +77,7 @@ export default function Chat() {
   if (!booking.tutor) {
     return <NoSession title="No conversation yet" subtitle="Open a chat from one of your sessions or a tutor's profile." />;
   }
-  return <ChatInner />;
+  return <ChatInner key={booking.tutor.id} />;
 }
 
 function ChatInner() {
@@ -97,8 +97,11 @@ function ChatInner() {
   const [sending, setSending] = useState(false);
   const [pending, setPending] = useState<OutgoingAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [convId, setConvId] = useState<string | null>(null);
-  const [uid, setUid] = useState<string | null>(null);
+  const [connection, setConnection] = useState<
+    { status: 'loading' | 'error' } | { status: 'ready'; id: string; uid: string | null }
+  >({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const convId = connection.status === 'ready' ? connection.id : null;
   // Blocking is symmetric and enforced by RLS (0028); this only drives the UI so the composer
   // explains itself instead of failing on send.
   const [blocked, setBlocked] = useState(false);
@@ -119,8 +122,6 @@ function ChatInner() {
         const me = await auth.getSessionUserId();
         const conv = await api.chat.getOrCreateConversation(tutorId);
         if (!active) return;
-        setUid(me);
-        setConvId(conv.id);
         api.moderation.isBlocked(tutorId).then((b) => { if (active) setBlocked(b); }).catch(() => {});
         const initial = await api.chat.listMessages(conv.id);
         if (!active) return;
@@ -130,20 +131,26 @@ function ChatInner() {
             prev.some((p) => p.id === m.id) ? prev : [...prev, toLocal(m, me, 'student', 'tutor')],
           ),
         );
+        setConnection({ status: 'ready', id: conv.id, uid: me });
       } catch {
-        // No session / backend unavailable → gentle empty thread.
+        if (active) setConnection({ status: 'error' });
       }
     })();
     return () => {
       active = false;
       unsub();
     };
-  }, [tutorId]);
+  }, [attempt, tutorId]);
 
-  const canSend = (draft.trim().length > 0 || pending.length > 0) && !uploading && !blocked && !sending;
+  const retry = () => {
+    setConnection({ status: 'loading' });
+    setAttempt((n) => n + 1);
+  };
+  const canAttach = !!convId && !uploading && !blocked && !sending;
+  const canSend = canAttach && (draft.trim().length > 0 || pending.length > 0);
 
   const addAttachment = async () => {
-    if (!convId || uploading) return;
+    if (!convId || !canAttach) return;
     setUploading(true);
     try {
       const uploaded = await pickAndUploadChatAttachment(convId);
@@ -156,18 +163,17 @@ function ChatInner() {
   const removePending = (i: number) => setPending((p) => p.filter((_, j) => j !== i));
 
   const send = async () => {
-    if (sending) return;
+    if (connection.status !== 'ready' || !canSend) return;
     const text = draft.trim();
     const attachments = pending;
-    if ((!text && attachments.length === 0) || !convId) return;
     setSending(true);
     try {
-      const created = await api.chat.sendMessage(convId, text, attachments);
+      const created = await api.chat.sendMessage(connection.id, text, attachments);
       setDraft('');
       setPending([]);
       // Append optimistically; the live subscription guards against a duplicate.
       setMessages((prev) =>
-        prev.some((p) => p.id === created.id) ? prev : [...prev, toLocal(created, uid, 'student', 'tutor')],
+        prev.some((p) => p.id === created.id) ? prev : [...prev, toLocal(created, connection.uid, 'student', 'tutor')],
       );
     } catch (e) {
       Alert.alert('Message not sent', errText(e, 'Please try again.'));
@@ -184,12 +190,12 @@ function ChatInner() {
         keyboardVerticalOffset={8}
       >
         <View style={styles.nav}>
-          <Pressable onPress={() => router.back()} hitSlop={8} style={styles.navSide}>
+          <Pressable onPress={() => router.back()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Go back" style={styles.navSide}>
             <Ic name="back" size={24} color={t.accent} strokeWidth={2.4} />
           </Pressable>
           <View style={styles.navCenter}>
             <Avatar size={34} label={other[0]} />
-            <View style={{ minWidth: 0 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <View style={styles.navNameRow}>
                 <Text numberOfLines={1} style={[styles.navName, { color: t.text, flexShrink: 1 }]}>{other}</Text>
                 <VerifiedBadge verified={tutor.verified} compact />
@@ -216,9 +222,18 @@ function ChatInner() {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-          <Text style={[styles.threadHint, { color: t.text3 }]}>
-            This is your full conversation with {other.split(' ')[0]}. Touch and hold a received message to report it.
-          </Text>
+          {connection.status === 'ready' ? (
+            <Text style={[styles.threadHint, { color: t.text3 }]}>
+              This is your full conversation with {other.split(' ')[0]}. Touch and hold a received message to report it.
+            </Text>
+          ) : (
+            <View style={styles.connectionStatus}>
+              <Text accessibilityLiveRegion="polite" style={[styles.threadHint, { color: t.text2 }]}>
+                {connection.status === 'loading' ? 'Loading conversation…' : 'Couldn’t load this conversation.'}
+              </Text>
+              {connection.status === 'error' ? <Button label="Try again" kind="secondary" size="sm" onPress={retry} /> : null}
+            </View>
+          )}
 
           {messages.map((m, i) => {
             const mine = m.who === perspective;
@@ -248,9 +263,11 @@ function ChatInner() {
         <View style={[styles.composer, { backgroundColor: t.surface, borderTopColor: t.border }]}>
           <Pressable
             onPress={addAttachment}
-            disabled={!convId || uploading || sending}
+            disabled={!canAttach}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canAttach }}
             accessibilityLabel="Attach"
-            style={[styles.roundBtn, { backgroundColor: t.surface2, opacity: convId && !uploading ? 1 : 0.5 }]}
+            style={[styles.roundBtn, { backgroundColor: t.surface2, opacity: canAttach || uploading ? 1 : 0.5 }]}
           >
             {uploading ? (
               <ActivityIndicator size="small" color={t.text2} />
@@ -274,6 +291,8 @@ function ChatInner() {
           <Pressable
             onPress={send}
             disabled={!canSend}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canSend }}
             accessibilityLabel="Send"
             style={[styles.roundBtn, { backgroundColor: canSend ? t.accent : t.surface2 }]}
           >
@@ -361,6 +380,7 @@ const styles = StyleSheet.create({
   navSub: { fontSize: 11.5 },
 
   thread: { flexGrow: 1, padding: 16, paddingTop: 14, paddingBottom: 8, gap: 8 },
+  connectionStatus: { alignItems: 'center', gap: 4, paddingVertical: 12 },
   threadHint: { textAlign: 'center', fontSize: 11.5, marginBottom: 6 },
   timeLabel: { textAlign: 'center', fontSize: 11, marginTop: 8, marginBottom: 2 },
 

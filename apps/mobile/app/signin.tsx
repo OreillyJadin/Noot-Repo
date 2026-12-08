@@ -11,6 +11,7 @@ import { Button, Field, useTheme } from '@noot/ui';
 import { auth } from '@noot/core';
 import { useApp } from '../lib/store';
 import { routeAfterAuth, ACCOUNT_UNAVAILABLE } from '../lib/postAuth';
+import { AuthNav } from '../lib/AuthNav';
 import {
   getBiometricCapability,
   getSavedBiometricEmail,
@@ -83,11 +84,7 @@ export default function SignIn() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: t.bg }]}>
-      <View style={styles.nav}>
-        <Text numberOfLines={1} onPress={() => router.back()} style={[styles.back, { color: t.accent }]}>‹ Back</Text>
-        <Text style={[styles.navTitle, { color: t.text }]}>Sign in</Text>
-        <View style={{ width: 48 }} />
-      </View>
+      <AuthNav title="Sign in" />
 
       <KeyboardAwareScrollView
         contentContainerStyle={styles.body}
@@ -95,7 +92,7 @@ export default function SignIn() {
         keyboardDismissMode="on-drag"
         bottomOffset={24}
       >
-        <Text style={[styles.h1, { color: t.text, fontFamily: t.headingFont }]}>Log in with your campus email</Text>
+        <Text style={[styles.h1, { color: t.text, fontFamily: t.headingFont }]}>Sign in with your campus email</Text>
 
         <Field
           label="Campus email"
@@ -116,7 +113,7 @@ export default function SignIn() {
           Forgot password?
         </Text>
 
-        {error ? <Text style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
 
         <Button label={busy ? 'Signing in…' : 'Sign in'} disabled={busy} onPress={handleSignIn} />
 
@@ -144,9 +141,6 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
-  back: { fontSize: 16, fontWeight: '600', minWidth: 48 },
-  navTitle: { fontSize: 16, fontWeight: '700' },
   body: { padding: 20, gap: 16 },
   h1: { fontSize: 26 },
   link: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
