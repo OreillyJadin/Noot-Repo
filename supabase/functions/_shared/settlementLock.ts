@@ -1,6 +1,8 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-export const SETTLEMENT_LOCK_TTL_MS = 2 * 60 * 1000;
+// Exceeds the 400s Supabase Edge Function wall-clock limit so a live
+// invocation cannot lose its lease mid-settlement, while crashed ones recover.
+export const SETTLEMENT_LOCK_TTL_MS = 10 * 60 * 1000;
 
 export type SettlementLockOptions = {
   expectedStatus?: string;
