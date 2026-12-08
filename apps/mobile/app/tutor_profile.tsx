@@ -48,13 +48,7 @@ export default function TutorProfile() {
   const identitySubtitle = [meYearMajor, gradesVerified ? 'Verified tutor' : null].filter(Boolean).join(' · ');
 
   const [payouts, setPayouts] = useState<Awaited<ReturnType<typeof api.connect.status>> | 'error' | null>(null);
-  const refreshPayouts = useCallback(async () => {
-    try {
-      setPayouts(await api.connect.status());
-    } catch {
-      setPayouts('error');
-    }
-  }, []);
+  const refreshPayouts = useCallback(() => api.connect.status().then(setPayouts, () => setPayouts('error')), []);
   useEffect(() => { void refreshPayouts(); }, [reloadKey, refreshPayouts]);
   // Guard against concurrent taps. Each call to onboardingLink() used to be able to create
   // its own Stripe Connect account — the row is reachable while the Edge Function cold
