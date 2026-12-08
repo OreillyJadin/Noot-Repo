@@ -387,7 +387,8 @@ test('tutor editors only enable saving after their existing data loads', async (
   await expect(morningRow.getByText('Available', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Profile' }).click();
-  await failNextResponse(page, '**/rest/v1/tutor_public_profiles?*');
+  // Not the Profile tab's own star-average lookup (select=rating_avg), which would use up the one failure.
+  await failNextResponse(page, /\/rest\/v1\/tutor_public_profiles\?(?!select=rating_avg&)/);
   await page.getByRole('button', { name: /^Edit tutor profile/ }).click();
   await onScreen(page, 'Could not load your tutor profile');
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
