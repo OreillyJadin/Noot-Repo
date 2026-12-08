@@ -17,7 +17,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Alert, StyleSheet } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Screen, NavTop, Body, ActionBar, Button, useTheme } from '@noot/ui';
+import { Screen, NavTop, Body, ActionBar, Button, EmptyState, Skeleton, useTheme } from '@noot/ui';
 import { api, formatCampusTime, type TutorInterview } from '@noot/core';
 import { useMe } from '../lib/useMe';
 import { AvailabilityEditor } from '../lib/AvailabilityEditor';
@@ -28,29 +28,40 @@ import { AV_DAYS, emptyGrid, gridFromWindows, windowsFromGrid, type Day, type We
 export default function EditAvailability() {
   const t = useTheme();
   const router = useRouter();
-  const { me } = useMe();
+  const { me, loading: loadingMe } = useMe();
+  const meId = me?.id;
   // The Calendar passes the weekday that was selected there; anything else opens on Monday.
   const { day } = useLocalSearchParams<{ day?: string }>();
   const initialDay = AV_DAYS.find((d) => d === day) as Day | undefined;
   const [av, setAv] = useState<WeekGrid>(emptyGrid);
-  const [loading, setLoading] = useState(true);
+  const [availabilityState, setAvailabilityState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [interview, setInterview] = useState<TutorInterview | null>(null);
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!me) return;
+    if (!meId) return;
     let active = true;
     api.tutors
-      .getAvailability(me.id)
-      .then((windows) => { if (active) setAv(gridFromWindows(windows)); })
-      .catch(() => {})
-      .finally(() => { if (active) setLoading(false); });
+      .getAvailability(meId)
+      .then((windows) => {
+        if (!active) return;
+        setAv(gridFromWindows(windows));
+        setAvailabilityState('ready');
+      })
+      .catch(() => { if (active) setAvailabilityState('error'); });
     return () => { active = false; };
     // Keyed on the id, not the object: useMe re-reads in the background (S1), and
     // re-seeding on every re-read would wipe edits in progress.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [me?.id]);
+  }, [meId, loadAttempt]);
+
+  const loading = (meId ? availabilityState === 'loading' : loadingMe);
+  const ready = !!meId && availabilityState === 'ready';
+  const retry = () => {
+    setAvailabilityState('loading');
+    setLoadAttempt((attempt) => attempt + 1);
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -76,7 +87,7 @@ export default function EditAvailability() {
   const hasLiveInterview = interviewAt !== null && interviewEnd !== null && now !== null && interviewEnd.getTime() > now;
 
   const save = async () => {
-    if (saving) return;
+    if (saving || !ready) return;
     setSaving(true);
     try {
       await api.profile.updateAvailability(windowsFromGrid(av));
@@ -111,10 +122,19 @@ export default function EditAvailability() {
           .
         </Text>
 
-        <AvailabilityEditor value={av} onChange={setAv} initialDay={initialDay} />
+        {ready ? (
+          <AvailabilityEditor value={av} onChange={setAv} initialDay={initialDay} />
+        ) : loading ? (
+          <>
+            <Skeleton height={54} />
+            <Skeleton height={156} />
+          </>
+        ) : (
+          <EmptyState icon="cal" title="Could not load your availability" subtitle="Your saved hours haven’t changed." actionLabel={meId ? 'Try again' : undefined} onAction={retry} />
+        )}
       </Body>
       <ActionBar>
-        <Button label={loading ? 'Loading…' : 'Save changes'} full onPress={save} disabled={saving || loading} />
+        <Button label={saving ? 'Saving…' : 'Save changes'} full onPress={save} disabled={saving || !ready} />
       </ActionBar>
     </Screen>
   );
