@@ -88,6 +88,10 @@ grant all on public.tutor_rating_avg_backup_0133 to service_role;
 drop policy if exists tutor_rating_avg_backup_0133_admin_select on public.tutor_rating_avg_backup_0133;
 create policy tutor_rating_avg_backup_0133_admin_select on public.tutor_rating_avg_backup_0133
   for select to authenticated using ((select public.is_admin()));
+-- Same wall as every other table (0051): a suspended or banned account reads nothing.
+drop policy if exists active_user_only on public.tutor_rating_avg_backup_0133;
+create policy active_user_only on public.tutor_rating_avg_backup_0133 as restrictive for all to authenticated
+  using ((select public.is_active_user())) with check ((select public.is_active_user()));
 
 insert into public.tutor_rating_avg_backup_0133 (user_id, rating_avg)
 select user_id, rating_avg from public.tutor_profiles where rating_avg is not null
