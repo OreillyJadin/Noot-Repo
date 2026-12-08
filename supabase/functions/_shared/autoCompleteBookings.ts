@@ -2,6 +2,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { completeBooking, type CompleteResult } from './completeBooking.ts';
 import { fetchAttendance, classifyAttendance } from './daily.ts';
 import { settleNoShow } from './settleNoShow.ts';
+import { settlementUnlockedFilter } from './settlementLock.ts';
 
 type BookingRow = {
   id: string;
@@ -63,7 +64,8 @@ async function markUnderReview(
     dispute_status: 'flagged',
     dispute_reason: reason,
     attendance: snapshot,
-  }).eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none');
+  }).eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
+    .or(settlementUnlockedFilter());
   if (claimKind === 'no_show') {
     query = query.eq('no_show_claimed_at', booking.no_show_claimed_at).is('no_show_contested_at', null);
   } else {
@@ -169,7 +171,7 @@ export async function autoCompleteBookings(
     }
     let eligibility = db.from('bookings').update({ attendance: snapshot })
       .eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
-      .is('no_show_claimed_at', null);
+      .is('no_show_claimed_at', null).or(settlementUnlockedFilter());
     eligibility = booking.completion_claimed_at
       ? eligibility.eq('completion_claimed_at', booking.completion_claimed_at)
       : eligibility.is('completion_claimed_at', null);
@@ -203,6 +205,7 @@ export async function autoCompleteBookings(
       const { data: stillOpen, error } = await db.from('bookings').update({ attendance: snapshot })
         .eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
         .eq('no_show_claimed_at', booking.no_show_claimed_at).is('no_show_contested_at', null)
+        .or(settlementUnlockedFilter())
         .select('id').maybeSingle();
       if (error) throw error;
       if (!stillOpen) continue;

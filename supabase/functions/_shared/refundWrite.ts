@@ -2,27 +2,47 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 type RefundWriteRow = { id: string; refund_percent: number; refund_status: string };
 
+export type SettlementWriteGuard = {
+  disputeStatus?: 'none' | 'flagged';
+  lockId?: string;
+  clearLock?: boolean;
+};
+
 export async function updateConfirmedBookingRaiseOnly(
   db: SupabaseClient,
   bookingId: string,
   base: Record<string, unknown>,
   refundPercent: number,
   refundedCents: number | null = null,
+  guard?: SettlementWriteGuard,
 ): Promise<{ data: RefundWriteRow | null; error: { message: string } | null }> {
   const refundStatus = refundPercent > 0 ? 'refunded' : 'not_refunded';
+  const payload = guard?.clearLock
+    ? { ...base, settlement_locked_at: null, settlement_lock_id: null }
+    : base;
+  const applyGuard = <T extends { eq: (col: string, val: unknown) => T }>(query: T): T => {
+    let q = query;
+    if (guard?.disputeStatus) q = q.eq('dispute_status', guard.disputeStatus);
+    if (guard?.lockId) q = q.eq('settlement_lock_id', guard.lockId);
+    return q;
+  };
   const first = refundPercent > 0
-    ? await db.from('bookings')
-      .update({ ...base, refund_percent: refundPercent, refund_status: refundStatus })
-      .eq('id', bookingId)
-      .eq('status', 'confirmed')
-      .lt('refund_percent', refundPercent)
+    ? await applyGuard(
+      db.from('bookings')
+        .update({ ...payload, refund_percent: refundPercent, refund_status: refundStatus })
+        .eq('id', bookingId)
+        .eq('status', 'confirmed')
+        .lt('refund_percent', refundPercent),
+    )
       .select('id, refund_percent, refund_status')
       .maybeSingle()
-    : await db.from('bookings')
-      .update({ ...base, refund_status: refundStatus })
-      .eq('id', bookingId)
-      .eq('status', 'confirmed')
-      .neq('refund_status', 'refunded')
+    : await applyGuard(
+      db.from('bookings')
+        .update({ ...payload, refund_status: refundStatus })
+        .eq('id', bookingId)
+        .eq('status', 'confirmed')
+        .neq('refund_status', 'refunded'),
+    )
       .select('id, refund_percent, refund_status')
       .maybeSingle();
 
@@ -33,16 +53,20 @@ export async function updateConfirmedBookingRaiseOnly(
   }
 
   const fallback = refundPercent > 0
-    ? await db.from('bookings')
-      .update({ ...base, refund_status: refundStatus })
-      .eq('id', bookingId)
-      .eq('status', 'confirmed')
+    ? await applyGuard(
+      db.from('bookings')
+        .update({ ...payload, refund_status: refundStatus })
+        .eq('id', bookingId)
+        .eq('status', 'confirmed'),
+    )
       .select('id, refund_percent, refund_status')
       .maybeSingle()
-    : await db.from('bookings')
-      .update(base)
-      .eq('id', bookingId)
-      .eq('status', 'confirmed')
+    : await applyGuard(
+      db.from('bookings')
+        .update(payload)
+        .eq('id', bookingId)
+        .eq('status', 'confirmed'),
+    )
       .select('id, refund_percent, refund_status')
       .maybeSingle();
 
