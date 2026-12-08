@@ -22,3 +22,13 @@ test('booking sheet avoids the keyboard around both search header and scrollable
   assert.match(source, /keyboardShouldPersistTaps=\{keyboardShouldPersistTaps\}\s*keyboardDismissMode="on-drag"/);
   assert.match(source, /contentStyle=\{styles.spotSheetContent\}\s*keyboardShouldPersistTaps="handled"/);
 });
+
+test('tutor search wraps sort chips at large text sizes and lets the filter chip grow', () => {
+  const source = screen('b1');
+  assert.match(source, /large && styles\.sortBarWrap/);
+  assert.match(source, /sortBarWrap: \{[^}]*flexWrap: 'wrap'/);
+  assert.match(source, /large \? sortChips : \(\s*<ScrollView\s+horizontal[^>]*keyboardShouldPersistTaps="handled"/);
+  const filterStyle = source.match(/filterBtn: \{([^}]+)\}/)?.[1] ?? '';
+  assert.match(filterStyle, /paddingVertical:/);
+  assert.doesNotMatch(filterStyle, /\b(?:height|maxHeight):/);
+});

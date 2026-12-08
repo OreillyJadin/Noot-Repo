@@ -211,6 +211,10 @@ export default function B1() {
     }
   };
 
+  const sortChips = SORTS.map(([k, l]) => (
+    <Chip key={k} label={l} on={sort === k} onPress={() => setSort(k)} />
+  ));
+
   return (
     <Screen>
       <View style={[styles.topBar, { paddingTop: insets.top + 4, backgroundColor: t.bg }]}>
@@ -247,19 +251,19 @@ export default function B1() {
         </View>
       </View>
 
-      <View style={styles.sortBar}>
+      <View style={[styles.sortBar, large && styles.sortBarWrap]}>
         {/* keyboardShouldPersistTaps: without it the first tap on a sort chip only dismisses
             the keyboard (the results list already persists taps) — the inconsistency users hit. */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.sortScroll}
-          keyboardShouldPersistTaps="handled"
-        >
-          {SORTS.map(([k, l]) => (
-            <Chip key={k} label={l} on={sort === k} onPress={() => setSort(k)} />
-          ))}
-        </ScrollView>
+        {large ? sortChips : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.sortScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            {sortChips}
+          </ScrollView>
+        )}
         <Pressable
           onPress={() => setFilterOpen(true)}
           style={[
@@ -268,7 +272,7 @@ export default function B1() {
           ]}
         >
           <Ic name="filter" size={15} color={activeFilters ? t.onAccent : t.text} strokeWidth={1.8} />
-          <Text style={{ color: activeFilters ? t.onAccent : t.text, fontSize: 13, fontWeight: '600' }}>
+          <Text style={{ flexShrink: 1, color: activeFilters ? t.onAccent : t.text, fontSize: 13, fontWeight: '600' }}>
             Filters{activeFilters ? ` · ${activeFilters}` : ''}
           </Text>
         </Pressable>
@@ -540,19 +544,22 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: 15, fontWeight: '600', padding: 0 },
   sortBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  sortBarWrap: { flexWrap: 'wrap' },
   activeBar: { paddingHorizontal: 16, paddingBottom: 6 },
   activeScroll: { gap: 6, alignItems: 'center', paddingRight: 4 },
   activeChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, borderWidth: 1 },
   activeChipLabel: { fontSize: 12.5, fontWeight: '600' },
   clearAll: { paddingHorizontal: 8, paddingVertical: 6 },
   clearAllLabel: { fontSize: 12.5, fontWeight: '600', textDecorationLine: 'underline' },
-  sortScroll: { flexDirection: 'row', gap: 7, flexGrow: 1 },
+  sortScroll: { flexDirection: 'row', alignItems: 'center', gap: 7, flexGrow: 1 },
   filterBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 32,
+    minHeight: 32,
+    maxWidth: '100%',
     paddingHorizontal: 12,
+    paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
   },
