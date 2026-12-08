@@ -45,6 +45,9 @@ const FOCUS_TAGS: [string, IconName][] = [
   ['Resume', 'doc'],
   ['Advising', 'user'],
 ];
+// Not offered for now; kept (with their intro templates below) so they can come back.
+const HIDDEN_FOCUS_TAGS = new Set(['Resume', 'Advising']);
+const VISIBLE_FOCUS_TAGS = FOCUS_TAGS.filter(([label]) => !HIDDEN_FOCUS_TAGS.has(label));
 
 function focusMessage(tag: string | null, course: string, me = 'there'): string {
   switch (tag) {
@@ -104,7 +107,10 @@ function B3Inner() {
   const [spotOpen, setSpotOpen] = useState(false);
   const [locations, setLocations] = useState<TutoringLocation[]>([]);
   const [spotsLoading, setSpotsLoading] = useState(true);
-  const [tag, setTag] = useState<string | null>(booking.tag ?? null);
+  const [tag, setTag] = useState<string | null>(
+    // A draft carried over from an older booking may hold a focus that is no longer offered.
+    booking.tag && !HIDDEN_FOCUS_TAGS.has(booking.tag) ? booking.tag : null,
+  );
   const [msg, setMsg] = useState(booking.message ?? '');
   const [msgEdited, setMsgEdited] = useState(!!booking.message);
   const tutorFirst = tutor.name.split(' ')[0];
@@ -251,7 +257,7 @@ function B3Inner() {
 
         <FieldBlock label="Session focus">
           <View style={styles.wrapRow}>
-            {FOCUS_TAGS.map(([label, ic]) => {
+            {VISIBLE_FOCUS_TAGS.map(([label, ic]) => {
               const on = tag === label;
               return (
                 <Pressable

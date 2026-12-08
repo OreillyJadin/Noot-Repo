@@ -11,7 +11,7 @@ import { useTutorApplication } from '../lib/useTutorApplication';
 const NEED: [IconName, string][] = [
   ['cap', 'Profile photo'],
   ['doc', 'Courses you can tutor'],
-  ['shield', 'Transcript or grade screenshot (optional — to get verified)'],
+  ['shield', 'Unofficial transcript (optional — to get verified)'],
   ['card', 'Bank account for payouts'],
 ];
 
