@@ -1612,7 +1612,7 @@ export const api = {
       .filter((r) => new Date(r.scheduledAt).getTime() >= weekAgo)
       .reduce((s, r) => s + r.cents, 0) / 100;
     const hoursTaught = completed.reduce((s, r) => s + num(r.duration_minutes) / 60, 0);
-    // Through the public view, so the tutor's own average stays hidden below 3 approved reviews (0133).
+    // The public view computes the average and hides it below 3 approved reviews (0133).
     const { data: prof } = await sb.from('tutor_public_profiles').select('rating_avg').eq('id', uid).maybeSingle();
     const denom = completed.length + cancelled.length + noShows.length;
     return {

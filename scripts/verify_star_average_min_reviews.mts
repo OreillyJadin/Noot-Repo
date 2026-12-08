@@ -23,11 +23,17 @@ async function signIn(email: string) {
   return { c, id: login.data.user.id };
 }
 
-const student = await signIn('student@crimson.ua.edu');
+// `author` writes every review (0132 lets an author read their own). The readers below are
+// unrelated to those reviews, so the view has to do the counting on their behalf.
+const author = await signIn('student@crimson.ua.edu');
 const tutor = await signIn('sara@crimson.ua.edu');
+const otherTutor = await signIn('maya@crimson.ua.edu');
 const admin = await signIn('admin@crimson.ua.edu');
-const before = await svc.from('tutor_profiles').select('rating_avg').eq('user_id', tutor.id).single();
-if (before.error) throw before.error;
+const otherEmail = `star-avg-${Date.now()}@crimson.ua.edu`;
+const created = await svc.auth.admin.createUser({ email: otherEmail, password: DEV_PASSWORD, email_confirm: true });
+if (created.error || !created.data.user) throw created.error ?? new Error('could not create the unrelated student');
+const otherStudent = await signIn(otherEmail);
+
 const existing = await svc.from('reviews').select('id, approval_status').eq('subject_user_id', tutor.id);
 if (existing.error) throw existing.error;
 const bookingIds: string[] = [];
@@ -36,11 +42,24 @@ const reviewIds: string[] = [];
 const seenBy = async (c: Client) => {
   const r = await c.from('tutor_public_profiles').select('rating_avg').eq('id', tutor.id).single();
   if (r.error) throw r.error;
-  return r.data.rating_avg as number | null;
+  return r.data.rating_avg === null ? null : Number(r.data.rating_avg);
 };
-async function addReview(status: 'approved' | 'pending') {
+// What the tutor gets from their own tutor_profiles row, the path the view does not cover.
+const storedSeenByTutor = async () => {
+  const r = await tutor.c.from('tutor_profiles').select('rating_avg').eq('user_id', tutor.id).single();
+  if (r.error) throw r.error;
+  return r.data.rating_avg;
+};
+const hiddenFromEveryone = async (label: string) => {
+  check(`${label}: hidden from the review author`, (await seenBy(author.c)) === null);
+  check(`${label}: hidden from an unrelated student`, (await seenBy(otherStudent.c)) === null);
+  check(`${label}: hidden from an unrelated tutor`, (await seenBy(otherTutor.c)) === null);
+  check(`${label}: hidden from the rated tutor in the view`, (await seenBy(tutor.c)) === null);
+  check(`${label}: the rated tutor's own tutor_profiles row has no average`, (await storedSeenByTutor()) === null);
+};
+async function addReview(status: 'approved' | 'pending', rating: number) {
   const booking = await svc.from('bookings').insert({
-    student_id: student.id, tutor_id: tutor.id, subject: 'AC 210',
+    student_id: author.id, tutor_id: tutor.id, subject: 'AC 210',
     scheduled_at: new Date(Date.now() - (bookingIds.length + 40) * 86400000).toISOString(),
     duration_minutes: 60, price: 30, tutor_payout_amount: 24, session_type: 'video',
     status: 'completed', cancellation_deadline: new Date().toISOString(),
@@ -48,33 +67,49 @@ async function addReview(status: 'approved' | 'pending') {
   if (booking.error) throw booking.error;
   bookingIds.push(booking.data.id);
   const review = await svc.from('reviews').insert({
-    booking_id: booking.data.id, reviewer_id: student.id, subject_user_id: tutor.id,
-    rating: 4, comment: 'Star average verification', approval_status: status,
+    booking_id: booking.data.id, reviewer_id: author.id, subject_user_id: tutor.id,
+    rating, comment: 'Star average verification', approval_status: status,
   }).select('id').single();
   if (review.error) throw review.error;
   reviewIds.push(review.data.id);
+  return review.data.id as string;
 }
 
 try {
-  // Start from a tutor with no approved reviews and a stored average that differs from the
-  // reviews (2 vs 4): students and tutors must get the live average, never the stored column.
+  // Start from a tutor with no approved reviews.
   await svc.from('reviews').update({ approval_status: 'pending' }).eq('subject_user_id', tutor.id);
-  const set = await svc.from('tutor_profiles').update({ rating_avg: 2 }).eq('user_id', tutor.id);
-  if (set.error) throw set.error;
 
-  await addReview('approved');
-  check('1 approved review: a student does not get the average', (await seenBy(student.c)) === null);
-  check('1 approved review: the tutor does not get their own average', (await seenBy(tutor.c)) === null);
-  check('1 approved review: an admin still gets the average', Number(await seenBy(admin.c)) === 2);
+  // The stored column is retired: even the server cannot leave a value in it, so there is
+  // nothing for the tutor to read or to guess at through an update.
+  const write = await svc.from('tutor_profiles').update({ rating_avg: 5 }).eq('user_id', tutor.id).select('rating_avg').single();
+  check('a server write to tutor_profiles.rating_avg leaves it empty', !write.error && write.data?.rating_avg === null,
+    JSON.stringify(write.data ?? write.error?.message));
+  const guess = await tutor.c.from('tutor_profiles').update({ rating_avg: 5 }).eq('user_id', tutor.id);
+  check('the tutor cannot set tutor_profiles.rating_avg', /only be set by the server/.test(guess.error?.message ?? ''),
+    guess.error?.message ?? 'no error');
 
-  await addReview('approved');
-  await addReview('pending');
-  check('2 approved + 1 pending: still hidden from a student', (await seenBy(student.c)) === null);
-  check('2 approved + 1 pending: still hidden from the tutor', (await seenBy(tutor.c)) === null);
+  await addReview('approved', 5);
+  await hiddenFromEveryone('1 approved review');
+  check('1 approved review: an admin gets the average', (await seenBy(admin.c)) === 5);
 
-  await addReview('approved');
-  check('3 approved reviews: a student gets the average of those reviews, not the stale stored one', Number(await seenBy(student.c)) === 4);
-  check('3 approved reviews: the tutor gets their own average', Number(await seenBy(tutor.c)) === 4);
+  await addReview('approved', 3);
+  await addReview('pending', 1);
+  await hiddenFromEveryone('2 approved + 1 pending');
+  check('2 approved + 1 pending: an admin gets the average of the approved two', (await seenBy(admin.c)) === 4);
+
+  const third = await addReview('approved', 4);
+  for (const [who, c] of [['the review author', author.c], ['an unrelated student', otherStudent.c],
+    ['an unrelated tutor', otherTutor.c], ['the rated tutor', tutor.c], ['an admin', admin.c]] as const) {
+    check(`3 approved reviews: ${who} gets the average`, (await seenBy(c)) === 4);
+  }
+  check('3 approved reviews: tutor_profiles.rating_avg is still empty', (await storedSeenByTutor()) === null);
+  check('an unrelated student still cannot read the reviews themselves',
+    ((await otherStudent.c.from('reviews').select('id').in('id', reviewIds)).data ?? []).length === 0);
+
+  const reject = await svc.from('reviews').update({ approval_status: 'rejected' }).eq('id', third);
+  if (reject.error) throw reject.error;
+  await hiddenFromEveryone('one of the 3 rejected');
+  check('one of the 3 rejected: an admin gets the average of the remaining two', (await seenBy(admin.c)) === 4);
 
   const anon = await createClient(URL, ANON, { auth: { persistSession: false } })
     .from('tutor_public_profiles').select('rating_avg').eq('id', tutor.id);
@@ -86,5 +121,5 @@ try {
   for (const r of existing.data ?? []) {
     await svc.from('reviews').update({ approval_status: r.approval_status }).eq('id', r.id);
   }
-  await svc.from('tutor_profiles').update({ rating_avg: before.data.rating_avg }).eq('user_id', tutor.id);
+  await svc.auth.admin.deleteUser(created.data.user.id);
 }

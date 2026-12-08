@@ -43,7 +43,7 @@ async function tutor(label: string, role = true, approved = true) {
     user_id: u.id, approval_status: approved ? 'approved' : 'pending', hourly_rate: 30,
     bio: 'Retained tutor bio', subjects: ['MGT 300'],
     stripe_connect_account_id: `acct_cleanup_${u.id.slice(0, 8)}`,
-    stripe_payouts_enabled: true, rating_avg: 4, total_sessions: 1,
+    stripe_payouts_enabled: true, total_sessions: 1,
   }));
   await run(svc.from('tutor_courses').insert({ tutor_id: u.id, course_code: 'MGT 300', grade: 'A', hourly_rate: 30 }));
   await run(svc.from('tutor_availability').insert({ tutor_id: u.id, day_of_week: 1, start_time: '09:00', end_time: '10:00' }));
@@ -60,7 +60,7 @@ async function cleaned(id: string, label: string) {
   const profile = await run(svc.from('tutor_profiles').select('approval_status,submitted_at,stripe_connect_account_id,stripe_payouts_enabled,rating_avg,total_sessions').eq('user_id', id).single());
   check(`${label}: profile retained but not approved`, profile.approval_status === 'pending' && profile.submitted_at === null);
   check(`${label}: Stripe payout identity and stats retained`, profile.stripe_connect_account_id === `acct_cleanup_${id.slice(0, 8)}`
-    && profile.stripe_payouts_enabled && Number(profile.rating_avg) === 4 && profile.total_sessions === 1);
+    && profile.stripe_payouts_enabled && profile.total_sessions === 1);
   for (const table of ['tutor_courses', 'tutor_availability', 'availability_overrides']) {
     const rows = await run(svc.from(table).select('id').eq('tutor_id', id));
     check(`${label}: ${table} cleared`, rows.length === 0);

@@ -134,7 +134,7 @@ try {
   check('student: view returns the tutor\'s display fields', !v.error && !!v.data, describe(v));
   const row = (v.data ?? {}) as Record<string, unknown>;
   check('  name / photo / year / major', row.first_name === 'Tess' && row.last_name === 'Tutor' && row.avatar_url === 'https://example.invalid/tess.jpg' && row.year === 'Junior' && row.major === 'Accounting');
-  // No approved reviews yet, so the stored 4.5 average is withheld (0133).
+  // No approved reviews, so no average (0133 computes it from reviews; the 4.5 written above is dropped).
   check('  bio / subjects / rate / sessions, rating withheld below 3 reviews', row.bio === 'Accounting, made bearable.' && JSON.stringify(row.subjects) === '["MGT 300"]' && Number(row.hourly_rate) === 30 && row.rating_avg === null && row.total_sessions === 12);
   check('  Verified badge + approval state', row.grades_verified === true && row.verified_grade === 'A' && row.approval_status === 'approved');
   check('  no value in the row looks like a secret', !Object.values(row).some((x) => typeof x === 'string' && (x.includes('@') || x.startsWith('cus_') || x.startsWith('acct_') || x.endsWith('.pdf') || x === SECRET.agreement_signed_name)), JSON.stringify(row));
