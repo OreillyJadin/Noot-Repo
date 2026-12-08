@@ -1,7 +1,8 @@
 // Run: pnpm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATEGORIES, byPopularity, courseForQuery, forYou, nudgeCourse, populatedCategories, searchTutors, subjectOf, tutorsIn } from '../lib/browse.ts';
+import { UA_MAJORS } from '../../../packages/core/src/data/uaMajors.ts';
+import { CATEGORIES, OTHER_CATEGORY, byPopularity, courseForQuery, forYou, nudgeCourse, populatedCategories, searchTutors, subjectOf, tutorsIn } from '../lib/browse.ts';
 import type { Tutor } from '../lib/data.ts';
 
 const tutor = (id: string, major: string, sessions: number, codes: string[]): Tutor => ({
@@ -36,21 +37,21 @@ test('subjectOf reads the code before the space', () => {
 
 test('categories match the subject exactly, not by prefix (ERR-011)', () => {
   // PH is physics; PHL (philosophy) used to ride into STEM on the "PH" prefix.
-  assert.deepEqual(ids(tutorsIn(all, cat('STEM'))), ['sara', 'ben']);
-  assert.deepEqual(ids(tutorsIn(all, cat('Humanities'))), ['phil']);
+  assert.deepEqual(ids(tutorsIn(all, cat('Natural Sciences & Math'))), ['sara', 'ben']);
+  assert.deepEqual(ids(tutorsIn(all, cat('Social Sciences & Humanities'))), ['phil']);
   const ece = tutor('ece', '', 1, ['ECE 225']);
-  assert.deepEqual(ids(tutorsIn([ece], cat('Business'))), []); // "EC" is economics, not ECE
-  assert.deepEqual(ids(tutorsIn([ece], cat('STEM'))), ['ece']);
+  assert.deepEqual(ids(tutorsIn([ece], cat('Business & Economics'))), []); // "EC" is economics, not ECE
+  assert.deepEqual(ids(tutorsIn([ece], cat('Engineering & Computing'))), ['ece']);
 });
 
 test('a category card shows the course the tutor teaches IN that category', () => {
-  assert.equal(tutorsIn([sara], cat('STEM'))[0]!.course, 'MATH 125');
-  assert.equal(tutorsIn([sara], cat('Business'))[0]!.course, 'FI 302');
+  assert.equal(tutorsIn([sara], cat('Natural Sciences & Math'))[0]!.course, 'MATH 125');
+  assert.equal(tutorsIn([sara], cat('Business & Economics'))[0]!.course, 'FI 302');
 });
 
 test('only categories with a tutor get a tab (ERR-011)', () => {
-  assert.deepEqual(populatedCategories(all).map((c) => c.name), ['Business', 'STEM', 'Humanities']);
-  assert.deepEqual(populatedCategories([ben]).map((c) => c.name), ['STEM']);
+  assert.deepEqual(populatedCategories(all).map((c) => c.name), ['Business & Economics', 'Natural Sciences & Math', 'Social Sciences & Humanities']);
+  assert.deepEqual(populatedCategories([ben]).map((c) => c.name), ['Natural Sciences & Math']);
   assert.deepEqual(populatedCategories([]), []);
 });
 
@@ -88,11 +89,11 @@ test('for you: the carousel is capped', () => {
 
 test('subjects a student would look for are where they expect', () => {
   const where = (code: string) => CATEGORIES.find((c) => c.subjects.includes(code))?.name;
-  assert.equal(where('GES'), 'STEM'); // General Engineering Studies
-  assert.equal(where('EC'), 'Business');
-  assert.equal(where('PY'), 'Humanities');
-  assert.equal(where('NUR'), 'Health');
-  assert.equal(where('FA'), 'Arts & Media');
+  assert.equal(where('GES'), 'Engineering & Computing'); // General Engineering Studies
+  assert.equal(where('EC'), 'Business & Economics');
+  assert.equal(where('PY'), 'Social Sciences & Humanities');
+  assert.equal(where('NUR'), 'Health & Human Services');
+  assert.equal(where('FA'), 'Arts, Design & Media');
 });
 
 test('for you: nothing to show means no carousel, not a repeat of the popular list', () => {
@@ -138,4 +139,16 @@ test('a partial query still matches names and parts of course codes', () => {
   assert.equal(courseForQuery(sara, 'math'), 'MATH 125');
   assert.equal(courseForQuery(sara, 'sara'), 'FI 302');
   assert.equal(courseForQuery(sara, ''), 'FI 302');
+});
+
+test('the tabs are the UA major categories (ERR-011)', () => {
+  const fromMajors = new Set(UA_MAJORS.map((m) => m.category).filter(Boolean));
+  assert.deepEqual(new Set(CATEGORIES.map((c) => c.name)), fromMajors);
+});
+
+test('a subject filed under no category shows under Other, and only then', () => {
+  const odd = tutor('odd', 'Undeclared', 1, ['ZZZ 101']);
+  assert.deepEqual(populatedCategories(all).includes(OTHER_CATEGORY), false);
+  assert.deepEqual(populatedCategories([odd]).map((c) => c.name), ['Other']);
+  assert.deepEqual(ids(tutorsIn([odd, sara], OTHER_CATEGORY)), ['odd']);
 });
