@@ -195,6 +195,22 @@ test('students can select a rating and session outcome with the keyboard', async
   await expect(stars.locator('[tabindex="0"]')).toHaveCount(1);
   await expect(first).toHaveAttribute('tabindex', '0');
   await first.focus();
+  for (const shortcut of [
+    { key: 'ArrowLeft', altKey: true },
+    { key: 'ArrowRight', ctrlKey: true },
+    { key: ' ', metaKey: true },
+    { key: 'ArrowDown', shiftKey: true },
+  ]) {
+    const uncanceled = await first.evaluate((radio, key) =>
+      radio.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true })),
+    shortcut);
+    expect(uncanceled).toBe(true);
+    await expect(first).toBeFocused();
+    await expect(stars.getByRole('radio', { checked: true })).toHaveCount(0);
+  }
+  await page.keyboard.press('Control+Enter');
+  await expect(first).toBeFocused();
+  await expect(stars.getByRole('radio', { checked: true })).toHaveCount(0);
   await page.keyboard.press('Space');
   await expect(first).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('ArrowLeft');

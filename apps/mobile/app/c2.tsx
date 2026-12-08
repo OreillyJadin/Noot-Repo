@@ -2,7 +2,7 @@
 // 1–5 stars, an optional public review (500 char cap), and a "did this happen
 // as expected?" toggle that surfaces a dispute warning when answered "No".
 import React, { useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert, Platform } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Alert, Platform, type GestureResponderEvent } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen, NavTop, Body, ActionBar, Button, Card, Field, Avatar, Ic, useTheme } from '@noot/ui';
 import { api } from '@noot/core';
@@ -14,31 +14,43 @@ const REVIEW_MAX = 500;
 
 function useWebRadioKeys(count: number, checkedIndex: number, select: (index: number) => void) {
   const radios = useRef<Array<View | null>>([]);
-  return (index: number) => Platform.OS === 'web' ? {
-    ref: (node: View | null) => { radios.current[index] = node; },
-    tabIndex: index === Math.max(0, checkedIndex) ? 0 as const : -1 as const,
-    onKeyDown: (event: React.KeyboardEvent) => {
-      let next: number;
-      switch (event.key) {
-        case ' ':
-          next = index;
-          break;
-        case 'ArrowLeft':
-        case 'ArrowUp':
-          next = (index - 1 + count) % count;
-          break;
-        case 'ArrowRight':
-        case 'ArrowDown':
-          next = (index + 1) % count;
-          break;
-        default:
-          return;
+  return (index: number) => {
+    const onPress = (event: GestureResponderEvent) => {
+      if (Platform.OS === 'web' && 'key' in event) {
+        const keyEvent = event as GestureResponderEvent & KeyboardEvent;
+        if (keyEvent.altKey || keyEvent.ctrlKey || keyEvent.metaKey) return;
       }
-      event.preventDefault();
-      select(next);
-      if (next !== index) radios.current[next]?.focus();
-    },
-  } : {};
+      select(index);
+    };
+    if (Platform.OS !== 'web') return { onPress };
+    return {
+      onPress,
+      ref: (node: View | null) => { radios.current[index] = node; },
+      tabIndex: index === Math.max(0, checkedIndex) ? 0 as const : -1 as const,
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || (event.shiftKey && event.key.startsWith('Arrow'))) return;
+        let next: number;
+        switch (event.key) {
+          case ' ':
+            next = index;
+            break;
+          case 'ArrowLeft':
+          case 'ArrowUp':
+            next = (index - 1 + count) % count;
+            break;
+          case 'ArrowRight':
+          case 'ArrowDown':
+            next = (index + 1) % count;
+            break;
+          default:
+            return;
+        }
+        event.preventDefault();
+        select(next);
+        if (next !== index) radios.current[next]?.focus();
+      },
+    };
+  };
 }
 
 const stars = [1, 2, 3, 4, 5];
@@ -56,7 +68,6 @@ function StarRating({ value, onChange, size = 40 }: { value: number; onChange: (
           <Pressable
             key={n}
             {...radioProps(index)}
-            onPress={() => onChange(n)}
             accessibilityRole="radio"
             accessibilityState={{ checked: value === n }}
             aria-checked={value === n}
@@ -92,7 +103,6 @@ function HappenedToggle({ value, onChange }: { value: Happened; onChange: (v: 'y
           <Pressable
             key={v}
             {...radioProps(index)}
-            onPress={() => onChange(v)}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
             aria-checked={on}
