@@ -12,7 +12,8 @@
 --     tutor_profiles row, so a stored average was readable there (and guessable through
 --     protect_tutor_approval, which compares a submitted value with the stored one) however
 --     the view behaved. The column stays, so existing clients selecting it keep working, but
---     it is emptied here and a trigger keeps it null whoever writes it.
+--     it is emptied here and a trigger keeps it null whoever writes it. The emptied values
+--     are first copied to tutor_rating_avg_backup_0133 (admin-only).
 --
 -- Same view as 0127 except for the rating_avg column.
 create or replace view public.tutor_public_profiles
@@ -68,6 +69,29 @@ drop trigger if exists retire_rating_avg_trg on public.tutor_profiles;
 create trigger retire_rating_avg_trg
   before insert or update on public.tutor_profiles
   for each row execute function public.retire_tutor_rating_avg();
+
+-- Keep the averages that are about to be emptied, so the wipe can be undone. Admins can read
+-- the copy; students and tutors cannot read or write it.
+-- To restore (in a new migration): drop trigger retire_rating_avg_trg on public.tutor_profiles;
+-- then update public.tutor_profiles tp set rating_avg = b.rating_avg
+--   from public.tutor_rating_avg_backup_0133 b where b.user_id = tp.user_id;
+-- and put back the 0127 definition of tutor_public_profiles if the view should read the column.
+create table if not exists public.tutor_rating_avg_backup_0133 (
+  user_id      uuid primary key references public.users(id) on delete cascade,
+  rating_avg   numeric(3,2) not null,
+  backed_up_at timestamptz not null default now()
+);
+alter table public.tutor_rating_avg_backup_0133 enable row level security;
+revoke all on public.tutor_rating_avg_backup_0133 from public, anon, authenticated;
+grant select on public.tutor_rating_avg_backup_0133 to authenticated;
+grant all on public.tutor_rating_avg_backup_0133 to service_role;
+drop policy if exists tutor_rating_avg_backup_0133_admin_select on public.tutor_rating_avg_backup_0133;
+create policy tutor_rating_avg_backup_0133_admin_select on public.tutor_rating_avg_backup_0133
+  for select to authenticated using ((select public.is_admin()));
+
+insert into public.tutor_rating_avg_backup_0133 (user_id, rating_avg)
+select user_id, rating_avg from public.tutor_profiles where rating_avg is not null
+on conflict (user_id) do nothing;
 
 update public.tutor_profiles set rating_avg = null where rating_avg is not null;
 

@@ -111,6 +111,24 @@ try {
   await hiddenFromEveryone('one of the 3 rejected');
   check('one of the 3 rejected: an admin gets the average of the remaining two', (await seenBy(admin.c)) === 4);
 
+  // The pre-0133 averages are kept in an admin-only backup table.
+  const BACKUP = 'tutor_rating_avg_backup_0133';
+  const seeded = await svc.from(BACKUP).upsert({ user_id: tutor.id, rating_avg: 4.5 });
+  if (seeded.error) throw seeded.error;
+  for (const [who, c] of [['the rated tutor', tutor.c], ['the review author', author.c],
+    ['an unrelated student', otherStudent.c], ['an unrelated tutor', otherTutor.c]] as const) {
+    const read = await c.from(BACKUP).select('rating_avg');
+    check(`backup table: ${who} reads nothing`, !!read.error || (read.data ?? []).length === 0);
+    const wrote = await c.from(BACKUP).upsert({ user_id: tutor.id, rating_avg: 1 });
+    check(`backup table: ${who} cannot write`, !!wrote.error, 'no error');
+  }
+  const signedOut = await createClient(URL, ANON, { auth: { persistSession: false } }).from(BACKUP).select('rating_avg');
+  check('backup table: signed-out callers read nothing', !!signedOut.error || (signedOut.data ?? []).length === 0);
+  const adminRead = await admin.c.from(BACKUP).select('rating_avg').eq('user_id', tutor.id).maybeSingle();
+  check('backup table: an admin reads the saved average', Number(adminRead.data?.rating_avg) === 4.5,
+    JSON.stringify(adminRead.data ?? adminRead.error?.message));
+  check('backup table: an admin cannot change it', !!(await admin.c.from(BACKUP).update({ rating_avg: 1 }).eq('user_id', tutor.id)).error);
+
   const anon = await createClient(URL, ANON, { auth: { persistSession: false } })
     .from('tutor_public_profiles').select('rating_avg').eq('id', tutor.id);
   check('signed-out callers get nothing from the view', !!anon.error || (anon.data ?? []).length === 0);
@@ -121,5 +139,6 @@ try {
   for (const r of existing.data ?? []) {
     await svc.from('reviews').update({ approval_status: r.approval_status }).eq('id', r.id);
   }
+  await svc.from('tutor_rating_avg_backup_0133').delete().eq('user_id', tutor.id);
   await svc.auth.admin.deleteUser(created.data.user.id);
 }
