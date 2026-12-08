@@ -1,4 +1,4 @@
-// S5 My Sessions — ported from screens-tabs.jsx (SessionsTab). Upcoming / Past / Saved
+// S5 My Sessions — ported from screens-tabs.jsx (SessionsTab). Upcoming / Live / Past / Saved
 // segmented tabs. Upcoming, Past and Saved all read live via @noot/core
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView as HorizontalScrollView, View, Text, StyleSheet, Alert, Pressable, type ScrollView } from 'react-native';
@@ -22,7 +22,7 @@ import { PaymentUpdateBanner } from '../lib/PaymentUpdateBanner';
 import { BookAgainButton } from '../lib/BookAgainButton';
 import { confirmAction } from '../lib/confirm';
 
-type SegmentKey = 'upcoming' | 'past' | 'saved';
+type SegmentKey = 'upcoming' | 'live' | 'past' | 'saved';
 
 /** An upcoming booking joined with its resolved tutor (name/rate come from getById). */
 interface UpcomingItem {
@@ -44,7 +44,7 @@ export default function Sessions() {
   // Optional deep-link: /sessions?tab=past lands on the Past (completed) segment —
   // e.g. tapping "Sessions completed" on Home. Defaults to Upcoming.
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const initialTab: SegmentKey = tabParam === 'past' || tabParam === 'saved' ? tabParam : 'upcoming';
+  const initialTab: SegmentKey = tabParam === 'past' || tabParam === 'saved' || tabParam === 'live' ? tabParam : 'upcoming';
   const [tab, setTab] = useState<SegmentKey>(initialTab);
 
   // Upcoming: pending requests and confirmed future bookings, joined to their tutor.
@@ -236,6 +236,11 @@ export default function Sessions() {
     router.push('/b2?source=sessions');
   };
 
+  // A session that is happening right now is listed under Live, not Upcoming.
+  const liveItems = upcoming.filter(({ booking }) => sessionPhase(booking, now) === 'active');
+  const upcomingItems = upcoming.filter(({ booking }) => sessionPhase(booking, now) !== 'active');
+  const shownItems = tab === 'live' ? liveItems : upcomingItems;
+
   const scrollRef = useRef<ScrollView>(null);
   // Re-tapping Sessions returns to the Upcoming segment + scrolls to top.
   const { active, onTab } = useTabNav({ scrollRef, onReselect: () => setTab('upcoming') });
@@ -259,6 +264,7 @@ export default function Sessions() {
           {(
             [
               ['upcoming', 'Upcoming'],
+              ['live', liveItems.length > 0 ? `Live (${liveItems.length})` : 'Live'],
               ['past', 'Past'],
               ['saved', 'Saved'],
             ] as [SegmentKey, string][]
@@ -276,6 +282,16 @@ export default function Sessions() {
             </Pressable>
           ))}
         </HorizontalScrollView>
+        {tab === 'upcoming' && liveItems.length > 0 ? (
+          <Button
+            label={liveItems.length === 1 ? 'A session is in progress: open Live' : `${liveItems.length} sessions are in progress: open Live`}
+            kind="secondary"
+            size="sm"
+            full
+            onPress={() => setTab('live')}
+            style={{ marginBottom: 12 }}
+          />
+        ) : null}
         {tab === 'saved' ? (
           savedLoading ? (
             <View style={{ gap: 10 }}>
@@ -348,13 +364,19 @@ export default function Sessions() {
               </ListSection>
             </>
           )
-        ) : tab === 'upcoming' ? (
+        ) : tab === 'upcoming' || tab === 'live' ? (
           loading ? (
             <View style={{ gap: 12 }}>
               <Skeleton height={150} radius={16} />
               <Skeleton height={150} radius={16} />
             </View>
-          ) : upcoming.length === 0 ? (
+          ) : shownItems.length === 0 && tab === 'live' ? (
+            <EmptyState
+              icon="clock"
+              title="No session in progress"
+              subtitle="A session shows here from its start time until it ends, with its video link and chat."
+            />
+          ) : shownItems.length === 0 ? (
             <EmptyState
               icon="cal"
               title="No upcoming sessions"
@@ -363,8 +385,8 @@ export default function Sessions() {
               onAction={() => router.replace('/student_home')}
             />
           ) : (
-          <ListSection label="Upcoming sessions">
-            {upcoming.map(({ booking: b, tutor }) => {
+          <ListSection label={tab === 'live' ? 'Live sessions' : 'Upcoming sessions'}>
+            {shownItems.map(({ booking: b, tutor }) => {
               const tutorName = tutor?.name ?? 'Your tutor';
               const when = formatSessionTime(b.scheduledAt);
               const where = formatWhere(b);
@@ -438,7 +460,7 @@ export default function Sessions() {
                           {phase === 'upcoming' ? (
                             <Text onPress={() => cancelSession(tutor, b.id, b.scheduledAt)} style={[styles.link, { color: t.text3 }]}>Cancel session</Text>
                           ) : (
-                            <Text style={[styles.link, { color: t.text2 }]}>No-show reports open in Past after the scheduled end.</Text>
+                            <Text style={[styles.link, { color: t.text2 }]}>If {tutorName.split(' ')[0]} doesn’t show, you can report a no-show from Past once the scheduled time ends.</Text>
                           )}
                         </View>
                       </>
