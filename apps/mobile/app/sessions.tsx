@@ -241,6 +241,14 @@ export default function Sessions() {
   const upcomingItems = upcoming.filter(({ booking }) => sessionPhase(booking, now) !== 'active');
   const shownItems = tab === 'live' ? liveItems : upcomingItems;
 
+  // Opening Sessions while one is in progress lands on Live, once, unless a tab was asked for.
+  const openedLive = useRef(!!tabParam);
+  useEffect(() => {
+    if (openedLive.current || liveItems.length === 0) return;
+    openedLive.current = true;
+    setTab('live');
+  }, [liveItems.length]);
+
   const scrollRef = useRef<ScrollView>(null);
   // Re-tapping Sessions returns to the Upcoming segment + scrolls to top.
   const { active, onTab } = useTabNav({ scrollRef, onReselect: () => setTab('upcoming') });

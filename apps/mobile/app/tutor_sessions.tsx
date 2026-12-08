@@ -94,6 +94,14 @@ export default function TutorSessions() {
     router.push('/chat_tutor');
   };
 
+  // Opening Sessions while one is in progress lands on Live, once, unless a tab was asked for.
+  const openedLive = useRef(!!tabParam);
+  useEffect(() => {
+    if (openedLive.current || liveRows.length === 0) return;
+    openedLive.current = true;
+    setTab('live');
+  }, [liveRows.length]);
+
   const scrollRef = useRef<ScrollView>(null);
   const { active, onTab } = useTabNav({ scrollRef, onReselect: () => setTab('upcoming') });
   // Carry the tapped session into the draft tb2 and the chat read (B2) — it used to open
