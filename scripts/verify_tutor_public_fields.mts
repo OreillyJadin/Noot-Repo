@@ -134,7 +134,8 @@ try {
   check('student: view returns the tutor\'s display fields', !v.error && !!v.data, describe(v));
   const row = (v.data ?? {}) as Record<string, unknown>;
   check('  name / photo / year / major', row.first_name === 'Tess' && row.last_name === 'Tutor' && row.avatar_url === 'https://example.invalid/tess.jpg' && row.year === 'Junior' && row.major === 'Accounting');
-  check('  bio / subjects / rate / rating / sessions', row.bio === 'Accounting, made bearable.' && JSON.stringify(row.subjects) === '["MGT 300"]' && Number(row.hourly_rate) === 30 && Number(row.rating_avg) === 4.5 && row.total_sessions === 12);
+  // No approved reviews yet, so the stored 4.5 average is withheld (0133).
+  check('  bio / subjects / rate / sessions, rating withheld below 3 reviews', row.bio === 'Accounting, made bearable.' && JSON.stringify(row.subjects) === '["MGT 300"]' && Number(row.hourly_rate) === 30 && row.rating_avg === null && row.total_sessions === 12);
   check('  Verified badge + approval state', row.grades_verified === true && row.verified_grade === 'A' && row.approval_status === 'approved');
   check('  no value in the row looks like a secret', !Object.values(row).some((x) => typeof x === 'string' && (x.includes('@') || x.startsWith('cus_') || x.startsWith('acct_') || x.endsWith('.pdf') || x === SECRET.agreement_signed_name)), JSON.stringify(row));
   const star = await s.from('tutor_public_profiles').select('*').eq('id', tutor.id).maybeSingle();
@@ -174,7 +175,7 @@ try {
   if (!login.ok) throw new Error(login.error);
   const found = (await api.tutors.search()).find((t) => t.userId === tutor.id);
   check('core: tutors.search lists the tutor', !!found);
-  check('  card has name, photo, rate, rating, Verified and courses', found?.firstName === 'Tess' && found?.avatarUrl === 'https://example.invalid/tess.jpg' && found?.hourlyRate === 30 && found?.ratingAvg === 4.5 && found?.verified === true && found?.courses[0]?.courseCode === 'MGT 300', JSON.stringify(found));
+  check('  card has name, photo, rate, Verified and courses, no rating below 3 reviews', found?.firstName === 'Tess' && found?.avatarUrl === 'https://example.invalid/tess.jpg' && found?.hourlyRate === 30 && found?.ratingAvg === null && found?.verified === true && found?.courses[0]?.courseCode === 'MGT 300', JSON.stringify(found));
   check('  summary carries no secret', !JSON.stringify(found ?? {}).match(/@|cus_|acct_|\.pdf|Secret/));
   const byId = await api.tutors.getById(tutor.id);
   check('core: tutors.getById(tutor) resolves', byId?.userId === tutor.id && byId.bio === 'Accounting, made bearable.');
