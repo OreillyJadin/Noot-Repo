@@ -111,7 +111,7 @@ test('browse and search distinguish failed tutor loads from an empty catalog and
   await expect(page.getByRole('button', { name: /^Sara W\./ }).filter({ visible: true }).first()).toBeVisible();
 });
 
-test('book a session, the tutor accepts, and they chat', async ({ page, browser }) => {
+async function openCheckout(page: Page) {
   await signIn(page, STUDENT);
   await openSara(page);
   await page.getByRole('button', { name: 'Book a session' }).click();
@@ -122,12 +122,19 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   const slots = page.getByLabel(/^\d{1,2}:\d{2}\s?(AM|PM)( [A-Z]{2,4})?$/i).filter({ visible: true });
   await slots.last().click();
   await page.getByRole('button', { name: 'Continue to payment' }).click();
+}
 
+test('checkout exposes the cancellation policy disclosure state', async ({ page }) => {
+  await openCheckout(page);
   const policy = page.getByRole('button', { name: /View policy/ });
   await expect(policy).toHaveAttribute('aria-expanded', 'false');
   await policy.click();
   await expect(page.getByRole('button', { name: /Hide/ }).filter({ visible: true })).toHaveAttribute('aria-expanded', 'true');
   await onScreen(page, 'Full refund');
+});
+
+test('book a session, the tutor accepts, and they chat', async ({ page, browser }) => {
+  await openCheckout(page);
   await page.getByRole('button', { name: /^(Confirm & pay|Save card & request|Confirm booking)/ }).click();
   if (process.env.E2E_STRIPE === '1') await payWithTestCard(page);
   await expect(page.getByText('Session request sent')).toBeVisible({ timeout: 30_000 });

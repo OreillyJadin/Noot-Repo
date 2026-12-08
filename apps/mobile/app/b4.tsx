@@ -377,7 +377,13 @@ function B4Inner() {
         )}
 
         <Card style={styles.policyCard}>
-          <Pressable onPress={() => setPolicyOpen((o) => !o)} accessibilityRole="button" accessibilityState={{ expanded: policyOpen }} style={styles.policyHead}>
+          <Pressable
+            onPress={() => setPolicyOpen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: policyOpen }}
+            aria-expanded={policyOpen}
+            style={styles.policyHead}
+          >
             <Ic name="shield" size={17} color={t.good} strokeWidth={1.8} />
             <Text style={{ flex: 1, fontSize: 13, color: t.text2 }}>
               Free cancellation up to <Text style={{ color: t.text, fontWeight: '700' }}>12 hours</Text> before.
