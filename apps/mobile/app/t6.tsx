@@ -1,4 +1,4 @@
-// T6 Verify Grades — ported from screens-tutor.jsx (T6). Transcript / grade screenshot
+// T6 Verify Grades — ported from screens-tutor.jsx (T6). Unofficial transcript
 // upload. Step 6 of the tutor application. → T7 Tutor agreement. "Save & exit" → Landing.
 // Wired: the dropzone picks a PDF/image and uploads it to the private `transcripts` bucket
 // via api.profile.uploadTranscript; admins review it (signed URL) in the approval queue.
@@ -116,7 +116,7 @@ export default function T6() {
       <StepHead
         step={6}
         title="Verify your grades"
-        sub="Upload your unofficial transcript or a grade screenshot."
+        sub="Upload your unofficial transcript to get verified. Without one you stay unverified, pending an interview with the noot team."
         onBack={stepBack}
         onExit={() => router.replace('/')}
       />
@@ -134,7 +134,7 @@ export default function T6() {
           ) : (
             <>
               <Ic name="upload" size={26} color={t.accent} strokeWidth={1.8} />
-              <Text style={[styles.dropTitle, { color: t.accent }]}>Tap to upload unofficial transcript or screenshot</Text>
+              <Text style={[styles.dropTitle, { color: t.accent }]}>Tap to upload your unofficial transcript</Text>
               <Text style={[styles.dropSub, { color: t.text3 }]}>PDF or image · max 10MB</Text>
             </>
           )}
