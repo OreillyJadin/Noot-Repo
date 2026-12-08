@@ -42,8 +42,11 @@ function createConcurrentDb(initial: Partial<Row> = {}) {
     settlement_locked_at: null,
     settlement_lock_id: null,
     settlement_intent: null,
+    settlement_cancel_actor: null,
+    settlement_cancel_refund_percent: null,
     ...initial,
   };
+  const control = { failTerminalWrite: false };
 
   const splitTopLevel = (expr: string): string[] => {
     const parts: string[] = [];
@@ -123,6 +126,9 @@ function createConcurrentDb(initial: Partial<Row> = {}) {
           if (!checks.every((fn) => fn())) {
             return { data: single ? null : [], error: null };
           }
+          if (control.failTerminalWrite && patch && (patch.status === 'completed' || patch.status === 'no_show')) {
+            return { data: null, error: { message: 'simulated terminal DB write failure' } };
+          }
           Object.assign(row, patch);
           const out = { ...row };
           return { data: single ? out : [out], error: null };
@@ -137,12 +143,18 @@ function createConcurrentDb(initial: Partial<Row> = {}) {
     },
     rpc: async () => ({ data: null, error: null }),
   };
-  return { db: db as any, row };
+  return { db: db as any, row, control };
 }
 
-function createConcurrentStripe(options: { cardCents?: number; failTransfer?: boolean; failCancel?: boolean } = {}) {
+function createConcurrentStripe(options: {
+  cardCents?: number;
+  failTransfer?: boolean;
+  failCancel?: boolean;
+  failRetrieve?: boolean;
+  initialPiStatus?: 'requires_capture' | 'succeeded' | 'canceled';
+} = {}) {
   const cardCents = options.cardCents ?? 2000;
-  let piStatus: 'requires_capture' | 'succeeded' | 'canceled' = 'requires_capture';
+  let piStatus: 'requires_capture' | 'succeeded' | 'canceled' = options.initialPiStatus ?? 'requires_capture';
   const charge = { id: 'ch_concurrent', amount: cardCents, amount_captured: 0, amount_refunded: 0 };
   const transfers: Row[] = [];
   const refunds: Row[] = [];
@@ -153,6 +165,7 @@ function createConcurrentStripe(options: { cardCents?: number; failTransfer?: bo
     paymentIntents: {
       retrieve: async () => {
         await delay(10);
+        if (options.failRetrieve) throw new Error('Stubbed Stripe retrieve failure');
         return {
           status: piStatus,
           amount: cardCents,
@@ -268,7 +281,8 @@ test('stale-lease takeover cannot switch to a different settlement outcome once 
     intent: 'completed',
     expectedDisputeStatus: 'flagged',
   });
-  assert.ok(firstLock);
+  assert.ok(firstLock?.lockId);
+  assert.equal(firstLock.createdIntent, true);
   assert.equal(row.settlement_intent, 'completed');
   row.settlement_locked_at = new Date(Date.now() - SETTLEMENT_LOCK_TTL_MS - 5_000).toISOString();
 
@@ -326,20 +340,21 @@ test('settleNoShow with extraTerminalPatch commits dispute_status=resolved atomi
   const { db, row } = createConcurrentDb({ dispute_status: 'flagged' });
   const fake = createConcurrentStripe({ failTransfer: true });
 
-  const lockId = await acquireSettlementLock(db, row.id, {
+  const lock = await acquireSettlementLock(db, row.id, {
     intent: 'student_no_show',
     expectedDisputeStatus: 'flagged',
   });
-  assert.ok(lockId);
+  assert.ok(lock);
 
   const result = await settleNoShow(db, row.id, 'student', fake.stripe, {
     expectedDisputeStatus: 'flagged',
-    heldLockId: lockId,
+    heldLockId: lock.lockId,
     clearLockOnTerminal: true,
     extraTerminalPatch: { dispute_status: 'resolved', dispute_resolution: 'student_no_show' },
   });
 
   assert.equal(result.status, 502);
+  assert.equal(result.terminalCommitted, true);
   assert.equal(row.status, 'no_show');
   assert.equal(row.no_show_party, 'student');
   assert.equal(row.dispute_status, 'resolved');
@@ -376,19 +391,20 @@ test('disputed completeBooking keeps dispute_status=flagged on payout failure so
   const { db, row } = createConcurrentDb({ dispute_status: 'flagged' });
   const failingStripe = createConcurrentStripe({ failTransfer: true });
 
-  const lockId = await acquireSettlementLock(db, row.id, {
+  const lock = await acquireSettlementLock(db, row.id, {
     intent: 'completed',
     expectedDisputeStatus: 'flagged',
   });
-  assert.ok(lockId);
+  assert.ok(lock);
 
   const failed = await completeBooking(db, url, { ...row }, failingStripe.stripe, {
     expectedDisputeStatus: 'flagged',
-    heldLockId: lockId,
+    heldLockId: lock.lockId,
     clearLockOnTerminal: true,
     extraTerminalPatch: { dispute_status: 'resolved', dispute_resolution: 'completed' },
   });
   assert.equal(failed.status, 502);
+  assert.equal(failed.terminalCommitted, true);
   assert.equal(row.status, 'completed');
   assert.equal(row.dispute_status, 'flagged');
   assert.ok(row.payout_failed_at);
@@ -426,4 +442,150 @@ test('settlementLeaseFreeFilter allows admin flagging after lease expiry even wi
   assert.ok(data);
   assert.equal(row.dispute_status, 'flagged');
   assert.equal(row.settlement_intent, 'student_no_show');
+});
+
+test('post-Stripe DB write failure through a caller-owned lock preserves settlement_intent', async () => {
+  const { db, row, control } = createConcurrentDb({ dispute_status: 'flagged' });
+  control.failTerminalWrite = true;
+  const fake = createConcurrentStripe();
+
+  const acquired = await acquireSettlementLock(db, row.id, {
+    intent: 'completed',
+    expectedDisputeStatus: 'flagged',
+  });
+  assert.ok(acquired);
+  assert.equal(acquired.createdIntent, true);
+
+  let stripeMutated = false;
+  let threw = false;
+  try {
+    await completeBooking(db, url, { ...row }, fake.stripe, {
+      expectedDisputeStatus: 'flagged',
+      heldLockId: acquired.lockId,
+      clearLockOnTerminal: true,
+      onStripeMutated: () => { stripeMutated = true; },
+    });
+  } catch {
+    threw = true;
+  }
+  assert.equal(threw, true);
+  assert.equal(stripeMutated, true);
+  assert.equal(fake.transfers.length, 1);
+  // Caller's finally must preserve settlement_intent because stripeMutated is true.
+  const { releaseSettlementLock } = await import('../functions/_shared/settlementLock.ts');
+  await releaseSettlementLock(db, row.id, acquired.lockId, {
+    clearIntent: acquired.createdIntent && !stripeMutated,
+  });
+  assert.equal(row.status, 'confirmed');
+  assert.equal(row.settlement_lock_id, null);
+  assert.equal(row.settlement_intent, 'completed');
+});
+
+test('same-outcome retry inheriting settlement_intent preserves it even if first Stripe read fails', async () => {
+  const { db, row } = createConcurrentDb({
+    settlement_intent: 'completed',
+    settlement_locked_at: null,
+    settlement_lock_id: null,
+  });
+  const failingRetrieveStripe = createConcurrentStripe({ failRetrieve: true });
+
+  await assert.rejects(
+    () => completeBooking(db, url, { ...row }, failingRetrieveStripe.stripe),
+    /Stubbed Stripe retrieve failure/,
+  );
+  assert.equal(row.settlement_lock_id, null);
+  assert.equal(row.settlement_intent, 'completed');
+});
+
+test('cancellation lock persists original cancelling role and refund terms across tutor and late retries', async () => {
+  const { db, row } = createConcurrentDb();
+  const { releaseSettlementLock } = await import('../functions/_shared/settlementLock.ts');
+
+  // Student initiates a 50% late cancellation, which fails mid-flight (intent kept).
+  const first = await acquireSettlementLock(db, row.id, {
+    intent: 'cancelled',
+    expectedDisputeStatus: 'none',
+    requireNoOpenClaims: true,
+    cancelActor: 'student',
+    cancelRefundPercent: 50,
+  });
+  assert.ok(first);
+  assert.equal(first.createdIntent, true);
+  assert.equal(first.cancelActor, 'student');
+  assert.equal(first.cancelRefundPercent, 50);
+  await releaseSettlementLock(db, row.id, first.lockId, { clearIntent: false });
+
+  // Tutor attempts to cancel next (would compute 100%): must inherit student + 50%!
+  const tutorRetry = await acquireSettlementLock(db, row.id, {
+    intent: 'cancelled',
+    expectedDisputeStatus: 'none',
+    requireNoOpenClaims: true,
+    cancelActor: 'tutor',
+    cancelRefundPercent: 100,
+  });
+  assert.ok(tutorRetry);
+  assert.equal(tutorRetry.createdIntent, false);
+  assert.equal(tutorRetry.cancelActor, 'student');
+  assert.equal(tutorRetry.cancelRefundPercent, 50);
+  await releaseSettlementLock(db, row.id, tutorRetry.lockId, { clearIntent: false });
+
+  // Student retries after crossing 2h threshold (would compute 0%): must still inherit 50%!
+  const lateStudentRetry = await acquireSettlementLock(db, row.id, {
+    intent: 'cancelled',
+    expectedDisputeStatus: 'none',
+    requireNoOpenClaims: true,
+    cancelActor: 'student',
+    cancelRefundPercent: 0,
+  });
+  assert.ok(lateStudentRetry);
+  assert.equal(lateStudentRetry.createdIntent, false);
+  assert.equal(lateStudentRetry.cancelActor, 'student');
+  assert.equal(lateStudentRetry.cancelRefundPercent, 50);
+});
+
+test('settleNoShow returns terminalCommitted=false on 502 when DB write fails so contest can flag for review', async () => {
+  const { db, row, control } = createConcurrentDb();
+  control.failTerminalWrite = true;
+  const fake = createConcurrentStripe({ failTransfer: true });
+
+  const lock = await acquireSettlementLock(db, row.id, {
+    intent: 'student_no_show',
+    expectedDisputeStatus: 'none',
+  });
+  assert.ok(lock);
+
+  const result = await settleNoShow(db, row.id, 'student', fake.stripe, {
+    expectedDisputeStatus: 'none',
+    heldLockId: lock.lockId,
+    clearLockOnTerminal: true,
+  });
+  assert.equal(result.status, 502);
+  assert.equal(result.terminalCommitted, false);
+  assert.equal(row.status, 'confirmed');
+});
+
+test('completing a flagged booking with an expired Stripe hold resolves the dispute atomically', async () => {
+  const { db, row } = createConcurrentDb({ dispute_status: 'flagged' });
+  const expiredStripe = createConcurrentStripe({ initialPiStatus: 'canceled' });
+
+  const lock = await acquireSettlementLock(db, row.id, {
+    intent: 'completed',
+    expectedDisputeStatus: 'flagged',
+  });
+  assert.ok(lock);
+
+  const result = await completeBooking(db, url, { ...row }, expiredStripe.stripe, {
+    expectedDisputeStatus: 'flagged',
+    heldLockId: lock.lockId,
+    clearLockOnTerminal: true,
+    extraTerminalPatch: { dispute_status: 'resolved', dispute_resolution: 'completed' },
+  });
+  assert.equal(result.status, 409);
+  assert.equal(result.body.holdExpired, true);
+  assert.equal(result.terminalCommitted, true);
+  assert.equal(row.status, 'cancelled');
+  assert.equal(row.dispute_status, 'resolved');
+  assert.equal(row.dispute_resolution, 'hold_expired');
+  assert.equal(row.settlement_lock_id, null);
+  assert.equal(row.settlement_intent, null);
 });

@@ -5,10 +5,17 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser, requireAdmin } from '../_shared/auth.ts';
 import { logAdminAction } from '../_shared/audit.ts';
+import { BookingError } from '../_shared/booking.ts';
 import { completeBooking } from '../_shared/completeBooking.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
 import { settleNoShow } from '../_shared/settleNoShow.ts';
-import { acquireSettlementLock, releaseSettlementLock, settlementLeaseFreeFilter } from '../_shared/settlementLock.ts';
+import {
+  acquireSettlementLock,
+  CLEAR_SETTLEMENT_LOCK_PATCH,
+  releaseSettlementLock,
+  settlementLeaseFreeFilter,
+  type AcquiredSettlementLock,
+} from '../_shared/settlementLock.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -48,9 +55,10 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
     }
 
     let settlementBody: Record<string, unknown> | null = null;
-    let lockId: string | null = null;
+    let acquiredLock: AcquiredSettlementLock | null = null;
     let finalized = false;
-    let stripeTouched = false;
+    let stripeMutated = false;
+    let preStripeFailure = false;
     try {
       if (action === 'resolve' && outcome) {
         const { data: booking, error: bookingError } = await db.from('bookings')
@@ -76,9 +84,7 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
           const { data: updated, error: resolveErr } = await db.from('bookings').update({
             dispute_status: 'resolved',
             dispute_resolution: outcome,
-            settlement_locked_at: null,
-            settlement_lock_id: null,
-            settlement_intent: null,
+            ...CLEAR_SETTLEMENT_LOCK_PATCH,
           }).eq('id', bookingId).eq('dispute_status', 'flagged')
             .select('id, dispute_status, student_id, tutor_id').maybeSingle();
           if (resolveErr) return Response.json({ error: resolveErr.message }, { status: 400, headers: cors });
@@ -106,12 +112,12 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
         }
 
         const expectedStatus = outcome === 'completed' && booking.status === 'completed' ? 'completed' : 'confirmed';
-        lockId = await acquireSettlementLock(db, bookingId, {
+        acquiredLock = await acquireSettlementLock(db, bookingId, {
           intent: outcome,
           expectedStatus,
           expectedDisputeStatus: 'flagged',
         });
-        if (!lockId) {
+        if (!acquiredLock) {
           return Response.json({ error: 'This session is already being settled or resolved.' }, { status: 409, headers: cors });
         }
 
@@ -122,21 +128,38 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
         const result = outcome === 'completed'
           ? await completeBooking(db, url, booking, undefined, {
             expectedDisputeStatus: 'flagged',
-            heldLockId: lockId,
+            heldLockId: acquiredLock.lockId,
             clearLockOnTerminal: true,
             extraTerminalPatch,
+            onStripeMutated: () => { stripeMutated = true; },
           })
           : await settleNoShow(db, bookingId, outcome === 'tutor_no_show' ? 'tutor' : 'student', undefined, {
             expectedDisputeStatus: 'flagged',
-            heldLockId: lockId,
+            heldLockId: acquiredLock.lockId,
             clearLockOnTerminal: true,
             extraTerminalPatch,
+            onStripeMutated: () => { stripeMutated = true; },
           });
         if (result.status !== 200) {
-          stripeTouched = result.stripeTouched === true;
-          if (result.status === 502) {
+          if (result.preStripeFailure) preStripeFailure = true;
+          if (result.terminalCommitted) {
             finalized = true;
-            if (outcome !== 'completed') {
+            if (result.body.holdExpired === true) {
+              await logAdminAction(db, {
+                actorId: user.id,
+                action: 'dispute.resolve',
+                targetType: 'booking',
+                targetId: bookingId,
+                details: {
+                  dispute_status: 'resolved',
+                  resolution: resolution ?? null,
+                  outcome: 'hold_expired',
+                  hold_expired: true,
+                  student_id: booking.student_id,
+                  tutor_id: booking.tutor_id,
+                },
+              });
+            } else if (result.status === 502 && outcome !== 'completed') {
               await logAdminAction(db, {
                 actorId: user.id,
                 action: 'dispute.resolve',
@@ -219,8 +242,15 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
         ok: true,
         disputeStatus: updated.dispute_status,
       }, { headers: cors });
+    } catch (err) {
+      if (err instanceof BookingError && !stripeMutated) preStripeFailure = true;
+      throw err;
     } finally {
-      if (lockId && !finalized) await releaseSettlementLock(db, bookingId, lockId, { clearIntent: !stripeTouched });
+      if (acquiredLock && !finalized) {
+        await releaseSettlementLock(db, bookingId, acquiredLock.lockId, {
+          clearIntent: acquiredLock.createdIntent && !stripeMutated && preStripeFailure,
+        });
+      }
     }
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 400, headers: cors });

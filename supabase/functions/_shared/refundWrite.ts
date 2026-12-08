@@ -1,4 +1,5 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { CLEAR_SETTLEMENT_LOCK_PATCH } from './settlementLock.ts';
 
 type RefundWriteRow = { id: string; refund_percent: number; refund_status: string };
 
@@ -18,7 +19,7 @@ export async function updateConfirmedBookingRaiseOnly(
 ): Promise<{ data: RefundWriteRow | null; error: { message: string } | null }> {
   const refundStatus = refundPercent > 0 ? 'refunded' : 'not_refunded';
   const payload = guard?.clearLock
-    ? { ...base, settlement_locked_at: null, settlement_lock_id: null, settlement_intent: null }
+    ? { ...base, ...CLEAR_SETTLEMENT_LOCK_PATCH }
     : base;
   const applyGuard = <T extends { eq: (col: string, val: unknown) => T }>(query: T): T => {
     let q = query;

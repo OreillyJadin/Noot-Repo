@@ -4,7 +4,11 @@ import { BookingError, assertPayoutReady } from './booking.ts';
 import { otherOutcomeTransferExists, payTutor } from './payouts.ts';
 import { capturedRefundCents, chargeRefundedCents, chargeRefundPercent, refundOwedCents } from './refunds.ts';
 import { updateConfirmedBookingRaiseOnly } from './refundWrite.ts';
-import { acquireSettlementLock, releaseSettlementLock } from './settlementLock.ts';
+import {
+  acquireSettlementLock,
+  releaseSettlementLock,
+  type AcquiredSettlementLock,
+} from './settlementLock.ts';
 
 export type NoShowParty = 'student' | 'tutor';
 export type SettleNoShowOptions = {
@@ -12,6 +16,7 @@ export type SettleNoShowOptions = {
   heldLockId?: string;
   clearLockOnTerminal?: boolean;
   extraTerminalPatch?: Record<string, unknown>;
+  onStripeMutated?: () => void;
 };
 
 export async function settleNoShow(
@@ -20,7 +25,12 @@ export async function settleNoShow(
   party: NoShowParty,
   stripeClient?: Stripe,
   options?: SettleNoShowOptions,
-): Promise<{ status: number; body: Record<string, unknown>; stripeTouched?: boolean }> {
+): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+  terminalCommitted?: boolean;
+  preStripeFailure?: boolean;
+}> {
   const { data: booking, error } = await db.from('bookings')
     .select('id, student_id, tutor_id, status, dispute_status, price, credit_applied, stripe_payment_intent_id, stripe_setup_intent_id, tutor_payout_amount')
     .eq('id', bookingId).maybeSingle();
@@ -36,27 +46,32 @@ export async function settleNoShow(
   }
 
   const intent = party === 'tutor' ? 'tutor_no_show' : 'student_no_show';
-  let ownedLockId: string | null = null;
+  let ownedLock: AcquiredSettlementLock | null = null;
   let lockId: string | null = options?.heldLockId ?? null;
   if (!lockId) {
-    ownedLockId = await acquireSettlementLock(db, bookingId, {
+    ownedLock = await acquireSettlementLock(db, bookingId, {
       intent,
       expectedDisputeStatus,
     });
-    if (!ownedLockId) {
+    if (!ownedLock) {
       return { status: 409, body: { error: 'This session was already completed or cancelled.' } };
     }
-    lockId = ownedLockId;
+    lockId = ownedLock.lockId;
   }
 
   const writeGuard = {
     disputeStatus: expectedDisputeStatus,
     lockId,
-    clearLock: !!(ownedLockId || options?.clearLockOnTerminal),
+    clearLock: !!(ownedLock || options?.clearLockOnTerminal),
   };
   const extraPatch = options?.extraTerminalPatch ?? {};
   let finalized = false;
   let touchedStripe = false;
+  let preStripeFailure = false;
+  const markStripeMutated = () => {
+    touchedStripe = true;
+    options?.onStripeMutated?.();
+  };
 
   const tutorNoShow = party === 'tutor';
   let refundPercent = tutorNoShow ? 100 : 0;
@@ -114,6 +129,7 @@ export async function settleNoShow(
                 captured: true,
                 payoutFailed: true,
               },
+              terminalCommitted: Boolean(flagged),
             };
           }
           return null;
@@ -134,7 +150,7 @@ export async function settleNoShow(
           if (tutorNoShow) {
             owed = refundOwedCents(charge, refunded, targetPercent);
             if (owed > 0) {
-              touchedStripe = true;
+              markStripeMutated();
               await stripe.refunds.create(
                 { charge: charge.id, amount: owed, metadata: { booking_id: bookingId, reason: 'tutor_no_show' } },
                 { idempotencyKey: `noshow_refund_${bookingId}` },
@@ -149,12 +165,12 @@ export async function settleNoShow(
               .eq('user_id', booking.tutor_id).maybeSingle();
             const connectId = (prof?.stripe_connect_account_id as string | null | undefined) ?? null;
             await assertPayoutReady(stripeKey, connectId);
-            touchedStripe = true;
+            markStripeMutated();
             const result = await payNoShowTutor(charge, connectId!);
             if (result) return result;
           }
         } else if (tutorNoShow) {
-          touchedStripe = true;
+          markStripeMutated();
           await stripe.paymentIntents.cancel(pi, {}, { idempotencyKey: `noshow_cancel_${bookingId}` });
           refundedCents = current.amount;
         } else {
@@ -162,7 +178,7 @@ export async function settleNoShow(
             .eq('user_id', booking.tutor_id).maybeSingle();
           const connectId = (prof?.stripe_connect_account_id as string | null | undefined) ?? null;
           await assertPayoutReady(stripeKey, connectId);
-          touchedStripe = true;
+          markStripeMutated();
           const captured = await stripe.paymentIntents.capture(
             pi, { expand: ['latest_charge'] }, { idempotencyKey: `noshow_cap_${bookingId}` },
           );
@@ -173,9 +189,16 @@ export async function settleNoShow(
           if (result) return result;
         }
       } catch (stripeErr) {
-        if (stripeErr instanceof BookingError) throw stripeErr;
+        if (stripeErr instanceof BookingError) {
+          if (!touchedStripe) preStripeFailure = true;
+          throw stripeErr;
+        }
         console.error('settle-no-show: stripe failed', JSON.stringify(stripeErr), stripeErr);
-        return { status: 400, body: { error: 'The payment step failed. Please try again.' }, stripeTouched: touchedStripe };
+        return {
+          status: 400,
+          body: { error: 'The payment step failed. Please try again.' },
+          terminalCommitted: false,
+        };
       }
     }
 
@@ -186,8 +209,8 @@ export async function settleNoShow(
       stripe_transfer_id: transferId,
       ...extraPatch,
     }, refundPercent, refundedCents, writeGuard);
-    if (updateError) return { status: 400, body: { error: updateError.message }, stripeTouched: touchedStripe };
-    if (!settled) return { status: 409, body: { error: 'This session was already completed or cancelled.' }, stripeTouched: touchedStripe };
+    if (updateError) return { status: 400, body: { error: updateError.message }, terminalCommitted: false };
+    if (!settled) return { status: 409, body: { error: 'This session was already completed or cancelled.' }, terminalCommitted: false };
     finalized = true;
     if (Number(settled.refund_percent) > 0 && Number(booking.credit_applied ?? 0) > 0) {
       const { error: creditError } = await db.rpc('return_booking_credit', {
@@ -203,10 +226,13 @@ export async function settleNoShow(
         refundPercent: Number(settled.refund_percent),
         refundStatus: settled.refund_status,
       },
+      terminalCommitted: true,
     };
   } finally {
-    if (ownedLockId && !finalized) {
-      await releaseSettlementLock(db, bookingId, ownedLockId, { clearIntent: !touchedStripe });
+    if (ownedLock && !finalized) {
+      await releaseSettlementLock(db, bookingId, ownedLock.lockId, {
+        clearIntent: ownedLock.createdIntent && !touchedStripe && preStripeFailure,
+      });
     }
   }
 }

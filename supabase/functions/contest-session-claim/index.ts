@@ -111,7 +111,7 @@ serveWithErrorReporting('contest-session-claim', async (req: Request) => {
             heldLockId: lockId,
             clearLockOnTerminal: true,
           });
-          if (result.status === 200 || result.status === 502) {
+          if (result.terminalCommitted) {
             settled = true;
           }
           return Response.json(result.body, { status: result.status, headers: cors });

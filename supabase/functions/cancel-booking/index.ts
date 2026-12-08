@@ -184,39 +184,47 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
       );
     }
 
-    const lockId = await acquireSettlementLock(db, bookingId, {
+    // Compute initial refund percent & actor before acquiring the lock so a fresh
+    // cancellation persists its financial terms, while a retry/takeover reuses them.
+    const callerActor = isStudent ? 'student' : 'tutor';
+    let initialRefundPercent: number;
+    if (isStudent) {
+      const hours = (new Date(booking.scheduled_at).getTime() - now.getTime()) / 3.6e6;
+      initialRefundPercent = studentCancelRefundPercentWithLock(hours, booking.locked_refund_percent);
+    } else {
+      // Tutor cancelled → student always fully refunded.
+      initialRefundPercent = 100;
+      // TODO: increment tutor cancellation-rate tracking when tutor cancels.
+    }
+    const pi = booking.stripe_payment_intent_id as string | null;
+    if (!pi && booking.stripe_setup_intent_id) initialRefundPercent = 100;
+
+    const acquired = await acquireSettlementLock(db, bookingId, {
       intent: 'cancelled',
       expectedDisputeStatus: 'none',
       requireNoOpenClaims: true,
+      cancelActor: callerActor,
+      cancelRefundPercent: initialRefundPercent,
     });
-    if (!lockId) {
+    if (!acquired) {
       return Response.json(
         { error: 'This booking is no longer cancellable' },
         { status: 409, headers: cors },
       );
     }
+    const lockId = acquired.lockId;
+    const effectiveActor = acquired.cancelActor ?? callerActor;
+    let refundPercent = acquired.cancelRefundPercent ?? initialRefundPercent;
     let finalized = false;
     let touchedStripe = false;
+    let preStripeFailure = false;
 
     try {
-      // Compute refund percent per the cancellation policy.
-      let refundPercent: number;
-      if (isStudent) {
-        const hours = (new Date(booking.scheduled_at).getTime() - now.getTime()) / 3.6e6;
-        refundPercent = studentCancelRefundPercentWithLock(hours, booking.locked_refund_percent);
-      } else {
-        // Tutor cancelled → student always fully refunded.
-        refundPercent = 100;
-        // TODO: increment tutor cancellation-rate tracking when tutor cancels.
-      }
-
       // Real money movement on the held (manual-capture) PaymentIntent:
       //   100% refund → cancel the authorization (nothing captured);
       //   partial     → capture only the non-refunded portion (the rest auto-releases);
       //   0% refund   → capture the full amount (late-cancel fee).
       const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
-      const pi = booking.stripe_payment_intent_id as string | null;
-      if (!pi && booking.stripe_setup_intent_id) refundPercent = 100;
       let chargeId: string | null = null;
       let transferId: string | null = null;
       let payoutFailedAt: string | null = null;
@@ -330,7 +338,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
       }
       const base = {
         status: 'cancelled',
-        cancelled_by_role: isStudent ? 'student' : 'tutor',
+        cancelled_by_role: effectiveActor,
         cancelled_from_status: 'confirmed',
         cancelled_at: now.toISOString(),
         stripe_charge_id: chargeId,
@@ -361,9 +369,10 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
         if (creditErr) console.error('cancel-booking: credit return failed', bookingId, creditErr.message);
       }
 
-      const recipientId = isStudent ? booking.tutor_id : booking.student_id;
-      const { data: actor } = await db.from('users').select('first_name').eq('id', user.id).maybeSingle();
-      const actorName = actor?.first_name?.trim() || (isStudent ? 'The student' : 'The tutor');
+      const recipientId = effectiveActor === 'student' ? booking.tutor_id : booking.student_id;
+      const actorUserId = effectiveActor === 'student' ? booking.student_id : booking.tutor_id;
+      const { data: actor } = await db.from('users').select('first_name').eq('id', actorUserId).maybeSingle();
+      const actorName = actor?.first_name?.trim() || (effectiveActor === 'student' ? 'The student' : 'The tutor');
       const { error: notificationError } = await db.rpc('create_notification', {
         p_user: recipientId,
         p_type: 'booking',
@@ -378,7 +387,11 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
         { headers: cors },
       );
     } finally {
-      if (!finalized) await releaseSettlementLock(db, bookingId, lockId, { clearIntent: !touchedStripe });
+      if (!finalized) {
+        await releaseSettlementLock(db, bookingId, lockId, {
+          clearIntent: acquired.createdIntent && !touchedStripe && preStripeFailure,
+        });
+      }
     }
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 400, headers: cors });

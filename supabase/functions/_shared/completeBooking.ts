@@ -1,14 +1,20 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import type Stripe from 'https://esm.sh/stripe@16?target=deno';
-import { assertPayoutReady, assertSessionElapsed } from './booking.ts';
+import { assertPayoutReady, assertSessionElapsed, BookingError } from './booking.ts';
 import { payTutor } from './payouts.ts';
-import { acquireSettlementLock, releaseSettlementLock } from './settlementLock.ts';
+import {
+  acquireSettlementLock,
+  CLEAR_SETTLEMENT_LOCK_PATCH,
+  releaseSettlementLock,
+  type AcquiredSettlementLock,
+} from './settlementLock.ts';
 
 export type CompleteBookingOptions = {
   expectedDisputeStatus?: 'none' | 'flagged';
   heldLockId?: string;
   clearLockOnTerminal?: boolean;
   extraTerminalPatch?: Record<string, unknown>;
+  onStripeMutated?: () => void;
 };
 
 type BookingToComplete = {
@@ -27,7 +33,8 @@ type BookingToComplete = {
 export type CompleteResult = {
   status: number;
   body: Record<string, unknown>;
-  stripeTouched?: boolean;
+  terminalCommitted?: boolean;
+  preStripeFailure?: boolean;
 };
 
 async function awardInvites(url: string, bookingId: string): Promise<void> {
@@ -76,25 +83,30 @@ export async function completeBooking(
   }
 
   const expectedDisputeStatus = options?.expectedDisputeStatus ?? 'none';
-  let ownedLockId: string | null = null;
+  let ownedLock: AcquiredSettlementLock | null = null;
   let lockId: string | null = options?.heldLockId ?? null;
   if (!alreadyComplete && !lockId) {
-    ownedLockId = await acquireSettlementLock(db, bookingId, {
+    ownedLock = await acquireSettlementLock(db, bookingId, {
       intent: 'completed',
       expectedDisputeStatus,
     });
-    if (!ownedLockId) {
+    if (!ownedLock) {
       return { status: 409, body: { error: CANCELLED_MESSAGE } };
     }
-    lockId = ownedLockId;
+    lockId = ownedLock.lockId;
   }
 
-  const clearLockPatch = (ownedLockId || options?.clearLockOnTerminal)
-    ? { settlement_locked_at: null, settlement_lock_id: null, settlement_intent: null }
+  const clearLockPatch = (ownedLock || options?.clearLockOnTerminal)
+    ? CLEAR_SETTLEMENT_LOCK_PATCH
     : {};
   const extraPatch = options?.extraTerminalPatch ?? {};
   let finalized = false;
   let touchedStripe = false;
+  let preStripeFailure = false;
+  const markStripeMutated = () => {
+    touchedStripe = true;
+    options?.onStripeMutated?.();
+  };
   let captured = false;
   let transferId: string | null = null;
   let chargeId: string | null = null;
@@ -107,8 +119,18 @@ export async function completeBooking(
       const currentPi = await stripe.paymentIntents.retrieve(pi, { expand: ['latest_charge'] });
 
       if (currentPi.status === 'canceled') {
-        if (alreadyComplete) return { status: 409, body: { error: 'This session has no captured payment to pay out.' } };
+        if (alreadyComplete) {
+          preStripeFailure = true;
+          return {
+            status: 409,
+            body: { error: 'This session has no captured payment to pay out.' },
+            preStripeFailure: true,
+          };
+        }
         const now = new Date().toISOString();
+        const expiredDisputePatch = options?.extraTerminalPatch
+          ? { ...options.extraTerminalPatch, dispute_resolution: 'hold_expired' }
+          : {};
         let expiredQuery = db
           .from('bookings')
           .update({
@@ -118,6 +140,7 @@ export async function completeBooking(
             refund_percent: 100,
             refund_status: 'refunded',
             hold_released_at: now,
+            ...expiredDisputePatch,
             ...clearLockPatch,
           })
           .eq('id', bookingId)
@@ -137,10 +160,16 @@ export async function completeBooking(
             error: "The payment hold for this session expired, so the student wasn't charged and the session has been closed.",
             holdExpired: true,
           },
+          terminalCommitted: true,
         };
       }
       if (currentPi.status !== 'succeeded' && (alreadyComplete || currentPi.status !== 'requires_capture')) {
-        return { status: 409, body: { error: 'This session has no captured payment to pay out.' } };
+        preStripeFailure = true;
+        return {
+          status: 409,
+          body: { error: 'This session has no captured payment to pay out.' },
+          preStripeFailure: true,
+        };
       }
 
       const { data: prof } = await db
@@ -152,7 +181,7 @@ export async function completeBooking(
 
       await assertPayoutReady(stripeKey, connectId);
 
-      touchedStripe = true;
+      markStripeMutated();
       const capturedPi = currentPi.status === 'succeeded' ? currentPi : await stripe.paymentIntents.capture(
         pi,
         { expand: ['latest_charge'] },
@@ -207,6 +236,7 @@ export async function completeBooking(
             captured,
             payoutFailed: true,
           },
+          terminalCommitted: Boolean(flagged?.length),
         };
       }
     }
@@ -229,16 +259,25 @@ export async function completeBooking(
     if (upError) throw upError;
     if (!completedRows?.length) {
       if (captured) console.error('complete-session: captured but the booking left confirmed meanwhile', bookingId);
-      return { status: 409, body: { error: CANCELLED_MESSAGE }, stripeTouched: touchedStripe };
+      return { status: 409, body: { error: CANCELLED_MESSAGE }, terminalCommitted: false };
     }
     finalized = true;
 
     if (paidSession) await awardInvites(url, bookingId);
 
-    return { status: 200, body: { status: 'completed', captured, transferId, ...(alreadyComplete ? { alreadyComplete: true } : {}) } };
+    return {
+      status: 200,
+      body: { status: 'completed', captured, transferId, ...(alreadyComplete ? { alreadyComplete: true } : {}) },
+      terminalCommitted: true,
+    };
+  } catch (err) {
+    if (err instanceof BookingError && !touchedStripe) preStripeFailure = true;
+    throw err;
   } finally {
-    if (ownedLockId && !finalized) {
-      await releaseSettlementLock(db, bookingId, ownedLockId, { clearIntent: !touchedStripe });
+    if (ownedLock && !finalized) {
+      await releaseSettlementLock(db, bookingId, ownedLock.lockId, {
+        clearIntent: ownedLock.createdIntent && !touchedStripe && preStripeFailure,
+      });
     }
   }
 }
