@@ -187,12 +187,14 @@ export async function autoCompleteBookings(
     if (attendanceError) throw attendanceError;
     if (!ready) return;
     let finalized = false;
+    let stripeTouched = false;
     try {
       const result = await complete(db, url, booking, undefined, {
         expectedDisputeStatus: 'none',
         heldLockId: lockId,
         clearLockOnTerminal: true,
       });
+      stripeTouched = result.stripeTouched === true;
       if (result.status === 200 && result.body.status === 'completed') {
         finalized = true;
         completed += 1;
@@ -205,7 +207,7 @@ export async function autoCompleteBookings(
         console.error('auto-complete-sessions: booking was not completed', booking.id);
       }
     } finally {
-      if (!finalized) await releaseSettlementLock(db, booking.id, lockId);
+      if (!finalized) await releaseSettlementLock(db, booking.id, lockId, { clearIntent: !stripeTouched });
     }
   };
 
@@ -241,12 +243,14 @@ export async function autoCompleteBookings(
       if (error) throw error;
       if (!stillOpen) continue;
       let finalized = false;
+      let stripeTouched = false;
       try {
         const result = await settleNoShow(db, booking.id, party, undefined, {
           expectedDisputeStatus: 'none',
           heldLockId: lockId,
           clearLockOnTerminal: true,
         });
+        stripeTouched = result.stripeTouched === true;
         if (result.status === 200) {
           finalized = true;
           noShowsSettled += 1;
@@ -256,7 +260,7 @@ export async function autoCompleteBookings(
           console.error('auto-complete-sessions: no-show claim settlement failed', booking.id);
         }
       } finally {
-        if (!finalized) await releaseSettlementLock(db, booking.id, lockId);
+        if (!finalized) await releaseSettlementLock(db, booking.id, lockId, { clearIntent: !stripeTouched });
       }
     } catch {
       failed += 1;

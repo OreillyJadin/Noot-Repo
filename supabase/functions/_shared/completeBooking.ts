@@ -27,6 +27,7 @@ type BookingToComplete = {
 export type CompleteResult = {
   status: number;
   body: Record<string, unknown>;
+  stripeTouched?: boolean;
 };
 
 async function awardInvites(url: string, bookingId: string): Promise<void> {
@@ -228,7 +229,7 @@ export async function completeBooking(
     if (upError) throw upError;
     if (!completedRows?.length) {
       if (captured) console.error('complete-session: captured but the booking left confirmed meanwhile', bookingId);
-      return { status: 409, body: { error: CANCELLED_MESSAGE } };
+      return { status: 409, body: { error: CANCELLED_MESSAGE }, stripeTouched: touchedStripe };
     }
     finalized = true;
 

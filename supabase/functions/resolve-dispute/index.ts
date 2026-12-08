@@ -50,6 +50,7 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
     let settlementBody: Record<string, unknown> | null = null;
     let lockId: string | null = null;
     let finalized = false;
+    let stripeTouched = false;
     try {
       if (action === 'resolve' && outcome) {
         const { data: booking, error: bookingError } = await db.from('bookings')
@@ -132,6 +133,7 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
             extraTerminalPatch,
           });
         if (result.status !== 200) {
+          stripeTouched = result.stripeTouched === true;
           if (result.status === 502) {
             finalized = true;
             if (outcome !== 'completed') {
@@ -218,7 +220,7 @@ serveWithErrorReporting('resolve-dispute', async (req: Request) => {
         disputeStatus: updated.dispute_status,
       }, { headers: cors });
     } finally {
-      if (lockId && !finalized) await releaseSettlementLock(db, bookingId, lockId);
+      if (lockId && !finalized) await releaseSettlementLock(db, bookingId, lockId, { clearIntent: !stripeTouched });
     }
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 400, headers: cors });

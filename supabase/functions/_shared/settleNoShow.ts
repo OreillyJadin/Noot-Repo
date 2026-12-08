@@ -20,7 +20,7 @@ export async function settleNoShow(
   party: NoShowParty,
   stripeClient?: Stripe,
   options?: SettleNoShowOptions,
-): Promise<{ status: number; body: Record<string, unknown> }> {
+): Promise<{ status: number; body: Record<string, unknown>; stripeTouched?: boolean }> {
   const { data: booking, error } = await db.from('bookings')
     .select('id, student_id, tutor_id, status, dispute_status, price, credit_applied, stripe_payment_intent_id, stripe_setup_intent_id, tutor_payout_amount')
     .eq('id', bookingId).maybeSingle();
@@ -175,7 +175,7 @@ export async function settleNoShow(
       } catch (stripeErr) {
         if (stripeErr instanceof BookingError) throw stripeErr;
         console.error('settle-no-show: stripe failed', JSON.stringify(stripeErr), stripeErr);
-        return { status: 400, body: { error: 'The payment step failed. Please try again.' } };
+        return { status: 400, body: { error: 'The payment step failed. Please try again.' }, stripeTouched: touchedStripe };
       }
     }
 
@@ -186,8 +186,8 @@ export async function settleNoShow(
       stripe_transfer_id: transferId,
       ...extraPatch,
     }, refundPercent, refundedCents, writeGuard);
-    if (updateError) return { status: 400, body: { error: updateError.message } };
-    if (!settled) return { status: 409, body: { error: 'This session was already completed or cancelled.' } };
+    if (updateError) return { status: 400, body: { error: updateError.message }, stripeTouched: touchedStripe };
+    if (!settled) return { status: 409, body: { error: 'This session was already completed or cancelled.' }, stripeTouched: touchedStripe };
     finalized = true;
     if (Number(settled.refund_percent) > 0 && Number(booking.credit_applied ?? 0) > 0) {
       const { error: creditError } = await db.rpc('return_booking_credit', {
