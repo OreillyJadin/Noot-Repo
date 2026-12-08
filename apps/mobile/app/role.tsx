@@ -23,19 +23,20 @@ export default function Role() {
   const [sel, setSel] = useState<RoleId>('student');
   const roleOptions = useRef<Partial<Record<RoleId, View | null>>>({});
 
-  const onRoleKeyDown = (event: React.KeyboardEvent, index: number) => {
+  const onRoleKeyDown = (event: React.KeyboardEvent, role: RoleId, index: number) => {
     if (event.key === ' ') {
       event.preventDefault();
-      setSel(ROLES[index].id);
+      setSel(role);
       return;
     }
     const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1
       : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : 0;
     if (!direction) return;
     event.preventDefault();
-    const next = ROLES[(index + direction + ROLES.length) % ROLES.length].id;
-    setSel(next);
-    roleOptions.current[next]?.focus();
+    const next = ROLES[(index + direction + ROLES.length) % ROLES.length];
+    if (!next) return;
+    setSel(next.id);
+    roleOptions.current[next.id]?.focus();
   };
 
   const onContinue = () => {
@@ -76,7 +77,7 @@ export default function Role() {
                 {...(Platform.OS === 'web' ? {
                   ref: (node: View | null) => { roleOptions.current[r.id] = node; },
                   tabIndex: on ? 0 : -1,
-                  onKeyDown: (event: React.KeyboardEvent) => onRoleKeyDown(event, index),
+                  onKeyDown: (event: React.KeyboardEvent) => onRoleKeyDown(event, r.id, index),
                 } : {})}
               >
                 <Card selected={on}>

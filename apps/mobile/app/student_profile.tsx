@@ -181,7 +181,7 @@ export default function StudentProfile() {
           Helps us match tutors who took your exact classes — same professor when we can.
         </Text>
       </Body>
-      <ActionBar>
+      <ActionBar style={styles.actions}>
         {error ? <Text accessibilityRole="alert" style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
         <Button label={saving ? 'Saving…' : 'Complete profile'} kind="primary" full iconRight="chevron" disabled={saving} onPress={complete} />
       </ActionBar>
@@ -201,5 +201,6 @@ const styles = StyleSheet.create({
   chipLabel: { fontSize: 13, fontWeight: '600' },
   cancel: { fontSize: 13, fontWeight: '600', marginTop: 8, textAlign: 'center' },
   helpText: { fontSize: 13, marginTop: 10, lineHeight: 18 },
-  error: { fontSize: 14, marginBottom: 10 },
+  actions: { flexDirection: 'column' },
+  error: { fontSize: 14 },
 });
