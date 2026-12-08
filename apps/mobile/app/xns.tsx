@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Screen, NavTop, Body, ActionBar, Button, Card, Avatar, Ic, H1, Sub, HeroIcon, useTheme } from '@noot/ui';
+import { Screen, NavTop, Body, ActionBar, Button, Card, Avatar, Ic, H1, Sub, HeroIcon, AdaptiveRow, useLargeText, useTheme } from '@noot/ui';
 import { api, canReportNoShow } from '@noot/core';
 import { useApp, type BookingDraft } from '../lib/store';
 import { DAYS, type Tutor } from '../lib/data';
@@ -24,21 +24,25 @@ function sessionFacts(booking: BookingDraft, tutor: Tutor) {
 // Recap strip reused across the exceptions screens (inlined per-file — see PORTING_GUIDE).
 function SessionStrip({ booking, tutor, who, studentName }: { booking: BookingDraft; tutor: Tutor; who: 'student' | 'tutor'; studentName: string }) {
   const t = useTheme();
+  const largeText = useLargeText();
+  const StripLayout = who === 'student' ? AdaptiveRow : View;
   const f = sessionFacts(booking, tutor);
   const sessionTime = sessionDayAndTime(booking.scheduledAt, { day: f.dayObj.label, time: f.slot });
   const name = who === 'tutor' ? studentName : tutor.name;
   const sub = who === 'tutor' ? f.course : `${f.course} · ${tutor.year}`;
   return (
-    <Card flat style={{ padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: t.surfaceAlt }}>
-      <Avatar size={42} label={who === 'tutor' ? studentName[0] : undefined} uri={who === 'tutor' ? null : tutor.avatarUrl} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 15, fontWeight: '600', color: t.text }}>{name}</Text>
-        <Text style={{ fontSize: 13, color: t.text3 }}>{sub}</Text>
-      </View>
-      <View style={{ alignItems: 'flex-end' }}>
-        <Text style={{ fontSize: 13, fontWeight: '600', color: t.text }}>{sessionTime.day}</Text>
-        <Text style={{ fontSize: 12, color: t.text3 }}>{sessionTime.time}</Text>
-      </View>
+    <Card flat style={{ padding: 12, backgroundColor: t.surfaceAlt }}>
+      <StripLayout style={styles.stripRow}>
+        <Avatar size={42} label={who === 'tutor' ? studentName[0] : undefined} uri={who === 'tutor' ? null : tutor.avatarUrl} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: t.text }}>{name}</Text>
+          <Text style={{ fontSize: 13, color: t.text3 }}>{sub}</Text>
+        </View>
+        <View style={{ alignItems: who === 'student' && largeText ? 'flex-start' : 'flex-end' }}>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: t.text }}>{sessionTime.day}</Text>
+          <Text style={{ fontSize: 12, color: t.text3 }}>{sessionTime.time}</Text>
+        </View>
+      </StripLayout>
     </Card>
   );
 }
@@ -143,5 +147,6 @@ function XNoShowInner() {
 }
 
 const styles = StyleSheet.create({
+  stripRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   doneWrap: { alignItems: 'center', paddingTop: 22 },
 });

@@ -83,13 +83,65 @@ test('sign in opens the app with the laptop side nav', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Sessions' })).toBeVisible();
 });
 
+test('Home replaces a stale next session with an error and can retry', async ({ page }) => {
+  await page.clock.install();
+  const booking = {
+    tutor_id: '11111111-1111-4111-8111-111111111111',
+    subject: 'Refresh test session',
+    scheduled_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+    duration_minutes: 60,
+    status: 'confirmed',
+  };
+  let fail = false;
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.has('scheduled_at') &&
+      url.searchParams.get('status') === 'in.(pending,confirmed)' && url.searchParams.has('student_id'),
+    (route) => fail ? route.abort() : route.fulfill({ json: [booking] }),
+  );
+  await signIn(page, STUDENT);
+  const nextSession = page.getByText('Next session', { exact: true });
+  await expect(nextSession).toBeVisible();
+
+  fail = true;
+  await page.clock.fastForward(30_000);
+  await onScreen(page, 'Couldn’t load your next session.');
+  await expect(nextSession).not.toBeVisible();
+  await expect(page.getByText('No upcoming sessions', { exact: true })).not.toBeVisible();
+
+  fail = false;
+  await page.getByRole('button', { name: 'Try again', exact: true }).filter({ visible: true }).click();
+  await expect(nextSession).toBeVisible();
+});
+
 test('search finds a tutor and opens the profile', async ({ page }) => {
   await signIn(page, STUDENT);
   await openSara(page);
   await expect(page.getByText('MGT 300').filter({ visible: true }).first()).toBeVisible();
 });
 
-test('book a session, the tutor accepts, and they chat', async ({ page, browser }) => {
+test('browse and search distinguish failed tutor loads from an empty catalog and can retry', async ({ page }) => {
+  await signIn(page, STUDENT);
+  const catalog = (url: URL) => url.pathname.endsWith('/rest/v1/tutor_public_profiles') && url.searchParams.has('approval_status');
+  await page.route(catalog, (route) => route.abort());
+  await page.getByRole('link', { name: 'Search' }).click();
+  await onScreen(page, 'Couldn’t load tutors');
+  await expect(page.getByText('No tutors yet', { exact: true })).not.toBeVisible();
+  await page.unroute(catalog);
+  await page.getByRole('button', { name: 'Try again', exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole('button', { name: /^Sara W\./ }).first()).toBeVisible();
+
+  await page.route(catalog, (route) => route.abort());
+  await page.getByRole('button', { name: 'See all tutors' }).click();
+  const query = page.getByPlaceholder('Search a course or tutor');
+  await query.fill('Sara');
+  await onScreen(page, 'Couldn’t load tutors.');
+  await page.unroute(catalog);
+  await page.getByRole('button', { name: 'Try again', exact: true }).filter({ visible: true }).click();
+  await expect(query).toHaveValue('Sara');
+  await expect(page.getByRole('button', { name: /^Sara W\./ }).filter({ visible: true }).first()).toBeVisible();
+});
+
+async function openCheckout(page: Page) {
   await signIn(page, STUDENT);
   await openSara(page);
   await page.getByRole('button', { name: 'Book a session' }).click();
@@ -100,7 +152,101 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   const slots = page.getByLabel(/^\d{1,2}:\d{2}\s?(AM|PM)( [A-Z]{2,4})?$/i).filter({ visible: true });
   await slots.last().click();
   await page.getByRole('button', { name: 'Continue to payment' }).click();
+}
 
+test('checkout exposes the cancellation policy disclosure state', async ({ page }) => {
+  await openCheckout(page);
+  const policy = page.getByRole('button', { name: /View policy/ });
+  await expect(policy).toHaveAttribute('aria-expanded', 'false');
+  await policy.click();
+  await expect(page.getByRole('button', { name: /Hide/ }).filter({ visible: true })).toHaveAttribute('aria-expanded', 'true');
+  await onScreen(page, 'Full refund');
+});
+
+test('students can select a rating and session outcome with the keyboard', async ({ page }) => {
+  const bookingId = '11111111-1111-4111-8111-111111111111';
+  const tutorId = '22222222-2222-4222-8222-222222222222';
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.has('student_id') &&
+      url.searchParams.get('status') === 'in.(confirmed,completed,cancelled,no_show)',
+    (route) => route.fulfill({ json: [{
+      id: bookingId, tutor_id: tutorId, subject: 'MGT 300', scheduled_at: new Date(Date.now() - 86_400_000).toISOString(),
+      duration_minutes: 60, session_type: 'in_person', status: 'completed',
+    }] }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/tutor_public_profiles') && url.searchParams.get('id') === `eq.${tutorId}`,
+    (route) => route.fulfill({ json: [{ id: tutorId, first_name: 'Sara', last_name: 'Williams', hourly_rate: 25 }] }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/reviews') && url.searchParams.get('booking_id') === `in.(${bookingId})`,
+    (route) => route.fulfill({ json: [] }),
+  );
+
+  await signIn(page, STUDENT);
+  await page.getByRole('link', { name: 'Sessions' }).click();
+  await page.getByRole('tab', { name: 'Past' }).click();
+  await page.getByRole('button', { name: 'Rate session' }).click();
+
+  const stars = page.getByRole('radiogroup', { name: 'Session rating' });
+  const first = stars.getByRole('radio', { name: '1 star, Poor' });
+  const last = stars.getByRole('radio', { name: '5 stars, Excellent' });
+  await expect(stars.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(stars.locator('[tabindex="0"]')).toHaveCount(1);
+  await expect(first).toHaveAttribute('tabindex', '0');
+  await first.focus();
+  for (const shortcut of [
+    { key: 'ArrowLeft', altKey: true },
+    { key: 'ArrowRight', ctrlKey: true },
+    { key: ' ', metaKey: true },
+    { key: 'ArrowDown', shiftKey: true },
+  ]) {
+    const uncanceled = await first.evaluate((radio, key) =>
+      radio.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, cancelable: true })),
+    shortcut);
+    expect(uncanceled).toBe(true);
+    await expect(first).toBeFocused();
+    await expect(stars.getByRole('radio', { checked: true })).toHaveCount(0);
+  }
+  await page.keyboard.press('Control+Enter');
+  await expect(first).toBeFocused();
+  await expect(stars.getByRole('radio', { checked: true })).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(first).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowLeft');
+  await expect(last).toBeFocused();
+  await expect(last).toHaveAttribute('aria-checked', 'true');
+  await expect(last).toHaveAttribute('tabindex', '0');
+  await expect(first).toHaveAttribute('tabindex', '-1');
+  await page.keyboard.press('ArrowRight');
+  await expect(first).toBeFocused();
+  await expect(first).toHaveAttribute('aria-checked', 'true');
+
+  const outcome = page.getByRole('radiogroup', { name: 'Did this session happen as expected?' });
+  const yes = outcome.getByRole('radio', { name: 'Yes' });
+  const no = outcome.getByRole('radio', { name: 'No' });
+  await expect(outcome.getByRole('radio', { checked: true })).toHaveCount(0);
+  await expect(outcome.locator('[tabindex="0"]')).toHaveCount(1);
+  await page.keyboard.press('Tab');
+  await expect(page.getByPlaceholder(/^What stood out/)).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(yes).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(yes).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(no).toBeFocused();
+  await expect(no).toHaveAttribute('aria-checked', 'true');
+  await expect(no).toHaveAttribute('tabindex', '0');
+  await expect(yes).toHaveAttribute('tabindex', '-1');
+  await expect(page.getByRole('button', { name: 'Submit & open dispute' })).toBeEnabled();
+  await page.keyboard.press('ArrowUp');
+  await expect(yes).toBeFocused();
+  await expect(yes).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByRole('button', { name: 'Submit rating' })).toBeEnabled();
+});
+
+test('book a session, the tutor accepts, and they chat', async ({ page, browser }) => {
+  await openCheckout(page);
   await page.getByRole('button', { name: /^(Confirm & pay|Save card & request|Confirm booking)/ }).click();
   if (process.env.E2E_STRIPE === '1') await payWithTestCard(page);
   await expect(page.getByText('Session request sent')).toBeVisible({ timeout: 30_000 });
@@ -137,8 +283,42 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   await onScreen(tutor, hello);
 
   await page.getByRole('link', { name: 'Chats' }).click();
+  const conversation = (url: URL) => url.pathname.endsWith('/rest/v1/conversations') && url.searchParams.has('tutor_id') && url.searchParams.has('student_id');
+  await page.route(conversation, (route) => route.abort());
   await page.getByRole('button', { name: /^Sara/ }).first().click();
+  await onScreen(page, 'Couldn’t load this conversation.');
+  const composer = page.getByPlaceholder(/^Message Sara/);
+  const send = page.getByRole('button', { name: 'Send', exact: true }).filter({ visible: true });
+  const draft = 'Thanks!';
+  await composer.fill(draft);
+  await expect(send).toBeDisabled();
+  await page.unroute(conversation);
+  let releaseMessages!: () => void;
+  const holdMessages = new Promise<void>((resolve) => { releaseMessages = resolve; });
+  let markMessagesRequested!: () => void;
+  const messagesRequested = new Promise<void>((resolve) => { markMessagesRequested = resolve; });
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/messages') && url.searchParams.get('order') === 'created_at.asc' &&
+      url.searchParams.has('conversation_id'),
+    async (route) => {
+      markMessagesRequested();
+      await holdMessages;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    await onScreen(page, 'Loading conversation…');
+    await messagesRequested;
+    await expect(composer).toHaveValue(draft);
+    await expect(send).toBeDisabled();
+  } finally {
+    releaseMessages();
+  }
   await onScreen(page, hello);
+  await expect(composer).toHaveValue(draft);
+  await expect(send).toBeEnabled();
   await expect.poll(tutorSubscribed, { message: 'Tutor is subscribed to live messages' }).toBe(true);
   const reply = `Thanks! (${Date.now()})`;
   await page.getByPlaceholder(/^Message Sara/).fill(reply);
