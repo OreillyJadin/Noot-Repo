@@ -4,6 +4,9 @@
 -- With one or two reviews the average gives the individual ratings away (one review: the
 -- average IS that student's rating), which defeats 0132 (reviews are admin-only). The public
 -- view now returns rating_avg as null below 3 approved reviews; an admin still gets the number.
+-- Students and tutors get the average worked out from the approved reviews themselves rather than
+-- the stored column, so the moment a third review is approved they cannot briefly read the old
+-- two-review average before moderate-review refreshes the column.
 -- tutor_profiles.rating_avg itself is unchanged, and so is how moderate-review maintains it.
 --
 -- Same view as 0127 except for the rating_avg column.
@@ -21,10 +24,10 @@ select
   tp.subjects,
   tp.hourly_rate,
   (case
-    when (select public.is_admin())
-      or (select count(*) from public.reviews r
-          where r.subject_user_id = u.id and r.approval_status = 'approved') >= 3
-    then tp.rating_avg
+    when (select public.is_admin()) then tp.rating_avg
+    else (select avg(r.rating) from public.reviews r
+          where r.subject_user_id = u.id and r.approval_status = 'approved'
+          having count(*) >= 3)
   end)::numeric(3,2) as rating_avg,
   tp.total_sessions,
   tp.verified_grade,

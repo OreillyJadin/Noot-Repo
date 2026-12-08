@@ -56,15 +56,16 @@ async function addReview(status: 'approved' | 'pending') {
 }
 
 try {
-  // Start from a tutor with no approved reviews and a stored average.
+  // Start from a tutor with no approved reviews and a stored average that differs from the
+  // reviews (2 vs 4): students and tutors must get the live average, never the stored column.
   await svc.from('reviews').update({ approval_status: 'pending' }).eq('subject_user_id', tutor.id);
-  const set = await svc.from('tutor_profiles').update({ rating_avg: 4 }).eq('user_id', tutor.id);
+  const set = await svc.from('tutor_profiles').update({ rating_avg: 2 }).eq('user_id', tutor.id);
   if (set.error) throw set.error;
 
   await addReview('approved');
   check('1 approved review: a student does not get the average', (await seenBy(student.c)) === null);
   check('1 approved review: the tutor does not get their own average', (await seenBy(tutor.c)) === null);
-  check('1 approved review: an admin still gets the average', Number(await seenBy(admin.c)) === 4);
+  check('1 approved review: an admin still gets the average', Number(await seenBy(admin.c)) === 2);
 
   await addReview('approved');
   await addReview('pending');
@@ -72,7 +73,7 @@ try {
   check('2 approved + 1 pending: still hidden from the tutor', (await seenBy(tutor.c)) === null);
 
   await addReview('approved');
-  check('3 approved reviews: a student gets the average', Number(await seenBy(student.c)) === 4);
+  check('3 approved reviews: a student gets the average of those reviews, not the stale stored one', Number(await seenBy(student.c)) === 4);
   check('3 approved reviews: the tutor gets their own average', Number(await seenBy(tutor.c)) === 4);
 
   const anon = await createClient(URL, ANON, { auth: { persistSession: false } })
