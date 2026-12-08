@@ -17,7 +17,7 @@ import { useSessionClock } from '../lib/useSessionClock';
 import { JoinVideoButton } from '../lib/JoinVideoButton';
 import { confirmAction } from '../lib/confirm';
 
-type Tab = 'upcoming' | 'past';
+type Tab = 'upcoming' | 'live' | 'past';
 
 interface SessionRow { id: string; name: string; av: string; course: string; when: string; where: string; pay: string; status: string; booking: Booking; }
 
@@ -28,7 +28,7 @@ export default function TutorSessions() {
   const router = useRouter();
   const { role, patchBooking } = useApp();
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const [tab, setTab] = useState<Tab>(tabParam === 'past' ? 'past' : 'upcoming');
+  const [tab, setTab] = useState<Tab>(tabParam === 'past' || tabParam === 'live' ? tabParam : 'upcoming');
 
   // Upcoming includes requests and confirmed future sessions; Past = listPast (includes past-but-confirmed
   // sessions the tutor still needs to "Mark complete" → capture payment + payout).
@@ -84,6 +84,15 @@ export default function TutorSessions() {
       .catch(() => { if (active) setRatedLookup(null); });
     return () => { active = false; };
   }, [completedBookingKey, reloadKey]));
+
+  // A session that is happening right now is listed under Live, not Upcoming.
+  const liveRows = upcoming.filter((r) => sessionPhase(r.booking, now) === 'active');
+  const upcomingRows = upcoming.filter((r) => sessionPhase(r.booking, now) !== 'active');
+  const shownRows = tab === 'live' ? liveRows : upcomingRows;
+  const message = (r: SessionRow) => {
+    patchBooking(draftFromBooking(r.booking));
+    router.push('/chat_tutor');
+  };
 
   const scrollRef = useRef<ScrollView>(null);
   const { active, onTab } = useTabNav({ scrollRef, onReselect: () => setTab('upcoming') });
@@ -204,7 +213,7 @@ export default function TutorSessions() {
           style={styles.segmentsViewport}
           contentContainerStyle={styles.segments}
         >
-          {(['upcoming', 'past'] as const).map((value) => {
+          {(['upcoming', 'live', 'past'] as const).map((value) => {
             const on = tab === value;
             return (
               <Pressable
@@ -221,23 +230,25 @@ export default function TutorSessions() {
                   maxFontSizeMultiplier={TEXT_CAPS.label}
                   style={[styles.segmentLabel, { color: on ? t.accent : t.text2, fontWeight: on ? '600' : '400' }]}
                 >
-                  {value === 'upcoming' ? 'Upcoming' : 'Past'}
+                  {value === 'upcoming' ? 'Upcoming' : value === 'past' ? 'Past' : liveRows.length > 0 ? `Live (${liveRows.length})` : 'Live'}
                 </Text>
               </Pressable>
             );
           })}
         </HorizontalScrollView>
-        {tab === 'upcoming' ? (
+        {tab === 'upcoming' || tab === 'live' ? (
           loading ? (
             <View style={{ gap: 10 }}>
               <Skeleton height={92} radius={16} />
               <Skeleton height={92} radius={16} />
             </View>
-          ) : upcoming.length === 0 ? (
+          ) : shownRows.length === 0 && tab === 'live' ? (
+            <EmptyState icon="clock" title="No session in progress" subtitle="A session shows here from its start time until it ends, with its video link and chat." />
+          ) : shownRows.length === 0 ? (
             <EmptyState icon="cal" title="No upcoming sessions" subtitle="Sessions students book with you will show up here." />
           ) : (
-            <ListSection label="Upcoming sessions">
-              {upcoming.map((r) => (
+            <ListSection label={tab === 'live' ? 'Live sessions' : 'Upcoming sessions'}>
+              {shownRows.map((r) => (
                 <View key={r.id} style={styles.sessionRow}>
                   <Pressable
                     disabled={r.status !== 'confirmed'}
@@ -277,6 +288,14 @@ export default function TutorSessions() {
                     </View>
                   </Pressable>
                   {r.booking.sessionType === 'video' ? <JoinVideoButton bookingId={r.id} /> : null}
+                  {tab === 'live' ? (
+                    <View style={styles.requestActions}>
+                      <Button label="Message" kind="secondary" size="sm" iconRight="chat" full onPress={() => message(r)} />
+                      <Text style={[styles.meta, { color: t.text2, marginTop: 8 }]}>
+                        If {r.name.split(' ')[0]} doesn’t show, you can report a no-show from Past once the scheduled time ends.
+                      </Text>
+                    </View>
+                  ) : null}
                   {r.status === 'pending' ? (
                     <AdaptiveRow style={styles.requestActions}>
                       <Button
