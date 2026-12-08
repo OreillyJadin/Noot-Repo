@@ -12,7 +12,8 @@
 // and several codes on the list (PSY, BIO, PHY, EE, BME) aren't UA subject codes at all.
 // Categories now match the catalog's real subject codes exactly, cover the whole catalog,
 // and a tab only shows while at least one tutor teaches in it — so nothing opens onto an
-// empty list, and tabs appear on their own as tutors join.
+// empty list, and tabs appear on their own as tutors join. The tabs are the seven UA major
+// categories, plus "Other" for a subject that has not been filed under one yet.
 import type { Tutor } from './data';
 
 export interface Category {
@@ -21,42 +22,47 @@ export interface Category {
   subjects: string[];
 }
 
-// Every active subject code in the UA catalog (courses.subject_code) belongs to exactly one.
+// The tabs are the categories of the "UA Majors by Category (2026–27)" workbook, the same
+// names as `category` in packages/core/src/data/uaMajors.ts (test/browse.test.ts keeps the two
+// in step). Every active subject code in the UA catalog (courses.subject_code) belongs to
+// exactly one; a subject follows the category of the major it is taught for. Move a code
+// between lists to change which tab its courses show under.
 export const CATEGORIES: Category[] = [
   {
-    name: 'Business',
+    name: 'Business & Economics',
     subjects: [
       'AC', 'CSM', 'EC', 'FI', 'GBA', 'HCAN', 'HSM', 'IBA', 'LGS', 'MGT', 'MIS', 'MKT', 'OM', 'ST',
     ],
   },
   {
-    name: 'STEM',
+    name: 'Engineering & Computing',
+    subjects: ['AEM', 'CE', 'CHE', 'CS', 'DR', 'ECE', 'ENGR', 'EPIC', 'GES', 'ME', 'MFE', 'MTE'],
+  },
+  {
+    name: 'Natural Sciences & Math',
+    subjects: ['AY', 'BSC', 'CH', 'GEO', 'MATH', 'MS', 'PH'],
+  },
+  {
+    // Languages and the general / honors programs sit here too.
+    name: 'Social Sciences & Humanities',
     subjects: [
-      'AEM', 'AY', 'BSC', 'CE', 'CH', 'CHE', 'CS', 'DR', 'ECE', 'ENGR', 'EPIC', 'GEO', 'GES', 'GY',
-      'MATH', 'ME', 'MFE', 'MS', 'MTE', 'PH',
+      'AAST', 'AFS', 'ALA', 'AMS', 'ANT', 'ARB', 'ARH', 'AS', 'ASL', 'BUI', 'CC', 'CHI', 'CIP', 'CJ',
+      'CL', 'CRL', 'CZE', 'EN', 'FR', 'GN', 'GR', 'GS', 'GY', 'HY', 'IT', 'JA', 'KOR', 'LA', 'LAS',
+      'MDGR', 'MIL', 'MLC', 'NCLT', 'NEW', 'NSE', 'PHL', 'POR', 'PSC', 'PY', 'REL', 'RL', 'RRS', 'RUS',
+      'SOC', 'SP', 'SS', 'THAI', 'UA', 'UAEC', 'UFE', 'UH', 'UKR', 'VIET', 'WS',
     ],
   },
   {
-    // Languages, social sciences and the general / honors programs sit here too.
-    name: 'Humanities',
-    subjects: [
-      'AAST', 'AFS', 'ALA', 'AMS', 'ANT', 'ARB', 'AS', 'ASL', 'BUI', 'CC', 'CHI', 'CIP', 'CJ', 'CL',
-      'CRL', 'CZE', 'EN', 'FR', 'GN', 'GR', 'GS', 'HY', 'IT', 'JA', 'KOR', 'LA', 'LAS', 'MDGR', 'MIL',
-      'MLC', 'NCLT', 'NEW', 'NSE', 'PHL', 'POR', 'PSC', 'PY', 'REL', 'RL', 'RRS', 'RUS', 'SOC', 'SP',
-      'SS', 'THAI', 'UA', 'UAEC', 'UFE', 'UH', 'UKR', 'VIET', 'WS',
-    ],
-  },
-  {
-    name: 'Health',
+    name: 'Health & Human Services',
     subjects: [
       'ATR', 'CHS', 'HD', 'HES', 'HHE', 'IDMD', 'KIN', 'NHM', 'NUR', 'POPH', 'RCH', 'SLH', 'SW',
     ],
   },
   {
-    name: 'Arts & Media',
+    name: 'Arts, Design & Media',
     subjects: [
-      'APR', 'ARH', 'ART', 'BA', 'CIS', 'COM', 'CTD', 'DN', 'DNCA', 'FA', 'GDS', 'IS', 'JCM', 'LS',
-      'MC', 'MUA', 'MUS', 'MUSM', 'TH', 'THMT',
+      'APR', 'ART', 'BA', 'CIS', 'COM', 'CTD', 'DN', 'DNCA', 'FA', 'GDS', 'IS', 'JCM', 'LS', 'MC',
+      'MUA', 'MUS', 'MUSM', 'TH', 'THMT',
     ],
   },
   {
@@ -65,13 +71,23 @@ export const CATEGORIES: Category[] = [
   },
 ];
 
+/** Courses whose subject is in none of the lists above, so a new subject is never unreachable. */
+export const OTHER_CATEGORY: Category = { name: 'Other', subjects: [] };
+const CATEGORIZED = new Set(CATEGORIES.flatMap((c) => c.subjects));
+
 /** "MATH 125" → "MATH": the letters a code starts with (so a legacy "CS100" still reads CS). */
 export function subjectOf(courseCode: string): string {
   return (/^[A-Za-z]+/.exec(courseCode.trim())?.[0] ?? '').toUpperCase();
 }
 
 const teachesIn = (tutor: Tutor, category: Category): string | undefined =>
-  tutor.courses.map(([code]) => code).find((code) => category.subjects.includes(subjectOf(code)));
+  tutor.courses
+    .map(([code]) => code)
+    .find((code) =>
+      category === OTHER_CATEGORY
+        ? subjectOf(code) !== '' && !CATEGORIZED.has(subjectOf(code))
+        : category.subjects.includes(subjectOf(code)),
+    );
 
 /** Most sessions first; ties keep their order. */
 export function byPopularity(tutors: Tutor[]): Tutor[] {
@@ -94,7 +110,7 @@ export function tutorsIn(tutors: Tutor[], category: Category): Pick[] {
 
 /** The categories with at least one tutor — the only ones worth a tab. */
 export function populatedCategories(tutors: Tutor[]): Category[] {
-  return CATEGORIES.filter((c) => tutors.some((t) => teachesIn(t, c)));
+  return [...CATEGORIES, OTHER_CATEGORY].filter((c) => tutors.some((t) => teachesIn(t, c)));
 }
 
 export interface ForYou {

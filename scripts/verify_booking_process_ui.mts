@@ -46,7 +46,7 @@ assert.match(studentPending, /Cancel request/);
 assert.doesNotMatch(studentPending, /Message/);
 assert.match(studentPending, /full/);
 
-const tutorUpcomingStart = tutorSessions.indexOf('<ListSection label="Upcoming sessions">');
+const tutorUpcomingStart = tutorSessions.indexOf("<ListSection label={tab === 'live' ? 'Live sessions' : 'Upcoming sessions'}>");
 assert.ok(tutorUpcomingStart >= 0, 'tutor sessions groups upcoming rows');
 const tutorUpcomingEnd = tutorSessions.indexOf('</ListSection>', tutorUpcomingStart);
 assert.ok(tutorUpcomingEnd > tutorUpcomingStart, 'tutor upcoming rows are grouped');
@@ -56,7 +56,12 @@ assert.match(tutorUpcoming, /disabled=\{r\.status !== 'confirmed'\}/, 'only conf
 assert.match(tutorUpcoming, /requestNote/);
 assert.match(tutorUpcoming, /numberOfLines=\{3\}/);
 assert.match(tutorUpcoming, /color: t\.text2/);
-assert.doesNotMatch(tutorUpcoming, /openChat|\/chat|Message/);
+// Only a session in progress (the Live tab) offers Message; requests and upcoming rows do not.
+const liveOnlyStart = tutorUpcoming.indexOf("{tab === 'live' ? (");
+assert.ok(liveOnlyStart >= 0, 'tutor Message button is limited to the Live tab');
+const liveOnlyEnd = tutorUpcoming.indexOf(') : null}', liveOnlyStart);
+assert.ok(liveOnlyEnd > liveOnlyStart, 'tutor Live-only block is closed');
+assert.doesNotMatch(tutorUpcoming.slice(0, liveOnlyStart) + tutorUpcoming.slice(liveOnlyEnd), /openChat|\/chat|Message/);
 assert.doesNotMatch(tutorSessions, /openChat/);
 assert.match(tutorSessions, /router\.push\('\/chat_tutor'\)/);
 
