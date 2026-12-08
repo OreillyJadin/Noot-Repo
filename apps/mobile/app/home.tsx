@@ -116,7 +116,11 @@ export default function Home() {
           endsAt: new Date(b.scheduledAt).getTime() + b.durationMinutes * 60_000,
         });
       })
-      .catch(() => { if (active) setNextError(true); })
+      .catch(() => {
+        if (!active) return;
+        setNext(null);
+        setNextError(true);
+      })
       .finally(() => { if (active) setNextLoading(false); });
     return () => { active = false; };
   }, [reloadKey, now]);

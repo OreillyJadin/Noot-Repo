@@ -83,6 +83,36 @@ test('sign in opens the app with the laptop side nav', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Sessions' })).toBeVisible();
 });
 
+test('Home replaces a stale next session with an error and can retry', async ({ page }) => {
+  await page.clock.install();
+  const booking = {
+    tutor_id: '11111111-1111-4111-8111-111111111111',
+    subject: 'Refresh test session',
+    scheduled_at: new Date(Date.now() + 60 * 60_000).toISOString(),
+    duration_minutes: 60,
+    status: 'confirmed',
+  };
+  let fail = false;
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.has('scheduled_at') &&
+      url.searchParams.get('status') === 'in.(pending,confirmed)' && url.searchParams.has('student_id'),
+    (route) => fail ? route.abort() : route.fulfill({ json: [booking] }),
+  );
+  await signIn(page, STUDENT);
+  const nextSession = page.getByText('Next session', { exact: true });
+  await expect(nextSession).toBeVisible();
+
+  fail = true;
+  await page.clock.fastForward(30_000);
+  await onScreen(page, 'Couldn’t load your next session.');
+  await expect(nextSession).not.toBeVisible();
+  await expect(page.getByText('No upcoming sessions', { exact: true })).not.toBeVisible();
+
+  fail = false;
+  await page.getByRole('button', { name: 'Try again', exact: true }).filter({ visible: true }).click();
+  await expect(nextSession).toBeVisible();
+});
+
 test('search finds a tutor and opens the profile', async ({ page }) => {
   await signIn(page, STUDENT);
   await openSara(page);
@@ -181,7 +211,29 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   await composer.fill(draft);
   await expect(send).toBeDisabled();
   await page.unroute(conversation);
-  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  let releaseMessages!: () => void;
+  const holdMessages = new Promise<void>((resolve) => { releaseMessages = resolve; });
+  let markMessagesRequested!: () => void;
+  const messagesRequested = new Promise<void>((resolve) => { markMessagesRequested = resolve; });
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/messages') && url.searchParams.get('order') === 'created_at.asc' &&
+      url.searchParams.has('conversation_id'),
+    async (route) => {
+      markMessagesRequested();
+      await holdMessages;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await page.getByRole('button', { name: 'Try again', exact: true }).click();
+    await onScreen(page, 'Loading conversation…');
+    await messagesRequested;
+    await expect(composer).toHaveValue(draft);
+    await expect(send).toBeDisabled();
+  } finally {
+    releaseMessages();
+  }
   await onScreen(page, hello);
   await expect(composer).toHaveValue(draft);
   await expect(send).toBeEnabled();

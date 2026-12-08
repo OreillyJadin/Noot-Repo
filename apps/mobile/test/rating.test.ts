@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { canRateBooking, isRatedBooking, type RatedLookup } from '../lib/rating.ts';
 
 const booking = { id: 'booking-1', status: 'completed' as const };
@@ -28,5 +29,18 @@ test('a checked completed booking with a review is rated and cannot be rated aga
 test('only completed bookings can be rated', () => {
   for (const status of ['confirmed', 'cancelled', 'no_show', 'pending'] as const) {
     assert.equal(canRateBooking({ id: 'booking-1', status }, checkedUnrated), false, status);
+  }
+});
+
+test('rating radios expose the same checked state on native and web', () => {
+  const source = readFileSync(new URL('../app/c2.tsx', import.meta.url), 'utf8');
+  const radioProps = [...source.matchAll(/<Pressable\b([\s\S]*?)\n\s*>/g)]
+    .map((match) => match[1]!)
+    .filter((props) => props.includes('accessibilityRole="radio"'));
+  assert.equal(radioProps.length, 2);
+  for (const props of radioProps) {
+    const checked = props.match(/accessibilityState=\{\{ checked: ([^}]+?) \}\}/)?.[1];
+    assert.ok(checked);
+    assert.ok(props.includes(`aria-checked={${checked}}`));
   }
 });

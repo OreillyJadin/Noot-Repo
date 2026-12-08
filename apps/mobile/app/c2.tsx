@@ -25,6 +25,7 @@ function StarRating({ value, onChange, size = 40 }: { value: number; onChange: (
             onPress={() => onChange(n)}
             accessibilityRole="radio"
             accessibilityState={{ checked: value === n }}
+            aria-checked={value === n}
             accessibilityLabel={`${n} ${n === 1 ? 'star' : 'stars'}, ${RATING_WORDS[n]}`}
             hitSlop={4}
             style={styles.starTap}
@@ -58,6 +59,7 @@ function HappenedToggle({ value, onChange }: { value: Happened; onChange: (v: 'y
             onPress={() => onChange(v)}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
+            aria-checked={on}
             style={{
               flex: 1,
               flexDirection: 'row',
