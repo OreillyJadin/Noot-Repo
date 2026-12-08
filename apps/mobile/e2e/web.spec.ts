@@ -18,12 +18,28 @@ function onScreen(page: Page, text: string, timeout?: number) {
   return expect(page.getByText(text, { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout });
 }
 
-async function failNextResponse(page: Page, url: string) {
+async function failNextResponse(page: Page, url: string | RegExp) {
   await page.route(url, (route) => route.fulfill({
     status: 400,
     headers: { 'access-control-allow-origin': '*' },
     json: { message: 'Test request failed' },
   }), { times: 1 });
+}
+
+function watchMessageSubscription(page: Page) {
+  let subscribed = false;
+  page.on('websocket', (socket) => {
+    if (!socket.url().includes('/realtime/v1/websocket')) return;
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload !== 'string') return;
+      const [, , topic, event, reply] = JSON.parse(payload);
+      if (topic?.startsWith('realtime:messages:') && event === 'phx_reply' && reply?.status === 'ok'
+        && reply.response?.postgres_changes?.some((change: { table: string }) => change.table === 'messages')) {
+        subscribed = true;
+      }
+    });
+  });
+  return () => subscribed;
 }
 
 async function signIn(page: Page, email: string) {
@@ -93,13 +109,26 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   const { baseURL, viewport } = test.info().project.use;
   const tutorContext = await browser.newContext({ baseURL, viewport });
   const tutor = await tutorContext.newPage();
+  const tutorSubscribed = watchMessageSubscription(tutor);
+  await tutor.clock.install();
   await signIn(tutor, TUTOR);
   await viewAsTutor(tutor);
+  const accept = tutor.getByRole('button', { name: 'Accept', exact: true }).first();
+  await expect(accept).toBeVisible();
+  const staleBookings = tutor.getByText('Could not refresh sessions. The sessions and requests shown may be out of date.');
+  await failNextResponse(tutor, /\/rest\/v1\/bookings\?.*status=in\..*tutor_id=eq\./);
+  await tutor.clock.fastForward(30_000);
+  await expect(staleBookings).toBeVisible();
+  await expect(accept).toBeVisible();
+  await tutor.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(staleBookings).toBeHidden();
   await failNextResponse(tutor, '**/rest/v1/messages?*');
-  await tutor.getByRole('button', { name: 'Accept', exact: true }).first().click();
+  await accept.click();
   await expect(tutor).toHaveURL(/\/chat_tutor/);
   await onScreen(tutor, 'Could not load this chat');
   await expect(tutor.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+  await expect(tutor.getByRole('button', { name: 'Attach', exact: true })).toBeDisabled();
+  await expect(tutor.getByRole('textbox', { name: 'Message', exact: true })).not.toBeEditable();
   await tutor.getByRole('button', { name: 'Try again' }).click();
 
   const hello = `Got your request, see you then (${Date.now()})`;
@@ -110,6 +139,7 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   await page.getByRole('link', { name: 'Chats' }).click();
   await page.getByRole('button', { name: /^Sara/ }).first().click();
   await onScreen(page, hello);
+  await expect.poll(tutorSubscribed, { message: 'Tutor is subscribed to live messages' }).toBe(true);
   const reply = `Thanks! (${Date.now()})`;
   await page.getByPlaceholder(/^Message Sara/).fill(reply);
   await page.getByLabel('Send').filter({ visible: true }).click();
@@ -120,6 +150,23 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   await tutorContext.close();
 });
 
+test('tutor availability retries the profile lookup before loading saved hours', async ({ page }) => {
+  await signIn(page, TUTOR);
+  const identityUrl = /\/rest\/v1\/users\?.*user_roles/;
+  await page.route(identityUrl, (route) => route.fulfill({
+    status: 400,
+    headers: { 'access-control-allow-origin': '*' },
+    json: { message: 'Test profile lookup failed' },
+  }));
+  await page.goto('/edit_availability?day=Mon');
+  await onScreen(page, 'Could not load your availability');
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await page.unroute(identityUrl);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '2 PM to 3 PM on Mon' })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('tutor editors only enable saving after their existing data loads', async ({ page }) => {
   await signIn(page, TUTOR);
   await viewAsTutor(page);
@@ -127,12 +174,35 @@ test('tutor editors only enable saving after their existing data loads', async (
     page.waitForResponse((response) => response.url().includes('/rest/v1/tutor_availability?') && response.ok()),
     page.getByRole('link', { name: 'Calendar' }).click(),
   ]);
+  await page.getByText('Mon', { exact: true }).filter({ visible: true }).click();
+  const morningRow = page.getByText(/^8:00 AM(?: CT)?$/).filter({ visible: true }).locator('..');
+  await expect(morningRow.getByText('Closed', { exact: true })).toBeVisible();
+  let savedHours: unknown;
+  await page.route('**/rest/v1/tutor_availability*', async (route) => {
+    switch (route.request().method()) {
+      case 'DELETE':
+        await route.fulfill({ status: 204 });
+        break;
+      case 'POST':
+        savedHours = route.request().postDataJSON();
+        await route.fulfill({ status: 201 });
+        break;
+      default:
+        if (savedHours) await route.fulfill({ json: savedHours });
+        else await route.fallback();
+    }
+  });
   await failNextResponse(page, '**/rest/v1/tutor_availability?*');
   await page.getByRole('button', { name: 'Edit availability', exact: true }).click();
   await onScreen(page, 'Could not load your availability');
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '2 PM to 3 PM on Mon' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: '8 AM to 9 AM on Mon' }).click();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page).toHaveURL(/\/tutor_calendar/);
+  await expect(morningRow.getByText('Available', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Profile' }).click();
   await failNextResponse(page, '**/rest/v1/tutor_public_profiles?*');
@@ -151,7 +221,15 @@ test('tutor payout status can be retried without opening Stripe', async ({ page 
   await viewAsTutor(page);
   await failNextResponse(page, '**/functions/v1/connect-status');
   await page.getByRole('link', { name: 'Profile' }).click();
+  const popups: Page[] = [];
+  const onboardingRequests: string[] = [];
+  page.on('popup', (popup) => popups.push(popup));
+  page.on('request', (request) => {
+    if (request.url().includes('/functions/v1/connect-onboarding-link')) onboardingRequests.push(request.url());
+  });
   await page.getByRole('button', { name: /Payout account, Could not check status/ }).click();
   await expect(page.getByRole('button', { name: /^Payout account, (Connected|Details submitted|Setup incomplete|Not connected)/ })).toBeVisible();
   await expect(page).toHaveURL(/\/tutor_profile/);
+  expect(popups).toHaveLength(0);
+  expect(onboardingRequests).toHaveLength(0);
 });

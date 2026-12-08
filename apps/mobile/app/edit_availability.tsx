@@ -28,7 +28,7 @@ import { AV_DAYS, emptyGrid, gridFromWindows, windowsFromGrid, type Day, type We
 export default function EditAvailability() {
   const t = useTheme();
   const router = useRouter();
-  const { me, loading: loadingMe } = useMe();
+  const { me, loading: loadingMe, refresh: refreshMe } = useMe();
   const meId = me?.id;
   // The Calendar passes the weekday that was selected there; anything else opens on Monday.
   const { day } = useLocalSearchParams<{ day?: string }>();
@@ -36,6 +36,7 @@ export default function EditAvailability() {
   const [av, setAv] = useState<WeekGrid>(emptyGrid);
   const [availabilityState, setAvailabilityState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [retryingIdentity, setRetryingIdentity] = useState(false);
   const [saving, setSaving] = useState(false);
   const [interview, setInterview] = useState<TutorInterview | null>(null);
   const [now, setNow] = useState<number | null>(null);
@@ -56,10 +57,15 @@ export default function EditAvailability() {
     // re-seeding on every re-read would wipe edits in progress.
   }, [meId, loadAttempt]);
 
-  const loading = (meId ? availabilityState === 'loading' : loadingMe);
+  const loading = meId ? availabilityState === 'loading' : loadingMe || retryingIdentity;
   const ready = !!meId && availabilityState === 'ready';
   const retry = () => {
     setAvailabilityState('loading');
+    if (!meId) {
+      setRetryingIdentity(true);
+      void refreshMe().finally(() => setRetryingIdentity(false));
+      return;
+    }
     setLoadAttempt((attempt) => attempt + 1);
   };
 
@@ -130,7 +136,7 @@ export default function EditAvailability() {
             <Skeleton height={156} />
           </>
         ) : (
-          <EmptyState icon="cal" title="Could not load your availability" subtitle="Your saved hours haven’t changed." actionLabel={meId ? 'Try again' : undefined} onAction={retry} />
+          <EmptyState icon="cal" title="Could not load your availability" subtitle="Your saved hours haven’t changed." actionLabel="Try again" onAction={retry} />
         )}
       </Body>
       <ActionBar>
