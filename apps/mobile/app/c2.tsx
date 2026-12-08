@@ -20,7 +20,15 @@ function StarRating({ value, onChange, size = 40 }: { value: number; onChange: (
       {[1, 2, 3, 4, 5].map((n) => {
         const on = n <= value;
         return (
-          <Pressable key={n} onPress={() => onChange(n)} hitSlop={4} style={styles.starTap}>
+          <Pressable
+            key={n}
+            onPress={() => onChange(n)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: value === n }}
+            accessibilityLabel={`${n} ${n === 1 ? 'star' : 'stars'}, ${RATING_WORDS[n]}`}
+            hitSlop={4}
+            style={styles.starTap}
+          >
             <Ic name="star" size={size} color={on ? t.accent : t.borderStrong} strokeWidth={1.6} fill={on ? t.accent : 'none'} />
           </Pressable>
         );
@@ -48,13 +56,16 @@ function HappenedToggle({ value, onChange }: { value: Happened; onChange: (v: 'y
           <Pressable
             key={v}
             onPress={() => onChange(v)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
             style={{
               flex: 1,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
               gap: 8,
-              height: 50,
+              minHeight: 50,
+              paddingVertical: 8,
               borderRadius: 14,
               borderWidth: 1.5,
               borderColor: on ? (danger ? t.accent : t.good) : t.borderStrong,
@@ -167,9 +178,9 @@ const styles = StyleSheet.create({
   header: { alignItems: 'center' },
   h2: { fontSize: 19, marginTop: 12 },
   headerMeta: { fontSize: 13, marginTop: 2 },
-  stars: { flexDirection: 'row', gap: 8, justifyContent: 'center' },
+  stars: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' },
   starTap: { padding: 2 },
-  ratingWord: { textAlign: 'center', fontSize: 14, fontWeight: '600', marginTop: 12, height: 18 },
+  ratingWord: { textAlign: 'center', fontSize: 14, fontWeight: '600', marginTop: 12, minHeight: 18 },
   label: { fontSize: 12, fontWeight: '600', marginTop: 12, marginBottom: 6 },
   toggleRow: { flexDirection: 'row', gap: 10 },
   happenedTitle: { fontSize: 15, fontWeight: '600', marginBottom: 12 },

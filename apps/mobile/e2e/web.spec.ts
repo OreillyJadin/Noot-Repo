@@ -89,6 +89,28 @@ test('search finds a tutor and opens the profile', async ({ page }) => {
   await expect(page.getByText('MGT 300').filter({ visible: true }).first()).toBeVisible();
 });
 
+test('browse and search distinguish failed tutor loads from an empty catalog and can retry', async ({ page }) => {
+  await signIn(page, STUDENT);
+  const catalog = (url: URL) => url.pathname.endsWith('/rest/v1/tutor_public_profiles') && url.searchParams.has('approval_status');
+  await page.route(catalog, (route) => route.abort());
+  await page.getByRole('link', { name: 'Search' }).click();
+  await onScreen(page, 'Couldn’t load tutors');
+  await expect(page.getByText('No tutors yet', { exact: true })).not.toBeVisible();
+  await page.unroute(catalog);
+  await page.getByRole('button', { name: 'Try again', exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole('button', { name: /^Sara W\./ }).first()).toBeVisible();
+
+  await page.route(catalog, (route) => route.abort());
+  await page.getByRole('button', { name: 'See all tutors' }).click();
+  const query = page.getByPlaceholder('Search a course or tutor');
+  await query.fill('Sara');
+  await onScreen(page, 'Couldn’t load tutors.');
+  await page.unroute(catalog);
+  await page.getByRole('button', { name: 'Try again', exact: true }).filter({ visible: true }).click();
+  await expect(query).toHaveValue('Sara');
+  await expect(page.getByRole('button', { name: /^Sara W\./ }).filter({ visible: true }).first()).toBeVisible();
+});
+
 test('book a session, the tutor accepts, and they chat', async ({ page, browser }) => {
   await signIn(page, STUDENT);
   await openSara(page);
@@ -101,6 +123,11 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   await slots.last().click();
   await page.getByRole('button', { name: 'Continue to payment' }).click();
 
+  const policy = page.getByRole('button', { name: /View policy/ });
+  await expect(policy).toHaveAttribute('aria-expanded', 'false');
+  await policy.click();
+  await expect(page.getByRole('button', { name: /Hide/ }).filter({ visible: true })).toHaveAttribute('aria-expanded', 'true');
+  await onScreen(page, 'Full refund');
   await page.getByRole('button', { name: /^(Confirm & pay|Save card & request|Confirm booking)/ }).click();
   if (process.env.E2E_STRIPE === '1') await payWithTestCard(page);
   await expect(page.getByText('Session request sent')).toBeVisible({ timeout: 30_000 });
@@ -137,8 +164,20 @@ test('book a session, the tutor accepts, and they chat', async ({ page, browser 
   await onScreen(tutor, hello);
 
   await page.getByRole('link', { name: 'Chats' }).click();
+  const conversation = (url: URL) => url.pathname.endsWith('/rest/v1/conversations') && url.searchParams.has('tutor_id') && url.searchParams.has('student_id');
+  await page.route(conversation, (route) => route.abort());
   await page.getByRole('button', { name: /^Sara/ }).first().click();
+  await onScreen(page, 'Couldn’t load this conversation.');
+  const composer = page.getByPlaceholder(/^Message Sara/);
+  const send = page.getByRole('button', { name: 'Send', exact: true }).filter({ visible: true });
+  const draft = 'Thanks!';
+  await composer.fill(draft);
+  await expect(send).toBeDisabled();
+  await page.unroute(conversation);
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await onScreen(page, hello);
+  await expect(composer).toHaveValue(draft);
+  await expect(send).toBeEnabled();
   await expect.poll(tutorSubscribed, { message: 'Tutor is subscribed to live messages' }).toBe(true);
   const reply = `Thanks! (${Date.now()})`;
   await page.getByPlaceholder(/^Message Sara/).fill(reply);

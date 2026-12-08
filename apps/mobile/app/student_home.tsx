@@ -101,15 +101,22 @@ export default function StudentHome() {
   // All approved tutors, fetched once, filtered client-side against `query`.
   const [allTutors, setAllTutors] = useState<Tutor[]>([]);
   const [allLoading, setAllLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setLoadError(false);
+    setAllLoading(true);
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let active = true;
     api.tutors
       .search({})
       .then((list) => { if (active) setAllTutors(list.map(toTutor)); })
-      .catch(() => { if (active) setAllTutors([]); })
+      .catch(() => { if (active) setLoadError(true); })
       .finally(() => { if (active) setAllLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
   const results = trimmed ? allTutors.filter((tt) => tutorMatches(tt, trimmed)) : [];
 
   // Tab 0 is "For you"; the rest are the categories some tutor actually teaches in.
@@ -199,14 +206,16 @@ export default function StudentHome() {
         pad={0}
         contentStyle={styles.bodyContent}
       >
-        {trimmed ? (
+        {loadError ? (
+          <EmptyState icon="search" title="Couldn’t load tutors" actionLabel="Try again" onAction={retry} />
+        ) : trimmed ? (
           <>
-          <View style={[styles.sectionHead, styles.resultsHead]}>
+          {!allLoading ? <View style={[styles.sectionHead, styles.resultsHead]}>
             <Text style={[styles.resultsCount, { color: t.text3 }]}>
               <Text style={{ color: t.text2, fontWeight: '700' }}>{results.length}</Text> tutor
               {results.length !== 1 ? 's' : ''} for “{trimmed}”
             </Text>
-          </View>
+          </View> : null}
           <View style={styles.list}>
             {allLoading ? (
               <View style={{ gap: 10 }}>
