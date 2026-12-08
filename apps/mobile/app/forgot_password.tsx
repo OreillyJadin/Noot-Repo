@@ -2,7 +2,7 @@
 // /auth-callback with a `flow=recovery` marker, which the callback uses to route the
 // user into the set-password step (reset mode) rather than sign-up onboarding.
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -11,6 +11,7 @@ import { Button, Field, useTheme } from '@noot/ui';
 import { auth } from '@noot/core';
 import { EmailCodeEntry } from '../lib/EmailCodeEntry';
 import { authLinks } from '../lib/authLinks';
+import { AuthNav } from '../lib/AuthNav';
 
 
 const OPEN_LINK_HERE = Platform.OS === 'web' ? 'Open the link in this browser' : 'Tap the link on this phone';
@@ -41,11 +42,7 @@ export default function ForgotPassword() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: t.bg }]}>
-      <View style={styles.nav}>
-        <Text numberOfLines={1} onPress={() => router.back()} style={[styles.back, { color: t.accent }]}>‹ Back</Text>
-        <Text style={[styles.navTitle, { color: t.text }]}>Reset password</Text>
-        <View style={{ width: 48 }} />
-      </View>
+      <AuthNav title="Reset password" fallback="/signin" />
 
       <KeyboardAwareScrollView
         contentContainerStyle={styles.body}
@@ -66,7 +63,7 @@ export default function ForgotPassword() {
               onChangeText={(v) => { setEmail(v); if (error) setError(null); }}
               keyboardType="email-address"
             />
-            {error ? <Text style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
+            {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
             <Button label={busy ? 'Sending…' : 'Send reset link'} disabled={busy} onPress={handleSend} />
           </>
         ) : (
@@ -90,9 +87,9 @@ export default function ForgotPassword() {
             </Text>
           </>
         )}
-        <Text onPress={() => router.replace('/signin')} style={[styles.link, { color: t.accent }]}>
-          Back to sign in
-        </Text>
+        <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/signin')}>
+          <Text style={[styles.link, { color: t.accent }]}>Back to sign in</Text>
+        </Pressable>
       </KeyboardAwareScrollView>
     </SafeAreaView>
   );
@@ -100,9 +97,6 @@ export default function ForgotPassword() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
-  back: { fontSize: 16, fontWeight: '600', minWidth: 48 },
-  navTitle: { fontSize: 16, fontWeight: '700' },
   body: { padding: 20, gap: 16 },
   h1: { fontSize: 26 },
   sub: { fontSize: 15, lineHeight: 21 },

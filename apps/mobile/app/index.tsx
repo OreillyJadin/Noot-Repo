@@ -16,8 +16,8 @@ export default function Landing() {
     <View style={[styles.header, large && styles.headerInline]}>
       <WordmarkImage size={22} color={t.text} />
       <View style={styles.headerActions}>
-        <Button label="Log In" kind="ghost" onPress={() => router.push('/signin')} />
-        <Button label="Sign Up" onPress={() => router.push('/signup')} />
+        <Button label="Sign in" kind="ghost" onPress={() => router.push('/signin')} />
+        <Button label="Sign up" onPress={() => router.push('/signup')} />
       </View>
     </View>
   );
