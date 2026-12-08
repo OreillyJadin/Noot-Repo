@@ -16,19 +16,22 @@
 // windows load back correctly whatever granularity they were written at.
 import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, Alert, StyleSheet } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Screen, NavTop, Body, ActionBar, Button, useTheme } from '@noot/ui';
 import { api, formatCampusTime, type TutorInterview } from '@noot/core';
 import { useMe } from '../lib/useMe';
 import { AvailabilityEditor } from '../lib/AvailabilityEditor';
 import { INTERVIEW_MINUTES } from '../lib/interviewBlock';
 import { interviewLabel } from '../lib/interviewSlots';
-import { emptyGrid, gridFromWindows, windowsFromGrid, type WeekGrid } from '../lib/weekGrid';
+import { AV_DAYS, emptyGrid, gridFromWindows, windowsFromGrid, type Day, type WeekGrid } from '../lib/weekGrid';
 
 export default function EditAvailability() {
   const t = useTheme();
   const router = useRouter();
   const { me } = useMe();
+  // The Calendar passes the weekday that was selected there; anything else opens on Monday.
+  const { day } = useLocalSearchParams<{ day?: string }>();
+  const initialDay = AV_DAYS.find((d) => d === day) as Day | undefined;
   const [av, setAv] = useState<WeekGrid>(emptyGrid);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -108,7 +111,7 @@ export default function EditAvailability() {
           .
         </Text>
 
-        <AvailabilityEditor value={av} onChange={setAv} />
+        <AvailabilityEditor value={av} onChange={setAv} initialDay={initialDay} />
       </Body>
       <ActionBar>
         <Button label={loading ? 'Loading…' : 'Save changes'} full onPress={save} disabled={saving || loading} />
