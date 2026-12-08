@@ -18,6 +18,7 @@ import { EmailCodeEntry } from '../lib/EmailCodeEntry';
 import { DateOfBirthPicker } from '../lib/DateOfBirthPicker';
 import { isAdult, isValidDob } from '../lib/age';
 import { routeAfterAuth, ACCOUNT_UNAVAILABLE } from '../lib/postAuth';
+import { AuthNav } from '../lib/AuthNav';
 
 /** "Ada Lovelace" → ["Ada", "Lovelace"]; single word → first name only. */
 function splitName(full: string): { first: string; last: string } {
@@ -90,11 +91,7 @@ export default function SignUp() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: t.bg }]}>
-      <View style={styles.nav}>
-        <Text numberOfLines={1} onPress={() => router.back()} style={[styles.back, { color: t.accent }]}>‹ Back</Text>
-        <Text style={[styles.navTitle, { color: t.text }]}>Sign up</Text>
-        <View style={{ width: 48 }} />
-      </View>
+      <AuthNav title="Sign up" />
 
       <KeyboardAwareScrollView
         contentContainerStyle={styles.body}
@@ -106,7 +103,7 @@ export default function SignUp() {
           <>
             <Text style={[styles.h1, { color: t.text, fontFamily: t.headingFont }]}>Create your account</Text>
 
-            <Text style={[styles.sub, { color: t.text2 }]}>noot is closed to verified students.</Text>
+            <Text style={[styles.sub, { color: t.text2 }]}>Use your campus email to verify that you’re a student.</Text>
 
             <Field
               label="Full name"
@@ -116,7 +113,7 @@ export default function SignUp() {
               autoCapitalize="words"
             />
             <Field
-              label="School email"
+              label="Campus email"
               placeholder="yourname@crimson.ua.edu"
               value={email}
               onChangeText={(v) => { setEmail(v); clearErr(); }}
@@ -149,7 +146,7 @@ export default function SignUp() {
               }
             />
 
-            {error ? <Text style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
+            {error ? <Text accessibilityRole="alert" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
 
             <Button label={busy ? 'Sending…' : 'Send verification link'} disabled={busy} onPress={handleSend} />
             <Text style={[styles.hint, { color: t.text3 }]}>You&apos;ll set a password after verifying.</Text>
@@ -185,9 +182,6 @@ export default function SignUp() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12 },
-  back: { fontSize: 16, fontWeight: '600', minWidth: 48 },
-  navTitle: { fontSize: 16, fontWeight: '700' },
   body: { padding: 20, gap: 16 },
   h1: { fontSize: 26 },
   sub: { fontSize: 15, lineHeight: 21 },

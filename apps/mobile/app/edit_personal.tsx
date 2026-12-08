@@ -4,7 +4,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, Alert, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Screen, NavTop, Body, ActionBar, Button, Field, Select, Label, Avatar, Ic, useTheme } from '@noot/ui';
+import { Screen, NavTop, Body, ActionBar, AdaptiveRow, Button, EmptyState, Field, Select, Label, Avatar, Ic, Skeleton, useTheme } from '@noot/ui';
 import { api, ACADEMIC_YEAR_OPTIONS, academicYearLabel } from '@noot/core';
 import { GraduationYearField } from '../lib/GraduationYearField';
 import { SubjectField } from '../lib/SubjectField';
@@ -25,26 +25,31 @@ export default function EditPersonal() {
   const [error, setError] = useState<string | null>(null);
   // The photo is read live from useMe (see profile.tsx) rather than copied at mount.
   const avatarUrl = useMe().me?.avatarUrl ?? null;
-  const [, setLoading] = useState(true);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
     api.getMe()
       .then((me) => {
-        if (active && me) {
-          setFirstName(me.firstName);
-          setLastName(me.lastName);
-          setYear(academicYearLabel(me.year));
-          setExpectedYear(me.expectedGraduationYear?.toString() ?? '');
-          setExpectedTerm(me.expectedGraduationTerm ?? '');
-          setMajor(me.major ?? '');
-          setEmail(me.email);
+        if (!active) return;
+        if (!me) {
+          setLoadState('error');
+          return;
         }
+        setFirstName(me.firstName);
+        setLastName(me.lastName);
+        setYear(academicYearLabel(me.year));
+        setExpectedYear(me.expectedGraduationYear?.toString() ?? '');
+        setExpectedTerm(me.expectedGraduationTerm ?? '');
+        setMajor(me.major ?? '');
+        setEmail(me.email);
+        setLoadState('ready');
       })
-      .catch(() => {})
-      .finally(() => { if (active) setLoading(false); });
+      .catch(() => { if (active) setLoadState('error'); });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   const changePhoto = async () => {
     await pickAndUploadAvatar();
@@ -57,6 +62,7 @@ export default function EditPersonal() {
       return;
     }
     setError(null);
+    setSaving(true);
     try {
       await api.profile.updatePersonal({
         firstName: firstName.trim(),
@@ -69,9 +75,32 @@ export default function EditPersonal() {
       Alert.alert('Profile updated');
       router.back();
     } catch {
-      Alert.alert('Could not save', 'Please sign in and try again.');
+      setError("Couldn’t save your changes. Please try again.");
+    } finally {
+      setSaving(false);
     }
   };
+
+  if (loadState !== 'ready') {
+    return (
+      <Screen>
+        <NavTop title="Personal info" onBack={() => router.back()} />
+        <Body>
+          {loadState === 'loading' ? (
+            <><Skeleton height={86} /><Skeleton height={56} /><Skeleton height={56} /></>
+          ) : (
+            <EmptyState
+              icon="alert"
+              title="Couldn’t load your personal info"
+              subtitle="Check your connection and try again."
+              actionLabel="Try again"
+              onAction={() => { setLoadState('loading'); setAttempt((value) => value + 1); }}
+            />
+          )}
+        </Body>
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -82,6 +111,8 @@ export default function EditPersonal() {
             <Avatar size={78} label={firstName.charAt(0).toUpperCase() || '?'} uri={avatarUrl} />
             <Pressable
               onPress={changePhoto}
+              accessibilityRole="button"
+              accessibilityLabel="Change profile photo"
               style={[styles.avatarEdit, { backgroundColor: t.accent, borderColor: t.surface }]}
             >
               <Ic name="edit" size={12} color={t.onAccent} strokeWidth={2.2} />
@@ -92,20 +123,20 @@ export default function EditPersonal() {
           </Text>
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 10 }}>
+        <AdaptiveRow style={{ gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Field label="First name" value={firstName} onChangeText={setFirstName} />
           </View>
           <View style={{ flex: 1 }}>
             <Field label="Last name" value={lastName} onChangeText={setLastName} />
           </View>
-        </View>
+        </AdaptiveRow>
 
         <Select label="Academic status" value={year} options={ACADEMIC_YEAR_OPTIONS} onChange={setYear} />
         <GraduationYearField year={year} value={expectedYear} onChange={setExpectedYear} term={expectedTerm} onTermChange={setExpectedTerm} />
 
         <SubjectField value={major} onChange={setMajor} />
-        {error ? <Text style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={[styles.error, { color: t.danger }]}>{error}</Text> : null}
 
         <View>
           <Label style={{ fontSize: 13, marginBottom: 8 }}>Campus email</Label>
@@ -117,7 +148,7 @@ export default function EditPersonal() {
         </View>
       </Body>
       <ActionBar>
-        <Button label="Save changes" full onPress={save} />
+        <Button label={saving ? 'Saving…' : 'Save changes'} disabled={saving} full onPress={save} />
       </ActionBar>
     </Screen>
   );

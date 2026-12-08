@@ -3,7 +3,7 @@
 // The choice is persisted to the shared app store so the whole app (tab bar, role-gated
 // screens) reflects the active role.
 import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button, Card, useTheme } from '@noot/ui';
@@ -46,15 +46,24 @@ export default function Role() {
           {ROLES.map((r) => {
             const on = sel === r.id;
             return (
-              <Card key={r.id} selected={on} onPress={() => setSel(r.id)}>
-                <View style={styles.cardHead}>
-                  <Text style={[styles.cardTitle, { color: t.text }]}>{r.title}</Text>
-                  <View style={[styles.radio, { borderColor: on ? t.accent : t.borderStrong, backgroundColor: on ? t.accent : 'transparent' }]}>
-                    {on ? <Text style={{ color: t.onAccent, fontWeight: '700', fontSize: 12 }}>✓</Text> : null}
+              <Pressable
+                key={r.id}
+                accessibilityRole="radio"
+                accessibilityLabel={r.title}
+                accessibilityHint={r.bullets.join('. ')}
+                aria-checked={on}
+                onPress={() => setSel(r.id)}
+              >
+                <Card selected={on}>
+                  <View style={styles.cardHead}>
+                    <Text style={[styles.cardTitle, { color: t.text }]}>{r.title}</Text>
+                    <View style={[styles.radio, { borderColor: on ? t.accent : t.borderStrong, backgroundColor: on ? t.accent : 'transparent' }]}>
+                      {on ? <Text style={{ color: t.onAccent, fontWeight: '700', fontSize: 12 }}>✓</Text> : null}
+                    </View>
                   </View>
-                </View>
-                <Text style={{ color: t.text2, fontSize: 14, marginTop: 8 }}>{r.bullets.join(' · ')}</Text>
-              </Card>
+                  <Text style={{ color: t.text2, fontSize: 14, marginTop: 8 }}>{r.bullets.join(' · ')}</Text>
+                </Card>
+              </Pressable>
             );
           })}
         </View>
@@ -78,8 +87,8 @@ const styles = StyleSheet.create({
   body: { padding: 20, gap: 10 },
   h1: { fontSize: 25 },
   sub: { fontSize: 15, lineHeight: 21 },
-  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  cardTitle: { fontSize: 17, fontWeight: '700' },
+  cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  cardTitle: { flexShrink: 1, fontSize: 17, fontWeight: '700' },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   actionBar: { padding: 20 },
 });

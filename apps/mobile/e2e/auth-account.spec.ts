@@ -1,0 +1,120 @@
+import { expect, test, type Page } from '@playwright/test';
+import { DEV_PASSWORD } from '../../../scripts/_devPassword.mjs';
+import { GUIDELINES_VERSION } from '../lib/guidelines';
+
+const STUDENT = process.env.E2E_STUDENT_EMAIL ?? 'student@crimson.ua.edu';
+
+async function signIn(page: Page) {
+  await page.goto('/signin');
+  await page.getByPlaceholder('yourname@crimson.ua.edu').fill(STUDENT);
+  await page.getByPlaceholder('Your password').fill(DEV_PASSWORD);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/signin/);
+}
+
+test('auth Back works from a direct entry and reset does not duplicate sign-in', async ({ page }) => {
+  await page.goto('/signup');
+  await page.getByRole('button', { name: 'Send verification link' }).click();
+  await expect(page.getByRole('alert').getByText('Enter your full name.')).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByText('Forgot password?', { exact: true }).click();
+  await page.getByText('Back to sign in', { exact: true }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('personal info stays non-editable on load failure and can be retried', async ({ page }) => {
+  await signIn(page);
+  let fail = true;
+  await page.route('**/rest/v1/users?*', (route) =>
+    fail ? route.fulfill({ status: 400, json: { message: 'Fixture: account read unavailable' } }) : route.continue(),
+  );
+  await page.goto('/edit_personal');
+  await expect(page.getByText('Couldn’t load your personal info', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
+  await expect(page.getByText(STUDENT, { exact: true })).toBeVisible();
+});
+
+test('ambassador dashboard distinguishes a failed load from an empty referral list', async ({ page }) => {
+  await signIn(page);
+  let fail = true;
+  await page.route('**/rest/v1/rpc/my_invites', (route) =>
+    fail ? route.fulfill({ status: 400, json: { message: 'Fixture: referrals unavailable' } }) : route.fulfill({ json: [] }),
+  );
+  await page.goto('/ambassador_home');
+  await expect(page.getByText('Balance unavailable', { exact: true })).toBeVisible();
+  await expect(page.getByText('No invites yet', { exact: true })).toHaveCount(0);
+
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('No invites yet', { exact: true })).toBeVisible();
+});
+
+test('onboarding announces which role is selected', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/role');
+  await expect(page.getByRole('radio', { name: "I'm a student" })).toBeChecked();
+  const tutor = page.getByRole('radio', { name: 'I want to tutor' });
+  await tutor.click();
+  await expect(tutor).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Continue as Tutor' })).toBeVisible();
+});
+
+test('admin hub offers retry instead of showing failed queues or calendar as empty', async ({ page }) => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const email = 'admin-fixture@crimson.ua.edu';
+  const user = { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} };
+  const now = new Date().toISOString();
+  const tokenPart = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const accessToken = [
+    tokenPart({ alg: 'HS256', typ: 'JWT' }),
+    tokenPart({ sub: id, aal: 'aal2', exp: Math.floor(Date.now() / 1000) + 3600 }),
+    'fixture',
+  ].join('.');
+  let fail = true;
+  await page.route('**/auth/v1/**', (route) => {
+    if (new URL(route.request().url()).pathname.endsWith('/token')) {
+      return route.fulfill({ json: { access_token: accessToken, refresh_token: 'fixture', token_type: 'bearer', expires_in: 3600, user } });
+    }
+    return route.fulfill({ json: user });
+  });
+  await page.route('**/rest/v1/**', (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith('/users')) {
+      return route.fulfill({ json: [{
+        id, email, first_name: 'Admin', user_roles: [{ role: 'admin' }], active_role: 'student',
+        status: 'active', date_of_birth: '2000-01-01', terms_accepted_at: now,
+        guidelines_accepted_at: now, guidelines_version: GUIDELINES_VERSION,
+      }] });
+    }
+    if (fail && (path.endsWith('/content_reports') || (path.endsWith('/bookings') && request.method() === 'GET'))) {
+      return route.fulfill({ status: 400, json: { message: 'Fixture: dashboard read unavailable' } });
+    }
+    if (request.method() === 'HEAD') return route.fulfill({ headers: { 'content-range': '*/0' } });
+    return route.fulfill({ json: [] });
+  });
+
+  await page.goto('/signin');
+  await page.getByPlaceholder('yourname@crimson.ua.edu').fill(email);
+  await page.getByPlaceholder('Your password').fill('fixture-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page).not.toHaveURL(/\/signin/);
+  await page.goto('/admin_home');
+  await expect(page.getByText('Couldn’t load queue counts.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Couldn’t load upcoming events', { exact: true })).toBeVisible();
+  await expect(page.getByText('Nothing else scheduled', { exact: true })).toHaveCount(0);
+
+  fail = false;
+  await page.getByRole('button', { name: 'Retry queues' }).click();
+  await expect(page.getByText('Nothing else scheduled', { exact: true })).toBeVisible();
+  await expect(page.getByText('All caught up', { exact: true }).first()).toBeVisible();
+});

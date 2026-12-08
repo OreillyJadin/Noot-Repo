@@ -7,7 +7,7 @@
 // Graceful fallback: if the device has no enrolled biometrics, we don't show a
 // dead-end — we skip straight to the next onboarding step.
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button, HeroIcon, useTheme } from '@noot/ui';
@@ -57,19 +57,19 @@ export default function EnableFaceId() {
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: t.bg }]}>
-      <View style={styles.body}>
+      <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.hero}>
           <HeroIcon name="lock" size={64} />
           <Text style={[styles.h1, { color: t.text, fontFamily: t.headingFont }]}>Turn on {label}?</Text>
           <Text style={[styles.sub, { color: t.text2 }]}>
-            Sign in faster next time without typing your password. You can change this later in Settings.
+            Sign in faster next time without typing your password.
           </Text>
         </View>
         <View style={styles.actions}>
           <Button label={busy ? 'Enabling…' : `Enable ${label}`} disabled={busy} onPress={enable} />
           <Button label="Not now" kind="secondary" disabled={busy} onPress={skip} />
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -77,7 +77,7 @@ export default function EnableFaceId() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
-  body: { flex: 1, padding: 24, justifyContent: 'space-between' },
+  body: { flexGrow: 1, padding: 24, justifyContent: 'space-between', gap: 24 },
   hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 },
   h1: { fontSize: 26, textAlign: 'center' },
   sub: { fontSize: 15, lineHeight: 21, textAlign: 'center', maxWidth: 320 },

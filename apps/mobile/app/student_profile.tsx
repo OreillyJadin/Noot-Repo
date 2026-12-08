@@ -17,6 +17,7 @@ import {
   NavTop,
   Body,
   ActionBar,
+  AdaptiveRow,
   Button,
   Field,
   Select,
@@ -71,6 +72,7 @@ export default function StudentProfile() {
   const [major, setMajor] = useState('');
   const [courses, setCourses] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Prefill the editable fields once the signed-in user loads (returning user
   // sees their own data). Falls back to empty strings before load / no session.
@@ -104,6 +106,7 @@ export default function StudentProfile() {
       return;
     }
     setError(null);
+    setSaving(true);
     try {
       await api.profile.updatePersonal({
         firstName: firstName.trim(),
@@ -124,6 +127,8 @@ export default function StudentProfile() {
       }
     } catch {
       Alert.alert('Could not save', 'Please sign in and try again.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -138,14 +143,14 @@ export default function StudentProfile() {
         <ProgressDots total={3} current={3} style={{ marginBottom: 22 }} />
 
         <Eyebrow style={{ color: t.text3 }}>Required</Eyebrow>
-        <View style={styles.nameRow}>
+        <AdaptiveRow style={styles.nameRow}>
           <View style={styles.flex1}>
             <Field label="First name" value={firstName} onChangeText={setFirstName} />
           </View>
           <View style={styles.flex1}>
             <Field label="Last name" value={lastName} onChangeText={setLastName} />
           </View>
-        </View>
+        </AdaptiveRow>
 
         <View style={styles.mt14}>
           <Select label="Academic status" value={year} options={ACADEMIC_YEAR_OPTIONS} onChange={setYear} />
@@ -178,7 +183,7 @@ export default function StudentProfile() {
         </Text>
       </Body>
       <ActionBar>
-        <Button label="Complete profile" kind="primary" full iconRight="chevron" onPress={complete} />
+        <Button label={saving ? 'Saving…' : 'Complete profile'} kind="primary" full iconRight="chevron" disabled={saving} onPress={complete} />
       </ActionBar>
     </Screen>
   );
@@ -186,7 +191,7 @@ export default function StudentProfile() {
 
 const styles = StyleSheet.create({
   stepLabel: { fontSize: 13, fontWeight: '600' },
-  nameRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  nameRow: { gap: 10, marginTop: 10 },
   flex1: { flex: 1 },
   mt14: { marginTop: 14 },
   divider: { marginTop: 22, marginBottom: 16 },

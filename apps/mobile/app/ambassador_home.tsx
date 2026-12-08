@@ -24,6 +24,7 @@ export default function AmbassadorHome() {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const { active, onTab } = useTabNav({ scrollRef });
 
@@ -35,8 +36,9 @@ export default function AmbassadorHome() {
         setBalance(b);
         setInvites(i);
         setMilestones(m);
+        setFailed(false);
       })
-      .catch(() => {})
+      .catch(() => { if (alive) setFailed(true); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   }, [reloadKey]);
@@ -58,9 +60,11 @@ export default function AmbassadorHome() {
         {/* earnings summary */}
         <View style={[styles.summary, { backgroundColor: t.accent }]}>
           <Text style={[styles.summaryLabel, { color: t.onAccent }]}>Noot credit</Text>
-          <Text style={[styles.summaryValue, { color: t.onAccent }]}>{loading ? '—' : dollars(balance)}</Text>
+          <Text style={[styles.summaryValue, { color: t.onAccent }]}>{loading || failed ? '—' : dollars(balance)}</Text>
           <Text style={[styles.summarySub, { color: t.onAccent }]}>
-            {loading
+            {failed
+              ? 'Balance unavailable'
+              : loading
               ? ' '
               : `${invites.length} invited · ${completed} completed a session` +
                 (nextGoal ? ` · next bonus at ${nextGoal.threshold}` : '')}
@@ -90,6 +94,14 @@ export default function AmbassadorHome() {
             <Skeleton height={64} radius={16} />
             <Skeleton height={64} radius={16} />
           </View>
+        ) : failed ? (
+          <EmptyState
+            icon="alert"
+            title="Couldn’t load your referrals"
+            subtitle="Check your connection and try again."
+            actionLabel="Try again"
+            onAction={() => { setFailed(false); setLoading(true); void onRefresh(); }}
+          />
         ) : invites.length === 0 ? (
           <EmptyState
             icon="gift"
