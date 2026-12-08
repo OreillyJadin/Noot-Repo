@@ -290,7 +290,7 @@ export default function TutorCalendar() {
         <View style={styles.summaryRow}>
           <Text style={[styles.summaryText, { color: t.text3 }]}>
             <Text style={[styles.summaryStrong, { color: t.text }]}>{stats.b}</Text> booked ·{' '}
-            <Text style={[styles.summaryStrong, { color: t.text }]}>{(stats.o * CAL_SLOT_MINUTES) / 60}</Text> hr open this week
+            <Text style={[styles.summaryStrong, { color: t.text }]}>{(stats.o * CAL_SLOT_MINUTES) / 60}</Text> hr available this week
           </Text>
           <Text onPress={editAvailability} style={[styles.copyLink, { color: t.accent }]}>
             Edit availability
@@ -377,7 +377,7 @@ export default function TutorCalendar() {
                     <View style={styles.openSlotLeft}>
                       <View style={[styles.dotSm, { backgroundColor: isOpen ? t.good : t.borderStrong }]} />
                       <Text style={[styles.openSlotLabel, { color: isOpen ? t.accent : t.text3 }]}>
-                        {isOpen ? 'Open for booking' : 'Closed'}
+                        {isOpen ? 'Available' : 'Closed'}
                       </Text>
                     </View>
                     <Text style={[styles.openSlotHint, { color: t.text3 }]}>
@@ -395,7 +395,7 @@ export default function TutorCalendar() {
             <Ic name="bolt" size={14} color={t.accent} strokeWidth={1.8} />
           </View>
           <Text style={[styles.footnoteText, { color: t.text3 }]}>
-            Open times are instantly bookable by students. Booked sessions can be rescheduled from their detail view.
+            Students can book sessions that start on the hour inside your available times. Booked sessions can be rescheduled from their detail view.
           </Text>
         </View>
       </Body>
