@@ -2,7 +2,7 @@
 // /auth-callback with a `flow=recovery` marker, which the callback uses to route the
 // user into the set-password step (reset mode) rather than sign-up onboarding.
 import React, { useState } from 'react';
-import { Text, StyleSheet, Platform } from 'react-native';
+import { Text, Pressable, StyleSheet, Platform } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -87,9 +87,9 @@ export default function ForgotPassword() {
             </Text>
           </>
         )}
-        <Text onPress={() => router.dismissTo('/signin')} style={[styles.link, { color: t.accent }]}>
-          Back to sign in
-        </Text>
+        <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/signin')}>
+          <Text style={[styles.link, { color: t.accent }]}>Back to sign in</Text>
+        </Pressable>
       </KeyboardAwareScrollView>
     </SafeAreaView>
   );

@@ -21,7 +21,7 @@ test('auth Back works from a direct entry and reset does not duplicate sign-in',
 
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByText('Forgot password?', { exact: true }).click();
-  await page.getByText('Back to sign in', { exact: true }).click();
+  await page.getByRole('button', { name: 'Back to sign in', exact: true }).press('Enter');
   await expect(page).toHaveURL(/\/signin$/);
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page).toHaveURL(/\/$/);
