@@ -36,6 +36,8 @@ interface CalSession {
   len: string;
 }
 
+const EMPTY_SESSIONS: Readonly<Record<string, CalSession>> = {};
+
 // Duration minutes -> friendly length label.
 function lenLabel(min: number): string {
   if (min % 60 === 0) return `${min / 60} hr`;
@@ -152,7 +154,7 @@ export default function TutorCalendar() {
   const blocked = (dayIndex: number, time: string) => interviewDay === dayIndex && interviewSlots.has(time);
 
   const days = DAYS.slice(week * 7, week * 7 + 7);
-  const sessions = sessionsByDay[day] || {};
+  const sessions = sessionsByDay[day] ?? EMPTY_SESSIONS;
   const openSet = open[day] || new Set<string>();
   const dayObj = DAYS.find((d) => d.i === day) || DAYS[0]!;
 
