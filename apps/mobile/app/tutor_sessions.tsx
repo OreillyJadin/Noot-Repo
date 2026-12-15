@@ -267,10 +267,10 @@ export default function TutorSessions() {
               {shownRows.map((r) => (
                 <View key={r.id} style={styles.sessionRow}>
                   <Pressable
-                    disabled={r.status !== 'confirmed' || tab === 'live'}
+                    disabled={r.status !== 'confirmed'}
                     onPress={() => openDetail(r)}
-                    accessibilityRole={r.status === 'confirmed' && tab !== 'live' ? 'button' : undefined}
-                    accessibilityLabel={r.status === 'confirmed' && tab !== 'live' ? `${r.name}, ${r.course}, ${r.when}. View session details` : undefined}
+                    accessibilityRole={r.status === 'confirmed' ? 'button' : undefined}
+                    accessibilityLabel={r.status === 'confirmed' ? `${r.name}, ${r.course}, ${r.when}. View session details` : undefined}
                     style={({ pressed }) => [styles.sessionContent, { backgroundColor: pressed ? t.surface2 : 'transparent' }]}
                   >
                     <View style={styles.upcomingRow}>
