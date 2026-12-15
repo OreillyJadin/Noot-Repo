@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { videoJoinState } from '../lib/videoSession.ts';
+import { formatComputerSharePayload, videoJoinState } from '../lib/videoSession.ts';
 import { tutorSessionDrafts } from '../lib/sessionDrafts.ts';
 
 const start = Date.parse('2026-11-15T18:00:00Z');
@@ -54,4 +54,35 @@ test('browser join uses core, shows friendly errors, and refreshes readiness', (
   assert.match(code, /disabled=\{busy \|\| \(!loadFailed && !state\.enabled\)\}/);
   assert.match(code, /setInterval\(refresh, 30_000\)/);
   assert.doesNotMatch(code, /@supabase/);
+});
+
+test('computer share payload includes branded instructions and the uppercase meeting code', () => {
+  const url = 'https://noot.daily.co/noot-abcd1234?t=test-token';
+  const { title, subject, message } = formatComputerSharePayload(url, booking.dailyRoomName);
+  assert.equal(title, 'Noot — Computer Screen-Share Link');
+  assert.equal(subject, 'Your Noot computer screen-share link');
+  assert.match(message, /^Noot — Computer Screen-Share Access\n/);
+  assert.match(message, /open this private link on your computer to join your Noot tutoring session and share your screen/i);
+  assert.match(message, /mic and camera start off to avoid echo/);
+  assert.ok(message.split('\n').includes(url));
+  assert.match(message, /^Meeting code: NOOT-ABCD1234$/m);
+  assert.match(message, /private to your Noot account and expires shortly after the session ends\. Do not forward it\./);
+  assert.match(message, /— Noot \(trynoot\.com\)$/);
+});
+
+test('computer share payload omits the meeting code when the room name is missing', () => {
+  const url = 'https://noot.daily.co/noot-abcd1234?t=test-token';
+  for (const roomName of [undefined, null, '']) {
+    const { message } = formatComputerSharePayload(url, roomName);
+    assert.ok(message.split('\n').includes(url));
+    assert.doesNotMatch(message, /Meeting code:/);
+  }
+});
+
+test('computer share uses the directive and passes branded content to the native share sheet', () => {
+  const code = readFileSync(new URL('../lib/JoinVideoButton.tsx', import.meta.url), 'utf8');
+  assert.ok(code.includes('label="Want to share your screen? Click here to forward a computer access link."'));
+  assert.match(code, /formatComputerSharePayload\(url, booking\?\.dailyRoomName\)/);
+  assert.match(code, /Share\.share\(\{ title, message \}, \{ subject \}\)/);
+  assert.match(code, /expires shortly after the session ends/);
 });
