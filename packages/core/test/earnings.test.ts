@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { studentPaidAmount, tutorEarnedAmount } from '../src/earnings.ts';
+import { studentPaidAmount, tutorEarnedAmount, tutorSessionQuote } from '../src/earnings.ts';
+
+test('approved extra time increases the tutor preview without lowering the hourly rate', () => {
+  assert.deepEqual(tutorSessionQuote(75, 40, 33, [{ minutes: 15, payoutCents: 825 }]), {
+    durationMinutes: 75, gross: 50, payout: 41.25, rate: 40,
+  });
+});
 
 test('completed bookings earn the full tutor payout', () => {
   assert.equal(tutorEarnedAmount({

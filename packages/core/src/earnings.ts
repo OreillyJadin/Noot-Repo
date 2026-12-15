@@ -2,6 +2,18 @@ import type { Booking } from './models';
 
 type RefundInput = Pick<Booking, 'status' | 'refundStatus' | 'refundPercent' | 'price' | 'studentFee' | 'creditApplied' | 'refundedCents' | 'extensionPayments'>;
 
+export function tutorSessionQuote(
+  durationMinutes: number, price: number, tutorPayoutAmount: number,
+  extensions: { minutes: number; payoutCents: number }[],
+) {
+  const originalMinutes = durationMinutes - extensions.reduce((sum, extension) => sum + extension.minutes, 0);
+  const priceCents = Math.round(price * 100);
+  const grossCents = priceCents + extensions.reduce((sum, extension) =>
+    sum + Math.round(priceCents * extension.minutes / originalMinutes), 0);
+  const payoutCents = Math.round(tutorPayoutAmount * 100) + extensions.reduce((sum, extension) => sum + extension.payoutCents, 0);
+  return { durationMinutes, gross: grossCents / 100, payout: payoutCents / 100, rate: price * 60 / originalMinutes };
+}
+
 function chargedCents(b: Pick<Booking, 'price' | 'studentFee' | 'creditApplied'>): number {
   return Math.max(0, Math.round(b.price * 100) + Math.round(b.studentFee * 100) - Math.round(b.creditApplied * 100));
 }

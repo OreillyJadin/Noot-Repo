@@ -3,10 +3,10 @@
 // (backend TODO), and a reschedule/cancel affordance. The prototype's <BottomSheet>
 // doesn't exist in @noot/ui, so the "Need to reschedule or cancel?" sheet is built
 // locally with RN's <Modal>, preserving the same copy and two choices.
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Modal, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Screen, NavTop, Body, Card, Avatar, Divider, Eyebrow, Button, Ic, ListSection, ListRow, StatusDot, useTheme } from '@noot/ui';
 import { api, feeRateFor } from '@noot/core';
 import { useMe } from '../lib/useMe';
@@ -18,9 +18,11 @@ import { formatSessionTime } from '../lib/formatSessionTime';
 import { JoinVideoButton } from '../lib/JoinVideoButton';
 
 
-function sessionFacts(booking: BookingDraft, scheduledAt: string, tutor: Tutor, gradesVerified: boolean) {
+type TutorQuote = Awaited<ReturnType<typeof api.bookings.tutorQuote>>;
+
+function sessionFacts(booking: BookingDraft, scheduledAt: string, tutor: Tutor, gradesVerified: boolean, quote?: TutorQuote) {
   const [day, time] = formatSessionTime(scheduledAt).split(' · ');
-  const lengthMin = booking.lengthMin ?? 60;
+  const lengthMin = quote?.durationMinutes ?? booking.lengthMin ?? 60;
   const lengthHours = lengthMin / 60;
   const lenLabel = lengthMin === 30 ? '30 min' : `${lengthHours} hr`;
   const location = booking.location ?? '';
@@ -32,11 +34,11 @@ function sessionFacts(booking: BookingDraft, scheduledAt: string, tutor: Tutor, 
   const booked = booking.price != null;
   const previewRate = courseMatch?.[2] ?? 0;
   const previewFeeRate = feeRateFor(gradesVerified && !courseMatch?.[4]);
-  const gross = booked ? booking.price! : previewRate * lengthHours;
-  const payout = booking.tutorPayoutAmount ?? gross - gross * previewFeeRate;
+  const gross = quote?.gross ?? (booked ? booking.price! : previewRate * lengthHours);
+  const payout = quote?.payout ?? booking.tutorPayoutAmount ?? gross - gross * previewFeeRate;
   const fee = gross - payout;
-  const feeRate = booked ? (gross > 0 ? fee / gross : 0) : previewFeeRate;
-  const rate = booked ? gross / lengthHours : previewRate;
+  const feeRate = quote || booked ? (gross > 0 ? fee / gross : 0) : previewFeeRate;
+  const rate = quote?.rate ?? (booked ? gross / lengthHours : previewRate);
   const online = booking.sessionType === 'video';
   return { day: day!, time: time!, lengthHours, lenLabel, location, course, rate, feeRate, gross, fee, payout, online };
 }
@@ -51,6 +53,16 @@ export default function TB2() {
   // own profile for the rates. (It used to take the first search result — always some other
   // tutor, since search excludes you — and show their rates as your earnings.)
   const [moreOpen, setMoreOpen] = useState(false);
+  const [quote, setQuote] = useState<{ id: string; data: TutorQuote | null }>();
+  const bookingId = booking.bookingId;
+  useFocusEffect(useCallback(() => {
+    if (!bookingId) return;
+    let active = true;
+    api.bookings.tutorQuote(bookingId)
+      .then((data) => { if (active) setQuote({ id: bookingId, data }); })
+      .catch(() => { if (active) setQuote({ id: bookingId, data: null }); });
+    return () => { active = false; };
+  }, [bookingId]));
   const { me, gradesVerified } = useMe();
   const meId = me?.id;
   useEffect(() => {
@@ -75,7 +87,8 @@ export default function TB2() {
   const tutor = booking.tutor;
   if (!tutor || !booking.scheduledAt) return <NoSession />;
   // Fee follows the course's verification status: 17.5% verified, 32.5% otherwise.
-  const f = sessionFacts(booking, booking.scheduledAt, tutor, gradesVerified);
+  const currentQuote = quote?.id === bookingId ? quote?.data : undefined;
+  const f = sessionFacts(booking, booking.scheduledAt, tutor, gradesVerified, currentQuote ?? undefined);
 
   return (
     <Screen>
@@ -159,28 +172,36 @@ export default function TB2() {
         ) : null}
 
         {/* earnings preview */}
-        <Card style={{ marginTop: 12, padding: 16 }}>
-          <Eyebrow style={{ color: t.text3, marginBottom: 12 }}>Earnings preview</Eyebrow>
-          <View style={styles.earnRow}>
-            <Text style={{ fontSize: 14, color: t.text2 }}>{f.gross === 0 ? `${f.lenLabel} · admin booking` : `${f.lenLabel} × $${f.rate.toFixed(2).replace(/\.00$/, '')}/hr`}</Text>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: t.text }}>${f.gross.toFixed(2)}</Text>
-          </View>
-          <View style={[styles.earnRow, { marginTop: 10 }]}>
-            <Text style={{ fontSize: 14, color: t.text2 }}>Noot service fee ({+(f.feeRate * 100).toFixed(1)}%)</Text>
-            <Text style={{ fontSize: 14, fontWeight: '600', color: t.text2 }}>−${f.fee.toFixed(2)}</Text>
-          </View>
-          <Divider style={{ marginVertical: 13 }} />
-          <View style={styles.earnRow}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: t.text }}>You earn</Text>
-            <Text style={{ fontSize: 22, fontWeight: '800', color: t.good }}>${f.payout.toFixed(2)}</Text>
-          </View>
-          <View style={styles.lockRow}>
-            <Ic name="lock" size={13} color={t.text3} strokeWidth={1.8} />
-            <Text style={{ fontSize: 12, color: t.text3 }}>
-              {f.gross === 0 ? 'Admin booking — nothing is charged and there is no payout for this session.' : 'Paid out to your Stripe account after the session.'}
+        {bookingId && !currentQuote ? (
+          <Card style={{ marginTop: 12, padding: 16 }}>
+            <Text style={{ color: t.text2 }}>
+              {currentQuote === null ? 'Earnings preview unavailable.' : 'Loading earnings preview…'}
             </Text>
-          </View>
-        </Card>
+          </Card>
+        ) : (
+          <Card style={{ marginTop: 12, padding: 16 }}>
+            <Eyebrow style={{ color: t.text3, marginBottom: 12 }}>Earnings preview</Eyebrow>
+            <View style={styles.earnRow}>
+              <Text style={{ fontSize: 14, color: t.text2 }}>{f.gross === 0 ? `${f.lenLabel} · admin booking` : `${f.lenLabel} × $${f.rate.toFixed(2).replace(/\.00$/, '')}/hr`}</Text>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: t.text }}>${f.gross.toFixed(2)}</Text>
+            </View>
+            <View style={[styles.earnRow, { marginTop: 10 }]}>
+              <Text style={{ fontSize: 14, color: t.text2 }}>Noot service fee ({+(f.feeRate * 100).toFixed(1)}%)</Text>
+              <Text style={{ fontSize: 14, fontWeight: '600', color: t.text2 }}>−${f.fee.toFixed(2)}</Text>
+            </View>
+            <Divider style={{ marginVertical: 13 }} />
+            <View style={styles.earnRow}>
+              <Text style={{ fontSize: 16, fontWeight: '700', color: t.text }}>You earn</Text>
+              <Text style={{ fontSize: 22, fontWeight: '800', color: t.good }}>${f.payout.toFixed(2)}</Text>
+            </View>
+            <View style={styles.lockRow}>
+              <Ic name="lock" size={13} color={t.text3} strokeWidth={1.8} />
+              <Text style={{ fontSize: 12, color: t.text3 }}>
+                {f.gross === 0 ? 'Admin booking — nothing is charged and there is no payout for this session.' : 'Paid out to your Stripe account after the session.'}
+              </Text>
+            </View>
+          </Card>
+        )}
 
         {/* primary CTA. "Add to calendar" was removed: it only showed a success alert,
             with no expo-calendar integration behind it (APP_REVIEW_TICKETS.md T21). */}

@@ -8,7 +8,7 @@
 //   • Trust-sensitive writes (create booking, capture payment, approve tutor, moderate
 //     review, award bonus) are NOT here — they're Edge Functions (service role). See §5.
 import { MIN_HOURLY_RATE } from '../pricing';
-import { tutorEarnedAmount } from '../earnings';
+import { tutorEarnedAmount, tutorSessionQuote } from '../earnings';
 import { SESSION_LOOKBACK_MS, isUpcomingSession, isPastSession } from '../sessionTiming';
 import { getSupabase } from '../supabase';
 import { notifyUserChanged } from '../changes';
@@ -2454,6 +2454,15 @@ export const api = {
         .select('duration_minutes,session_extensions(minutes)').eq('id', id).single();
       if (error) throw error;
       return data.duration_minutes - data.session_extensions.reduce((total, row) => total + row.minutes, 0);
+    },
+
+    async tutorQuote(id: string): Promise<ReturnType<typeof tutorSessionQuote>> {
+      await requireUid();
+      const { data, error } = await getSupabase().from('bookings')
+        .select('duration_minutes,price,tutor_payout_amount,session_extensions(minutes,payout_cents)').eq('id', id).single();
+      if (error) throw error;
+      return tutorSessionQuote(data.duration_minutes, num(data.price), num(data.tutor_payout_amount),
+        data.session_extensions.map((row) => ({ minutes: row.minutes, payoutCents: row.payout_cents })));
     },
 
     async getSeries(id: string): Promise<{
