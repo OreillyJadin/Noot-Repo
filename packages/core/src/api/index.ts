@@ -2386,6 +2386,18 @@ export const api = {
 
   // --- bookings (trust-sensitive writes → Edge Functions, see ARCHITECTURE.md §5) ---
   bookings: {
+    async hasPreviousWithTutor(tutorId: string): Promise<boolean> {
+      const studentId = await requireUid();
+      const { data, error } = await getSupabase()
+        .from('bookings')
+        .select('id')
+        .eq('student_id', studentId)
+        .eq('tutor_id', tutorId)
+        .limit(1);
+      if (error) throw error;
+      return !!data?.length;
+    },
+
     joinVideo(bookingId: string, opts?: { device?: 'phone' | 'computer' }): Promise<{ url: string }> {
       return invokeFn('join-video-session', { bookingId, ...(opts ?? {}) });
     },
