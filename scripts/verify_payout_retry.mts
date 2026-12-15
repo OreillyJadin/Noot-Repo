@@ -117,6 +117,19 @@ try {
   cancelStripe.control.failFunding = '';
   cancelStripe.expireKeys();
   clock = new Date(clock.getTime() + 2 * 3600_000);
+  const inactiveTutor = await user('tutor');
+  await run(svc.from('users').update({ status: 'suspended' }).eq('id', inactiveTutor));
+  const inactiveCancellations = await run(svc.from('bookings').insert(Array.from({ length: 25 }, (_, i) => ({
+    student_id: student, tutor_id: inactiveTutor, status: 'cancelled', subject: 'CS 100',
+    scheduled_at: new Date(Date.now() + (i + 5) * 3600_000).toISOString(), duration_minutes: 60,
+    price: 20, platform_fee: 2, tutor_payout_amount: 18, session_type: 'in_person',
+    stripe_payment_intent_id: `pi_test_inactive_tutor_${i}`,
+    cancellation_deadline: new Date(Date.now() + (i - 7) * 3600_000).toISOString(),
+    cancelled_at: new Date(Date.now() - 3600_000).toISOString(), cancelled_by_role: 'student',
+    cancelled_from_status: 'confirmed', refund_percent: 50, refund_status: 'refunded',
+    payout_failed_at: new Date(Date.now() - 3600_000).toISOString(),
+  }))).select('id'));
+  bookings.push(...inactiveCancellations.map(b => b.id));
   await Promise.all([scheduledCancel(), scheduledCancel()]);
   const cancelled = await read(cancellation.id);
   check('concurrent late-cancel retries reconcile after key expiry and transfer only the missing retained share',

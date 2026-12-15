@@ -132,8 +132,9 @@ export async function autoCompleteBookings(
   if (retryError) return { status: 500, body: { error: 'Could not load payout retries' } };
 
   const { data: cancellationRetries, error: cancellationRetryError } = await db.from('bookings')
-    .select('id, tutor_id')
+    .select('id, tutor_id, tutor:users!bookings_tutor_id_fkey!inner(id)')
     .eq('status', 'cancelled').eq('dispute_status', 'none')
+    .eq('tutor.status', 'active').is('tutor.deleted_at', null)
     .eq('cancelled_from_status', 'confirmed').eq('cancelled_by_role', 'student')
     .lt('payout_failed_at', retryBefore).lt('refund_percent', 100).gt('tutor_payout_amount', 0)
     .like('stripe_payment_intent_id', 'pi_%')
