@@ -20,11 +20,12 @@ import {
   useTheme,
   type IconName,
 } from '@noot/ui';
-import { campusInstant, addCampusDays, MIN_BOOKING_LEAD_HOURS, api, type BusyTime, type TutorAvailability, type TutoringLocation } from '@noot/core';
+import { campusInstant, addCampusDays, tryCampusSlotISO, MIN_BOOKING_LEAD_HOURS, api, type BusyTime, type TutorAvailability, type TutoringLocation } from '@noot/core';
 import { useApp } from '../lib/store';
 import { useMe, firstName } from '../lib/useMe';
 import { BOOKABLE_DAYS, MONTHS } from '../lib/data';
 import { bookedSlots, slotsFromWindows } from '../lib/availability';
+import { bookingMessageTemplate } from '../lib/bookingMessage';
 import { defaultMeetingSpot, meetingSpotSections, OTHER_SPOT } from '../lib/meetingSpots';
 import { NoSession } from '../lib/NoSession';
 import { VerifiedBadge } from '../lib/VerifiedBadge';
@@ -45,24 +46,9 @@ const FOCUS_TAGS: [string, IconName][] = [
   ['Resume', 'doc'],
   ['Advising', 'user'],
 ];
-// Not offered for now; kept (with their intro templates below) so they can come back.
+// Not offered for now; kept (with their intro templates) so they can come back.
 const HIDDEN_FOCUS_TAGS = new Set(['Resume', 'Advising']);
 const VISIBLE_FOCUS_TAGS = FOCUS_TAGS.filter(([label]) => !HIDDEN_FOCUS_TAGS.has(label));
-
-function focusMessage(tag: string | null, course: string, me = 'there'): string {
-  switch (tag) {
-    case 'Finish HW':
-      return `Hey, I'm ${me}! I look forward to going over my homework for ${course} with you.`;
-    case 'Exam Study':
-      return `Hey, I'm ${me}! I'd love your help preparing for an upcoming ${course} exam — hoping to feel solid on the key topics.`;
-    case 'Resume':
-      return `Hey, I'm ${me}! I'd like help polishing my resume and getting some feedback. Looking forward to it!`;
-    case 'Advising':
-      return `Hey, I'm ${me}! I'm looking for some advising and guidance around ${course}. Excited to chat.`;
-    default:
-      return `Hey, I'm ${me}! Looking forward to working through ${course} with you.`;
-  }
-}
 
 // Grades are verified per tutor (grades_verified_at); 0048 locks every course grade once set.
 function gradeLabel(grade: string, verified: boolean): string {
@@ -72,7 +58,7 @@ function gradeLabel(grade: string, verified: boolean): string {
 export default function B3() {
   const { booking } = useApp();
   if (!booking.tutor) return <NoSession />;
-  return <B3Inner />;
+  return <B3Inner key={booking.tutor.id} />;
 }
 
 function B3Inner() {
@@ -111,8 +97,11 @@ function B3Inner() {
     // A draft carried over from an older booking may hold a focus that is no longer offered.
     booking.tag && !HIDDEN_FOCUS_TAGS.has(booking.tag) ? booking.tag : null,
   );
-  const [msg, setMsg] = useState(booking.message ?? '');
-  const [msgEdited, setMsgEdited] = useState(!!booking.message);
+  const [customMessage, setCustomMessage] = useState<string | null>(
+    booking.messageEdited ? booking.message ?? null : null,
+  );
+  const [bookingHistory, setBookingHistory] = useState<boolean | 'error' | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const tutorFirst = tutor.name.split(' ')[0];
 
   const [sessionType, setSessionType] = useState<'in_person' | 'video'>(booking.sessionType ?? 'in_person');
@@ -127,6 +116,14 @@ function B3Inner() {
       to: campusInstant(addCampusDays({ year: last.year, month: MONTHS.indexOf(last.month) + 1, day: last.dom }, 1)),
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.bookings.hasPreviousWithTutor(tutor.id)
+      .then((hasPrevious) => { if (active) setBookingHistory(hasPrevious); })
+      .catch(() => { if (active) setBookingHistory('error'); });
+    return () => { active = false; };
+  }, [tutor.id, historyAttempt]);
 
   // Load the tutor's real weekly availability.
   useEffect(() => {
@@ -187,19 +184,10 @@ function B3Inner() {
     if (!slots[day]?.includes(slot) || booked[day]?.has(slot)) setSlot(null);
   }, [booked, busyLoading, day, slot, slots, slotsLoading]);
 
-  // Pick a focus -> auto-fill the intro message (unless the student already typed their own).
   const pickTag = (newTag: string) => {
     setTag(newTag);
-    if (!msgEdited || msg.trim() === '') {
-      setMsg(focusMessage(newTag, course, studentFirst));
-      setMsgEdited(false);
-    }
+    if (customMessage?.trim() === '') setCustomMessage(null);
   };
-  // Keep an un-edited template in sync if the course changes after a tag is picked.
-  useEffect(() => {
-    if (tag && !msgEdited) setMsg(focusMessage(tag, course, studentFirst));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [course]);
 
   const courseEntry = tutor.courses.find((c) => c[0] === course) ?? tutor.courses[0]!;
   const rate = courseEntry[2];
@@ -207,8 +195,20 @@ function B3Inner() {
   const daySlots = slots[day] ?? [];
   const dayBooked = booked[day] ?? new Set<string>();
   const fullyBooked = daySlots.length > 0 && daySlots.every((s) => dayBooked.has(s));
-  const ready = !!slot && !!tag && (sessionType === 'video' || !!spot) && msg.trim().length > 0;
   const dayObj = BOOKABLE_DAYS.find((d) => d.i === day) ?? BOOKABLE_DAYS[0]!;
+  const scheduledAt = slot ? tryCampusSlotISO({
+    year: dayObj.year, month: MONTHS.indexOf(dayObj.month) + 1, day: dayObj.dom,
+  }, slot) : undefined;
+  const template = bookingMessageTemplate(
+    tag, course, studentFirst, bookingHistory === 'error' ? null : bookingHistory, scheduledAt,
+  );
+  const msg = customMessage ?? template;
+  const ready = !!slot && !!tag && (sessionType === 'video' || !!spot) && msg.trim().length > 0;
+  const messageHint = !tag ? 'Required'
+    : bookingHistory === 'error' ? 'Couldn’t draft a message. Write your own or try again.'
+    : bookingHistory === null ? 'Checking booking history…'
+    : bookingHistory && !scheduledAt ? 'Pick a time to draft your message'
+    : 'Auto-drafted — edit it to make it yours';
 
   const continueToPayment = () => {
     if (!ready) return;
@@ -222,6 +222,7 @@ function B3Inner() {
       sessionType,
       tag: tag ?? undefined,
       message: msg.trim(),
+      messageEdited: customMessage !== null,
     });
     router.push('/b4');
   };
@@ -279,7 +280,7 @@ function B3Inner() {
           </View>
           {!tag ? (
             <Text style={{ fontSize: 12, color: t.text3, marginTop: 9 }}>
-              Pick one so {tutorFirst} can prep — we&apos;ll draft your intro message.
+              Pick one so {tutorFirst} can prep — we&apos;ll draft your message.
             </Text>
           ) : null}
         </FieldBlock>
@@ -414,11 +415,9 @@ function B3Inner() {
 
         <FieldBlock label={`Message to ${tutorFirst}`}>
           <TextInput
+            accessibilityLabel={`Message to ${tutorFirst}`}
             value={msg}
-            onChangeText={(v) => {
-              setMsg(v);
-              setMsgEdited(true);
-            }}
+            onChangeText={setCustomMessage}
             placeholder={tag ? '' : "Pick a session focus above and we'll draft this for you…"}
             placeholderTextColor={t.text3}
             multiline
@@ -431,16 +430,25 @@ function B3Inner() {
           <View style={styles.msgFooter}>
             <View style={styles.msgFooterLeft}>
               <Ic name="bolt" size={13} color={t.accent} strokeWidth={1.8} />
-              <Text style={{ fontSize: 12, color: t.text3 }}>
-                {tag ? 'Auto-drafted — edit it to make it yours' : 'Required'}
+              <Text style={{ flexShrink: 1, fontSize: 12, color: t.text3 }}>
+                {messageHint}
               </Text>
             </View>
-            {tag && msgEdited ? (
+            {bookingHistory === 'error' ? (
               <Text
+                accessibilityRole="button"
                 onPress={() => {
-                  setMsg(focusMessage(tag, course, studentFirst));
-                  setMsgEdited(false);
+                  setBookingHistory(null);
+                  setHistoryAttempt((attempt) => attempt + 1);
                 }}
+                style={{ fontSize: 12, fontWeight: '600', color: t.accent }}
+              >
+                Try again
+              </Text>
+            ) : tag && customMessage !== null ? (
+              <Text
+                accessibilityRole="button"
+                onPress={() => setCustomMessage(null)}
                 style={{ fontSize: 12, fontWeight: '600', color: t.accent }}
               >
                 Reset to template
@@ -703,8 +711,8 @@ const styles = StyleSheet.create({
   segmentItemRow: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 11 },
   noteCard: { marginTop: 10, flexDirection: 'row', gap: 10, padding: 12, borderWidth: 1 },
   msgBox: { minHeight: 96, borderRadius: 13, borderWidth: 1.5, padding: 13, fontSize: 14.5, lineHeight: 20, textAlignVertical: 'top' },
-  msgFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-  msgFooterLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  msgFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
+  msgFooterLeft: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 6 },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   selectable: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 14, borderRadius: 13, borderWidth: 1.5 },
   courseRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
