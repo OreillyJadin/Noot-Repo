@@ -42,7 +42,6 @@ function fallbackTutor(c: ConversationSummary): Tutor {
     name: counterpartName(c),
     year: '',
     major: '',
-    rating: 0,
     sessions: 0,
     rate: 0,
     verified: false,

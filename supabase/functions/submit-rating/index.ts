@@ -1,11 +1,7 @@
 // Edge Function: submit-rating.
 // A party to a completed booking (student or tutor) rates the OTHER party.
 // Two-sided ratings: reviews UNIQUE(booking_id, reviewer_id) — one review per
-// reviewer per booking, so a repeat submission upserts the existing row.
-//
-// Double-blind: reviews land as approval_status='pending' and are NOT public
-// until approved. TODO(moderation): a later function handles moderation and the
-// double-blind reveal (both sides revealed together / after a window).
+// reviewer per booking. A repeat submission leaves the original review intact.
 //
 // Money movement (Stripe charge/refund/payout) is OUT OF SCOPE here.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -77,9 +73,7 @@ serveWithErrorReporting('submit-rating', async (req: Request) => {
       // an admin can review the "did not happen" claim before any money moves.
     }
 
-    // Upsert on the UNIQUE(booking_id, reviewer_id) constraint: a resubmission by
-    // the same reviewer updates their existing review rather than erroring.
-    const { data: review, error: upsertErr } = await db
+    const { data: review, error: insertErr } = await db
       .from('reviews')
       .upsert(
         {
@@ -88,18 +82,28 @@ serveWithErrorReporting('submit-rating', async (req: Request) => {
           subject_user_id: subjectUserId,
           rating,
           comment,
-          approval_status: 'pending', // TODO(moderation): double-blind reveal in a later function
+          approval_status: 'pending',
         },
-        { onConflict: 'booking_id,reviewer_id' },
+        { onConflict: 'booking_id,reviewer_id', ignoreDuplicates: true },
       )
       .select('id')
-      .single();
+      .maybeSingle();
 
-    if (upsertErr || !review) {
-      return Response.json({ error: upsertErr ? upsertErr.message : 'Failed to save review' }, { status: 400, headers: cors });
+    if (insertErr) {
+      return Response.json({ error: insertErr.message }, { status: 400, headers: cors });
     }
+    if (review) return Response.json({ reviewId: review.id }, { headers: cors });
 
-    return Response.json({ reviewId: review.id }, { headers: cors });
+    const { data: existingReview, error: lookupErr } = await db
+      .from('reviews')
+      .select('id')
+      .eq('booking_id', bookingId)
+      .eq('reviewer_id', user.id)
+      .single();
+    if (lookupErr || !existingReview) {
+      return Response.json({ error: 'Failed to save review' }, { status: 400, headers: cors });
+    }
+    return Response.json({ reviewId: existingReview.id }, { headers: cors });
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 400, headers: cors });
   }
