@@ -1,8 +1,7 @@
 // Edge Function: moderate-review.
 // ⚠️ SECURITY: admin-only. Re-verifies the caller is an admin, then approves/rejects a
 // pending review. Reviews have NO client write policy (0002) — this service-role function
-// is the only path that flips approval_status. On approval, recomputes the rated tutor's
-// denormalized rating_avg from their approved reviews.
+// is the only path that flips approval_status.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser, requireAdmin } from '../_shared/auth.ts';
 import { logAdminAction } from '../_shared/audit.ts';
@@ -56,7 +55,6 @@ serveWithErrorReporting('moderate-review', async (req: Request) => {
       details: { decision, subject_user_id: review.subject_user_id },
     });
 
-    // No average to refresh: tutor_public_profiles computes it from the approved reviews (0133).
     return Response.json({ ok: true }, { headers: cors });
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 400, headers: cors });

@@ -57,6 +57,22 @@ async function openSara(page: Page) {
   await expect(page.getByText('Courses & rates')).toBeVisible();
 }
 
+test('student booking profiles do not expose or request tutor reviews', async ({ page }) => {
+  const reviewRequests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/rest/v1/reviews') && url.searchParams.has('subject_user_id')) {
+      reviewRequests.push(request.url());
+    }
+  });
+
+  await signIn(page, STUDENT);
+  await openSara(page);
+  await expect(page.getByText('Reviews', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('No published reviews yet.', { exact: true })).toHaveCount(0);
+  expect(reviewRequests).toEqual([]);
+});
+
 // Sara holds both roles and the seed leaves her in student mode; switch the way a user would.
 async function viewAsTutor(page: Page) {
   await page.getByRole('link', { name: 'Profile' }).click();
@@ -213,7 +229,7 @@ test('students can select a rating and session outcome with the keyboard', async
     (route) => route.fulfill({ json: [{ id: tutorId, first_name: 'Sara', last_name: 'Williams', hourly_rate: 25 }] }),
   );
   await page.route(
-    (url) => url.pathname.endsWith('/rest/v1/reviews') && url.searchParams.get('booking_id') === `in.(${bookingId})`,
+    (url) => url.pathname.endsWith('/rest/v1/rpc/my_rated_booking_ids'),
     (route) => route.fulfill({ json: [] }),
   );
 
@@ -421,8 +437,7 @@ test('tutor editors only enable saving after their existing data loads', async (
   await expect(morningRow.getByText('Available', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Profile' }).click();
-  // Not the Profile tab's own star-average lookup (select=rating_avg), which would use up the one failure.
-  await failNextResponse(page, /\/rest\/v1\/tutor_public_profiles\?(?!select=rating_avg&)/);
+  await failNextResponse(page, /\/rest\/v1\/tutor_public_profiles\?/);
   await page.getByRole('button', { name: /^Edit tutor profile/ }).click();
   await onScreen(page, 'Could not load your tutor profile');
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();

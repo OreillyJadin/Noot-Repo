@@ -4,7 +4,7 @@ import { bookAgainDraft } from '../lib/bookAgain.ts';
 import type { Tutor } from '../lib/data';
 
 const tutor: Tutor = {
-  id: 'tutor', name: 'Tutor', year: '', major: '', rating: 0, sessions: 2, rate: 30,
+  id: 'tutor', name: 'Tutor', year: '', major: '', sessions: 2, rate: 30,
   verified: false, verifiedGrade: '', next: 0, nextLabel: '', bio: '',
   courses: [['CS 100', 'A', 30, 2], ['MATH 125', 'A', 35, 1]],
 };
