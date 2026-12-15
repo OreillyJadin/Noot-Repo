@@ -105,8 +105,8 @@ try {
     await cleaned(u.id, path);
     const history = await run(student.c.from('bookings').select('id,status,tutor_payout_amount,stripe_transfer_id').eq('id', past.id).single());
     check(`${path}: student still reads past booking and payout record`, history.status === 'completed' && Number(history.tutor_payout_amount) === 24 && history.stripe_transfer_id === `tr_cleanup_${u.id.slice(0, 8)}`);
-    const retainedReview = await run(student.c.from('reviews').select('comment,rating').eq('id', review.id).single());
-    check(`${path}: student still reads past review`, retainedReview.comment === 'Retained review' && retainedReview.rating === 4);
+    const retainedReview = await run(svc.from('reviews').select('comment,rating').eq('id', review.id).single());
+    check(`${path}: past review is retained`, retainedReview.comment === 'Retained review' && retainedReview.rating === 4);
     const retainedUser = await run(svc.from('users').select('deleted_at,email,first_name,active_role').eq('id', u.id).single());
     if (path === 'delete-account') {
       check('delete-account: de-identified user retained', retainedUser.deleted_at !== null && retainedUser.first_name === 'Deleted' && retainedUser.email === `deleted+${u.id}@removed.invalid`);

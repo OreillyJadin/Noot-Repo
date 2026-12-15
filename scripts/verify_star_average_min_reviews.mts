@@ -1,5 +1,4 @@
-// Local stack only: a tutor's star average is hidden from students and tutors until the tutor
-// has 3 approved reviews; admins always see it (0133).
+// Local stack only: a tutor's star average is visible only to admins.
 // pnpm dlx tsx scripts/verify_star_average_min_reviews.mts
 import assert from 'node:assert/strict';
 import { createClient } from '@supabase/supabase-js';
@@ -23,8 +22,7 @@ async function signIn(email: string) {
   return { c, id: login.data.user.id };
 }
 
-// `author` writes every review (0132 lets an author read their own). The readers below are
-// unrelated to those reviews, so the view has to do the counting on their behalf.
+// `author` writes every review; even the author cannot read the review rows.
 const author = await signIn('student@crimson.ua.edu');
 const tutor = await signIn('sara@crimson.ua.edu');
 const otherTutor = await signIn('maya@crimson.ua.edu');
@@ -98,13 +96,17 @@ try {
   check('2 approved + 1 pending: an admin gets the average of the approved two', (await seenBy(admin.c)) === 4);
 
   const third = await addReview('approved', 4);
+  await hiddenFromEveryone('3 approved reviews');
+  check('3 approved reviews: an admin gets the average', (await seenBy(admin.c)) === 4);
   for (const [who, c] of [['the review author', author.c], ['an unrelated student', otherStudent.c],
-    ['an unrelated tutor', otherTutor.c], ['the rated tutor', tutor.c], ['an admin', admin.c]] as const) {
-    check(`3 approved reviews: ${who} gets the average`, (await seenBy(c)) === 4);
+    ['an unrelated tutor', otherTutor.c], ['the rated tutor', tutor.c]] as const) {
+    const read = await c.from('reviews').select('id, rating, comment').in('id', reviewIds);
+    check(`review rows: ${who} cannot read them`, !read.error && read.data.length === 0);
   }
-  check('3 approved reviews: tutor_profiles.rating_avg is still empty', (await storedSeenByTutor()) === null);
-  check('an unrelated student still cannot read the reviews themselves',
-    ((await otherStudent.c.from('reviews').select('id').in('id', reviewIds)).data ?? []).length === 0);
+  const adminReviews = await admin.c.from('reviews').select('id, rating, comment').in('id', reviewIds);
+  check('review rows: an admin can read ratings and comments, including pending ones',
+    !adminReviews.error && adminReviews.data.length === reviewIds.length &&
+    adminReviews.data.some((r) => r.rating === 1 && r.comment === 'Star average verification'));
 
   const reject = await svc.from('reviews').update({ approval_status: 'rejected' }).eq('id', third);
   if (reject.error) throw reject.error;

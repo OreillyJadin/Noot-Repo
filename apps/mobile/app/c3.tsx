@@ -132,7 +132,7 @@ export default function C3() {
         <View style={styles.privacyRow}>
           <Ic name="check" size={14} color={t.text3} strokeWidth={1.8} />
           <Text style={[styles.privacyText, { color: t.text3 }]}>
-            Reviews are checked by the noot team before they can be visible to others. Do not include private information.
+            Reviews are visible only to the noot team. Do not include private information.
           </Text>
         </View>
 
