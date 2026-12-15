@@ -4,6 +4,10 @@
 import type { Booking } from '@noot/core';
 import type { BookingDraft } from './store';
 
+export function awaitingCardHold(b: Pick<Booking, 'stripeSetupIntentId' | 'stripePaymentIntentId'>): boolean {
+  return !!b.stripeSetupIntentId && !b.stripePaymentIntentId;
+}
+
 export function draftFromBooking(b: Booking): Partial<BookingDraft> {
   return {
     bookingId: b.id,
@@ -35,6 +39,7 @@ export function draftFromBooking(b: Booking): Partial<BookingDraft> {
     studentFee: b.studentFee,
     creditApplied: b.creditApplied,
     tutorPayoutAmount: b.tutorPayoutAmount,
+    awaitingCardHold: awaitingCardHold(b),
   };
 }
 
@@ -75,5 +80,6 @@ export function blankSessionFields(): Partial<BookingDraft> {
     studentFee: undefined,
     creditApplied: undefined,
     tutorPayoutAmount: undefined,
+    awaitingCardHold: undefined,
   };
 }

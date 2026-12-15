@@ -11,7 +11,7 @@ import type { Booking } from '@noot/core';
 import { useApp } from '../lib/store';
 import { toTutor, type Tutor } from '../lib/data';
 import { GraduatedCap } from '../lib/GraduatedCap';
-import { draftFromBooking } from '../lib/bookingDraft';
+import { awaitingCardHold, draftFromBooking } from '../lib/bookingDraft';
 import { canRateBooking, isRatedBooking, type RatedLookup } from '../lib/rating';
 import { VERIFIED_EXPLAINER } from '../lib/VerifiedBadge';
 import { tutorMeta } from '../lib/tutorMeta';
@@ -166,7 +166,7 @@ export default function Sessions() {
   const cancelSession = (tutor: Tutor | null, bookingId?: string, scheduledAt?: string) => {
     try {
       if (!bookingId) {
-        patchBooking({ tutor: tutor ?? undefined, tutorPayoutAmount: undefined, lockedRefundPercent: undefined });
+        patchBooking({ tutor: tutor ?? undefined, tutorPayoutAmount: undefined, lockedRefundPercent: undefined, awaitingCardHold: undefined });
         router.push('/xsc');
         return;
       }
@@ -181,6 +181,7 @@ export default function Sessions() {
         studentFee: realBooking?.studentFee,
         creditApplied: realBooking?.creditApplied,
         tutorPayoutAmount: realBooking?.tutorPayoutAmount,
+        awaitingCardHold: realBooking ? awaitingCardHold(realBooking) : undefined,
         lockedRefundPercent: realBooking?.lockedRefundPercent,
         course: realBooking?.subject,
         lengthMin: realBooking?.durationMinutes,

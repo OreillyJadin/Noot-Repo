@@ -1,6 +1,6 @@
 # noot Community Guidelines
 
-**Version: 17 October 2026**
+**Version: 15 December 2026**
 
 noot works because students trust each other: students trust their tutor to show up and help
 them learn, and tutors trust their students to show up, pay, and treat them with respect. These
@@ -28,8 +28,15 @@ Whoever you are meeting holds that time for you. If you are the student and plan
 cancel in the app as early as you can:
 
 - **12 or more hours before:** full refund.
-- **2 to 12 hours before:** 50% refund — your tutor is paid for the other half.
+- **2 hours to under 12 hours before:** 50% refund — your tutor is paid for the other half.
 - **Under 2 hours before, or a no-show:** no refund — your tutor is paid for the session.
+
+When a reschedule is accepted, any cancellation fee that already applied at acceptance
+still applies if you cancel later, unless your tutor waives it. A higher fee can apply closer
+to the new start time.
+
+If you've only saved a card and we haven't placed a payment hold, cancelling costs nothing.
+You won't be charged, and any Noot credit you used is returned in full.
 
 If you are the tutor, cancel only when you have to, and as early as you can: your student gets
 a full refund and you aren't paid for that session.

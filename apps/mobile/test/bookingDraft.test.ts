@@ -59,6 +59,14 @@ test('draftFromBooking does not set draft-only student fields', () => {
   assert.equal(draft.tag, undefined);
 });
 
+test('draft distinguishes a saved card without a hold from a held or free booking', () => {
+  const saved = { ...fixture, stripeSetupIntentId: 'seti_test' };
+  assert.equal(draftFromBooking(saved).awaitingCardHold, true);
+  assert.equal(draftFromBooking({ ...saved, stripePaymentIntentId: 'pi_test' }).awaitingCardHold, false);
+  assert.equal(draftFromBooking(fixture).awaitingCardHold, false);
+  assert.equal(blankSessionFields().awaitingCardHold, undefined);
+});
+
 test('draftFromBooking and blankSessionFields have the same keys', () => {
   assert.deepEqual(
     Object.keys(draftFromBooking(fixture)).sort(),

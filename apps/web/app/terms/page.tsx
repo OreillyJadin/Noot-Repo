@@ -44,9 +44,26 @@ export default function Terms() {
       <UL>
         <li>Students pay through the app. Card processing is handled by Stripe.</li>
         <li>noot takes a service fee from each completed session; the fee is shown before you pay.</li>
-        <li>Tutors are paid out through Stripe after a session is completed.</li>
-        <li>Cancellation and no-show handling is described in the app at the time of booking.</li>
+        <li>Cards are charged after completion, or when a cancellation or no-show makes an amount due. Tutor earnings are paid through Stripe, less the applicable platform fee.</li>
       </UL>
+
+      <H2>Cancellations and rescheduling</H2>
+      <UL>
+        <li>If the student cancels 12 hours or more before the start, they receive a full refund and the tutor is not paid.</li>
+        <li>From 2 hours to under 12 hours before the start, the student receives a 50% refund and the tutor earns their share of the other half.</li>
+        <li>Under 2 hours before the start, there is no refund and the tutor earns their share of the session price.</li>
+        <li>If the tutor cancels, the student receives a full refund and the tutor is not paid.</li>
+      </UL>
+      <P>
+        An accepted reschedule keeps any student cancellation fee that applied to the original
+        session time when the reschedule was accepted, unless the tutor waives it. If the fee
+        based on the new session time is higher when the student cancels, the higher fee applies.
+      </P>
+      <P>
+        If the student only saved a card and no payment hold has been placed, there is no
+        cancellation charge and any Noot credit used for the booking is returned in full.
+        No-show handling is described in the app.
+      </P>
 
       <H2>Academic integrity</H2>
       <P>

@@ -13,6 +13,10 @@ assert.match(screen, /refundPercent: Math\.round\(tobj\.refundPct \* 100\),\s*re
 assert.match(screen, /Paid to tutor[\s\S]*?\{tutorPayout == null \? '—' : money\(tutorPayout\)\}/);
 assert.doesNotMatch(screen, /sessionPrice\s*\*\s*tobj\.tutorPct|@supabase\//);
 assert.match(screen, /booking\.status === 'pending' \? 100/);
+assert.match(screen, /const paidCents = setupOnly \? 0/);
+assert.match(screen, /setupOnly \? 100/);
+assert.match(screen, /setupOnly \? money\(returnedCredit\)/);
+assert.match(screen, /Your card was not charged/);
 assert.match(screen, /studentCancelRefundPercent\(hoursUntil, booking\.lockedRefundPercent \?\? null\)/);
 assert.match(screen, /refundPercent === 100 \? 'early' : refundPercent === 50 \? 'mid' : 'late'/);
 assert.match(screen, /Your reschedule kept a/);
@@ -21,6 +25,7 @@ const sessions = readFileSync(new URL('../apps/mobile/app/sessions.tsx', import.
 const cancelSession = sessions.slice(sessions.indexOf('const cancelSession ='), sessions.indexOf('const reportNoShow ='));
 assert.match(cancelSession, /tutorPayoutAmount: realBooking\?\.tutorPayoutAmount/);
 assert.match(cancelSession, /lockedRefundPercent: realBooking\?\.lockedRefundPercent/);
+assert.match(cancelSession, /awaitingCardHold: realBooking \? awaitingCardHold\(realBooking\)/);
 assert.match(cancelSession, /if \(!bookingId\) \{\s*patchBooking\(\{[^}]*tutorPayoutAmount: undefined/);
 
 for (const payout of [20.25, 0]) {

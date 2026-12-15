@@ -145,7 +145,7 @@ Bookings                      the unit of work
   price · platform_fee · tutor_payout_amount
   session_type(video|in_person) · meeting_link · location  ← external link (§9)
   status(pending|confirmed|completed|cancelled)
-  cancellation_deadline(scheduled_at − 24h) · cancelled_at
+  cancellation_deadline(scheduled_at − 12h) · cancelled_at
   refund_status(not_applicable|refunded|not_refunded)
   stripe_payment_intent_id(charged upfront) · created_at · updated_at
 
@@ -210,7 +210,7 @@ Everything the client can't be trusted to do. Deno, in `supabase/functions/`.
 | `submit-review` | after session | Store review as `approval_status=pending` — hidden from everyone until moderated. |
 | `moderate-review` | admin | Admin approves/rejects a review; on approve, attach to the subject user + update `rating_avg`. |
 | `award-referral-bonus` | on `complete-session` | Service-role only. Calls `award_invite_rewards`: $5 Noot credit to the inviter of the booking's student/tutor (once per invitee) + ambassador milestones. |
-| `cancel-booking` | cancel | **Binary 24h**: cancel before `scheduled_at − 24h` → full refund; after → none. Set `refund_status`. |
+| `cancel-booking` | cancel | Student refund: 100% at 12h+, 50% at 2h to under 12h, 0% under 2h; tutors who cancel always trigger a full refund. |
 | `approve-tutor` | admin | Set `TutorProfiles.approval_status`; only approved tutors become bookable. |
 | `send-reminders` (scheduled) | `pg_cron` | 24h + 1h reminders (location / video link on the 1h). |
 
@@ -256,12 +256,16 @@ reproduce against the real backend — do not port localStorage.
 - **B4:** Stripe **Payment Element** / Express Checkout (Apple Pay / Google Pay + card). Manual
   capture. The 17% student service fee is computed in `supabase/functions/_shared/fees.ts`,
   shown as its own line, and included in the held amount. Test cards: `4242` approves · `0002` declines.
-- **Payout:** on completion, capture the PaymentIntent and transfer to the tutor's connected
-  account (payout within ~2 business days). Tutor Connect onboarding is part of tutor setup.
+- **Payout:** capture the amount due on completion or when cancellation/no-show rules retain a
+  charge, and transfer the tutor's share to their connected account. The auto-complete worker
+  retries failed completed-session and late-cancellation transfers. Tutor Connect onboarding is
+  part of tutor setup.
 - **Reviews (admin-moderated):** stored `pending` and hidden from everyone until an admin approves,
   then attached to the rated user. Enforced in `submit-review` / `moderate-review` + RLS, never client-side.
-- **Refunds (binary 24h):** full refund if cancelled before `scheduled_at − 24h`, none after —
-  server rule in §5 `cancel-booking`; the screens only surface the state.
+- **Refunds:** for confirmed student cancellations, 100% at 12h+, 50% at 2h to under 12h, 0%
+  under 2h. An accepted reschedule preserves any fee that applied at acceptance unless the
+  tutor waives it. Tutor cancellations, pending requests, and setup-only bookings with no
+  payment hold get a full refund. The server rule is in §5 `cancel-booking`.
 - **Noot credit (0040, replaces the cash referral bonus):** the inviter gets $5 credit when
   the invitee completes a session. Credit comes off the next booking automatically
   (`create-payment-intent`); the tutor's payout is still on the full price, so noot absorbs

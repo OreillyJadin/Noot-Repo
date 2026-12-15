@@ -152,9 +152,11 @@ If you tutor on noot:
 
 ## 10. Bookings, payments, cancellations, and refunds
 
-**Paying.** When you book a session, your payment method is authorised for the full price and
-the funds are **held**. They are released to the tutor only after the session is marked complete.
-Payments are processed by **Stripe**; we never receive or store your full card number.
+**Paying.** We authorize a hold on your card, either at booking or later if you save your card
+for a future session. The payment is captured after completion or when a cancellation or
+no-show makes an amount due under these Terms. The tutor receives any applicable earnings
+after the platform fee. Payments are processed by **Stripe**; we never receive or store your
+full card number.
 
 **Prices.** The price of a session is calculated and fixed **on our servers** from the tutor's
 published rate and the session length. The app cannot alter it.
@@ -164,8 +166,15 @@ published rate and the session length. The app cannot alter it.
 | When you cancel | Refund |
 | --- | --- |
 | 12 hours or more before the session | **100%** |
-| Between 2 and 12 hours before | **50%** |
+| 2 hours to under 12 hours before | **50%** |
 | Less than 2 hours before | **No refund** |
+
+An accepted reschedule does not remove a student cancellation fee that applied to the original
+session time when the reschedule was accepted, unless the tutor waives that fee. If the fee
+based on the new session time is higher when you cancel, the higher fee applies.
+
+If you have only saved a card and a payment hold has not been placed, there is no cancellation
+charge and any Noot credit used for that booking is returned in full.
 
 **If the tutor cancels**, you are refunded **100%**, whenever it happens.
 
