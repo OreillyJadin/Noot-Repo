@@ -1,13 +1,32 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { settleDueSessionExtensions, testStripeKey } from '../functions/_shared/sessionExtensions.ts';
-import { raiseExtensionRefund } from '../functions/_shared/sessionExtensionRefunds.ts';
+import { settleDueSessionExtensions } from '../functions/_shared/sessionExtensions.ts';
+import { lookupChargedExtension, raiseExtensionRefund } from '../functions/_shared/sessionExtensionRefunds.ts';
 
-test('extension payment operations accept only test keys', () => {
-  assert.equal(testStripeKey('sk_test_example'), 'sk_test_example');
-  assert.equal(testStripeKey('rk_test_example'), 'rk_test_example');
-  assert.equal(testStripeKey('sk_live_example'), null);
-  assert.equal(testStripeKey(undefined), null);
+test('extension refunds require a matching intent and extension ID in either Stripe mode', async () => {
+  const extension = { id: 'extension', booking_id: 'booking', stripe_transfer_id: null };
+  const db = {
+    from(table: string) {
+      assert.equal(table, 'session_extensions');
+      return { select: () => ({
+        eq: (column: string, id: string) => {
+          assert.deepEqual([column, id], ['id', extension.id]);
+          return { eq: (field: string, pi: string) => {
+            assert.equal(field, 'stripe_payment_intent_id');
+            return { maybeSingle: () => ({ data: pi === 'pi_extension' ? extension : null }) };
+          } };
+        },
+      }) };
+    },
+  } as unknown as Parameters<typeof lookupChargedExtension>[0];
+  for (const livemode of [false, true]) {
+    const charge = { livemode, metadata: { session_extension_id: extension.id } };
+    for (const [payment_intent, expected] of [['pi_extension', extension], ['pi_other', null]] as const) {
+      assert.deepEqual(await lookupChargedExtension(db, {
+        ...charge, payment_intent,
+      } as Parameters<typeof lookupChargedExtension>[1]), expected);
+    }
+  }
 });
 
 test('extension refund writes cannot replace a larger refund', async () => {

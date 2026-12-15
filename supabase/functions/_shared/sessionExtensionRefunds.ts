@@ -10,7 +10,7 @@ export async function raiseExtensionRefund(db: SupabaseClient, id: string, cents
 export async function lookupChargedExtension(db: SupabaseClient, charge: Stripe.Charge) {
   const extensionId = charge.metadata?.session_extension_id;
   const pi = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
-  if (!extensionId || !pi || charge.livemode) return null;
+  if (!extensionId || !pi) return null;
   const { data, error } = await db.from('session_extensions').select('id, booking_id, stripe_transfer_id')
     .eq('id', extensionId).eq('stripe_payment_intent_id', pi).maybeSingle();
   if (error) throw error;

@@ -5,6 +5,7 @@ import { authorizeHold, cancelHold, createManualCaptureIntent, getPaymentIntent,
 
 const url = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
 if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) throw new Error('Local Supabase only');
+if (process.env.STRIPE_SECRET_KEY && !stripeTestMode()) throw new Error('Extension verification requires a Stripe test key');
 const anonKey = process.env.SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!anonKey || !serviceKey) throw new Error('Set local SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY');
@@ -105,7 +106,9 @@ try {
     const extension = checked(await admin.from('session_extensions').select('stripe_payment_intent_id')
       .eq('id', hold.id).single());
     holds.push(extension.stripe_payment_intent_id);
-    assert.equal((await authorizeHold(extension.stripe_payment_intent_id)).status, 'requires_capture');
+    const authorized = await authorizeHold(extension.stripe_payment_intent_id);
+    assert.equal(authorized.livemode, false);
+    assert.equal(authorized.status, 'requires_capture');
     checked(await student.client.functions.invoke('session-extension', {
       body: { action: 'submit', bookingId: paid, extensionId: hold.id },
     }));

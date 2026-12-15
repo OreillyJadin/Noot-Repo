@@ -5,10 +5,6 @@ import { capturedRefundCents, chargeRefundedCents, refundOwedCents } from './ref
 import { raiseExtensionRefund } from './sessionExtensionRefunds.ts';
 import { settleTutorReversals } from './reversals.ts';
 
-export function testStripeKey(key: string | undefined): string | null {
-  return key && /^(sk|rk)_test_/.test(key) ? key : null;
-}
-
 export async function releaseExtensionHold(db: SupabaseClient, stripe: Stripe, id: string) {
   const { data, error } = await db.from('session_extensions')
     .select('stripe_payment_intent_id, hold_released_at').eq('id', id).in('status', ['denied', 'expired']).maybeSingle();

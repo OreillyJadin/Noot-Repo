@@ -2,7 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@16?target=deno';
 import { requireActiveUser } from '../_shared/auth.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
-import { releaseExtensionHold, testStripeKey } from '../_shared/sessionExtensions.ts';
+import { releaseExtensionHold } from '../_shared/sessionExtensions.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -32,37 +32,44 @@ serveWithErrorReporting('session-extension', async (req) => {
         (!['options', 'start'].includes(action) && !uuid(extensionId))) {
       return json({ error: 'Invalid extension request' }, 400);
     }
-    const key = testStripeKey(Deno.env.get('STRIPE_SECRET_KEY'));
+    const key = Deno.env.get('STRIPE_SECRET_KEY');
     if (!key) {
       return action === 'options' ? json({ options: [], request: null }) :
         json({ error: 'Extra time is not available for this session.' }, 409);
     }
     const stripe = new Stripe(key, { apiVersion: '2024-06-20' });
 
-    if (action === 'submit' || action === 'approve') {
+    if (action === 'start' || action === 'submit' || action === 'approve') {
       const { data: booking, error: bookingError } = await db.from('bookings')
         .select('student_id, tutor_id, stripe_payment_intent_id').eq('id', bookingId).maybeSingle();
       if (bookingError) throw bookingError;
-      if (!booking || (action === 'submit' ? booking.student_id : booking.tutor_id) !== user.id) {
+      if (!booking || (action === 'approve' ? booking.tutor_id : booking.student_id) !== user.id) {
         return json({ error: 'Session not found' }, 404);
       }
-      const { data: extension, error } = await db.from('session_extensions')
-        .select('stripe_payment_intent_id, amount_cents, status')
-        .eq('id', extensionId).eq('booking_id', bookingId).maybeSingle();
-      if (error) throw error;
-      if (!extension?.stripe_payment_intent_id) return json({ error: 'The extra time has not been authorized.' }, 409);
-      if (extension.status !== (action === 'approve' ? 'approved' : 'pending')) {
-        if (extension.status !== (action === 'approve' ? 'pending' : 'authorizing')) {
-          return json({ error: 'This request is no longer open.' }, 409);
-        }
-        const [hold, base] = await Promise.all([
-          stripe.paymentIntents.retrieve(extension.stripe_payment_intent_id),
-          stripe.paymentIntents.retrieve(booking.stripe_payment_intent_id),
-        ]);
-        if (hold.status !== 'requires_capture' || hold.amount_capturable !== extension.amount_cents ||
-            hold.currency !== 'usd' || hold.livemode || hold.metadata.session_extension_id !== extensionId ||
-            base.status !== 'requires_capture' || base.livemode) {
+      if (action === 'start') {
+        const pi = booking.stripe_payment_intent_id;
+        if (!pi?.startsWith('pi_') || (await stripe.paymentIntents.retrieve(pi)).status !== 'requires_capture') {
           return json({ error: 'The payment hold is no longer valid.' }, 409);
+        }
+      } else {
+        const { data: extension, error } = await db.from('session_extensions')
+          .select('stripe_payment_intent_id, amount_cents, status')
+          .eq('id', extensionId).eq('booking_id', bookingId).maybeSingle();
+        if (error) throw error;
+        if (!extension?.stripe_payment_intent_id) return json({ error: 'The extra time has not been authorized.' }, 409);
+        if (extension.status !== (action === 'approve' ? 'approved' : 'pending')) {
+          if (extension.status !== (action === 'approve' ? 'pending' : 'authorizing')) {
+            return json({ error: 'This request is no longer open.' }, 409);
+          }
+          const [hold, base] = await Promise.all([
+            stripe.paymentIntents.retrieve(extension.stripe_payment_intent_id),
+            stripe.paymentIntents.retrieve(booking.stripe_payment_intent_id),
+          ]);
+          if (hold.status !== 'requires_capture' || hold.amount_capturable !== extension.amount_cents ||
+              hold.currency !== 'usd' || hold.livemode !== base.livemode ||
+              hold.metadata.session_extension_id !== extensionId || base.status !== 'requires_capture') {
+            return json({ error: 'The payment hold is no longer valid.' }, 409);
+          }
         }
       }
     }
