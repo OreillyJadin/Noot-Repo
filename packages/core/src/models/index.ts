@@ -271,6 +271,7 @@ export interface Booking {
   platformFee: number; // noot's cut
   tutorPayoutAmount: number;
   payoutFailedAt?: Timestamp | null;
+  extensionPayments?: { amountCents: number; payoutCents: number; refundedCents: number }[];
   sessionType: SessionType;
   /** Populated when video (external link at launch, ARCHITECTURE.md §9). */
   meetingLink: string | null;

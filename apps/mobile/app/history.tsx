@@ -32,7 +32,7 @@ export default function History() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      api.listPast(isTutor ? 'tutor' : 'student'),
+      api.listPast(isTutor ? 'tutor' : 'student', true),
       api.resolveParticipantNames().catch(() => ({} as Record<string, { firstName: string; lastName: string }>)),
     ])
       .then(([past, nm]) => { if (active) { setRows(past); setNames(nm); } })
@@ -96,7 +96,7 @@ export default function History() {
               // Tutor earnings and the student's payment are both net of refunds.
               const paid = isTutor ? null : studentPaidAmount(b);
               const amount = isTutor ? tutorEarnedAmount(b) : (paid?.net ?? 0);
-              const refunded = b.refundStatus === 'refunded';
+              const refunded = b.refundStatus === 'refunded' || b.extensionPayments?.some((payment) => payment.refundedCents > 0);
               const refundNote = paid ? studentRefundNote(paid) : null;
               const rated = !isTutor && isRatedBooking(b, ratedLookup);
               return (

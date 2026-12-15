@@ -60,6 +60,7 @@ serveWithErrorReporting('complete-session', async (req: Request) => {
       const claimedAt = new Date().toISOString();
       const { data: claimed, error } = await db.from('bookings').update({ completion_claimed_at: claimedAt })
         .eq('id', bookingId).eq('status', 'confirmed').eq('dispute_status', 'none')
+        .eq('scheduled_at', booking.scheduled_at).eq('duration_minutes', booking.duration_minutes)
         .is('completion_claimed_at', null).is('no_show_claimed_at', null)
         .or(settlementUnlockedFilter())
         .select('id').maybeSingle();

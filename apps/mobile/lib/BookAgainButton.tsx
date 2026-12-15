@@ -8,10 +8,10 @@ import { toTutor } from './data';
 import { bookAgainDraft } from './bookAgain';
 import { errText } from './errText';
 
-export function BookAgainButton({ tutorId, course, durationMinutes, label = 'Book again' }: {
+export function BookAgainButton({ tutorId, course, bookingId, label = 'Book again' }: {
   tutorId: string;
   course: string;
-  durationMinutes: number;
+  bookingId: string;
   label?: string;
 }) {
   const router = useRouter();
@@ -21,7 +21,9 @@ export function BookAgainButton({ tutorId, course, durationMinutes, label = 'Boo
     if (loading) return;
     setLoading(true);
     try {
-      const current = await api.tutors.getForBooking(tutorId);
+      const [current, durationMinutes] = await Promise.all([
+        api.tutors.getForBooking(tutorId), api.bookings.originalDuration(bookingId),
+      ]);
       if (!current) {
         Alert.alert('Tutor unavailable', 'This tutor is no longer available to book. Please find another tutor.');
         return;

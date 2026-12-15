@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { studentPaidAmount, tutorEarnedAmount } from '../src/earnings.ts';
+import { studentPaidAmount, tutorEarnedAmount, tutorSessionQuote } from '../src/earnings.ts';
+
+test('approved extra time increases the tutor preview without lowering the hourly rate', () => {
+  assert.deepEqual(tutorSessionQuote(75, 40, 33, [{ minutes: 15, payoutCents: 825 }]), {
+    durationMinutes: 75, gross: 50, payout: 41.25, rate: 40,
+  });
+});
 
 test('completed bookings earn the full tutor payout', () => {
   assert.equal(tutorEarnedAmount({
@@ -44,6 +50,16 @@ test('Stripe-refunded completed bookings earn only the share not refunded', () =
 const paid = {
   price: 30, studentFee: 5.1, creditApplied: 0, refundPercent: 0, refundedCents: null, refundStatus: 'not_applicable' as const,
 };
+
+test('payment history totals settled extensions and their refunds separately from the base booking', () => {
+  const b = { ...paid, status: 'completed' as const, tutorPayoutAmount: 20.25,
+    extensionPayments: [
+      { amountCents: 1200, payoutCents: 800, refundedCents: 300 },
+      { amountCents: 1200, payoutCents: 800, refundedCents: 0 },
+    ] };
+  assert.deepEqual(studentPaidAmount(b), { charged: 59.10, net: 56.10, refundedToCard: 3, creditReturned: 0 });
+  assert.equal(tutorEarnedAmount(b), 34.25);
+});
 
 test('exact cents take precedence when applicable, capped at the card amount', () => {
   const b = { ...paid, status: 'completed' as const, refundStatus: 'refunded' as const, refundPercent: 28, refundedCents: 1000, tutorPayoutAmount: 20.25 };

@@ -15,6 +15,7 @@ import { usePullToRefresh } from '../lib/usePullToRefresh';
 import { canRateBooking, isRatedBooking, type RatedLookup } from '../lib/rating';
 import { useSessionClock } from '../lib/useSessionClock';
 import { JoinVideoButton } from '../lib/JoinVideoButton';
+import { LiveSessionActions } from '../lib/LiveSessionActions';
 import { confirmAction } from '../lib/confirm';
 
 type Tab = 'upcoming' | 'live' | 'past';
@@ -37,6 +38,11 @@ export default function TutorSessions() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [ratedLookup, setRatedLookup] = useState<RatedLookup | null>(null);
+  const updateDuration = useCallback((id: string, durationMinutes: number) => {
+    setUpcoming((rows) => rows.map((row) =>
+      row.id === id && row.booking.durationMinutes < durationMinutes
+        ? { ...row, booking: { ...row.booking, durationMinutes } } : row));
+  }, []);
   useEffect(() => {
     let active = true;
     const toRow = (b: import('@noot/core').Booking, names: Record<string, { firstName: string; lastName: string }>): SessionRow => {
@@ -58,7 +64,7 @@ export default function TutorSessions() {
     // student row directly). Falls back to "Student" if it's unavailable.
     Promise.all([
       api.listUpcoming('tutor'),
-      api.listPast('tutor').catch(() => []),
+      api.listPast('tutor', true).catch(() => []),
       api.resolveParticipantNames().catch(() => ({} as Record<string, { firstName: string; lastName: string }>)),
     ])
       .then(([up, pastRows, names]) => {
@@ -109,7 +115,7 @@ export default function TutorSessions() {
   };
 
   const reportNoShow = async (r: SessionRow) => {
-    if (busyId || !canReportNoShow(r.booking, now)) return;
+    if (busyId || !canReportNoShow(r.booking)) return;
     setBusyId(r.id);
     try {
       const me = await api.getMe();
@@ -299,12 +305,9 @@ export default function TutorSessions() {
                   </Pressable>
                   {r.booking.sessionType === 'video' ? <JoinVideoButton bookingId={r.id} /> : null}
                   {tab === 'live' ? (
-                    <View style={styles.requestActions}>
-                      <Button label="Message" kind="secondary" size="sm" iconRight="chat" full onPress={() => message(r)} />
-                      <Text style={[styles.meta, { color: t.text2, marginTop: 8 }]}>
-                        If {r.name.split(' ')[0]} doesn’t show, you can report a no-show from Past once the scheduled time ends.
-                      </Text>
-                    </View>
+                    <LiveSessionActions booking={r.booking} role="tutor" onDuration={updateDuration}
+                      onComplete={() => { setTab('past'); onRefresh(); }}
+                      onNoShow={() => void reportNoShow(r)} />
                   ) : null}
                   {r.status === 'pending' ? (
                     <AdaptiveRow style={styles.requestActions}>

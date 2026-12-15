@@ -1,4 +1,5 @@
 import type { Href } from 'expo-router';
+import { sessionPhase } from '@noot/core';
 import type { Booking, Conversation } from '@noot/core';
 import type { Tutor } from './data';
 import { draftFromBooking } from './bookingDraft';
@@ -59,6 +60,13 @@ export function targetFor(
 
     const role: Role = booking.tutorId === ctx.uid ? 'tutor' : 'student';
     const isFuture = new Date(booking.scheduledAt).getTime() > (ctx.now ?? Date.now());
+
+    if (
+      role === 'tutor' && n.data.event === 'session_extension_requested' &&
+      n.data.bookingId === booking.id && sessionPhase(booking, ctx.now) === 'active'
+    ) {
+      return { role, route: { pathname: '/tutor_sessions', params: { tab: 'live' } } };
+    }
 
     if (
       n.data.event === 'rate_session' &&

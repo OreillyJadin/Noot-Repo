@@ -135,6 +135,80 @@ test('search finds a tutor and opens the profile', async ({ page }) => {
   await expect(page.getByText('MGT 300').filter({ visible: true }).first()).toBeVisible();
 });
 
+test('live sessions show the extension reminder, request, and tutor decision', async ({ browser, page }) => {
+  await page.clock.install();
+  const bookingId = '11111111-1111-4111-8111-111111111111';
+  const extensionId = '22222222-2222-4222-8222-222222222222';
+  const booking = {
+    id: bookingId, tutor_id: extensionId, student_id: bookingId, subject: 'Extension QA',
+    scheduled_at: new Date(Date.now() - 46 * 60_000).toISOString(),
+    duration_minutes: 60, status: 'confirmed', session_type: 'in_person',
+  };
+  let pending = false;
+  let optionsRead = 0;
+  async function stubLive(target: Page, role: 'student' | 'tutor') {
+    await target.route(
+      (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.has(`${role}_id`)
+        && url.searchParams.get('status') === 'in.(pending,confirmed)',
+      (route) => route.fulfill({ json: [booking] }),
+    );
+    await target.route('**/functions/v1/session-extension', async (route) => {
+      const body = route.request().postDataJSON();
+      expect(body.bookingId).toBe(bookingId);
+      const request = { id: extensionId, status: 'pending', minutes: 15, amountCents: 585 };
+      switch (body.action) {
+        case 'options':
+          optionsRead += 1;
+          return route.fulfill({ json: {
+            durationMinutes: booking.duration_minutes,
+            options: role === 'student' && !pending && booking.duration_minutes === 60 ? [{ minutes: 15, amountCents: 585 }] : [],
+            request: pending ? request : null,
+          } });
+        case 'start':
+          expect(body.minutes).toBe(15);
+          return route.fulfill({ json: { id: extensionId, amountCents: 585, authorized: true } });
+        case 'submit':
+          pending = true;
+          return route.fulfill({ json: request });
+        case 'approve':
+          pending = false;
+          booking.duration_minutes = 75;
+          return route.fulfill({ json: { ...request, status: 'approved' } });
+        default:
+          throw new Error(`Unexpected action: ${body.action}`);
+      }
+    });
+  }
+  await stubLive(page, 'student');
+  await signIn(page, STUDENT);
+  await page.getByRole('link', { name: 'Sessions' }).click();
+  await page.getByRole('tab', { name: /^Live/ }).click();
+  await onScreen(page, '15 minutes or less remaining. Would you like to extend?');
+  await expect(page.getByRole('button', { name: 'Session completed' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Report no-show' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Message' }).filter({ visible: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Extend time' }).click();
+  await page.getByRole('button', { name: 'Add 15 min · $5.85' }).click();
+  await onScreen(page, 'Waiting for your tutor to approve 15 extra minutes.');
+
+  const tutor = await browser.newPage({ baseURL: new URL(page.url()).origin });
+  try {
+    await stubLive(tutor, 'tutor');
+    await signIn(tutor, TUTOR);
+    await viewAsTutor(tutor);
+    await tutor.getByRole('link', { name: 'Sessions' }).click();
+    await tutor.getByRole('tab', { name: /^Live/ }).click();
+    await expect(tutor.getByRole('button', { name: 'Deny extra time' })).toBeVisible();
+    await tutor.getByRole('button', { name: 'Approve extra time' }).click();
+    await expect(tutor.getByRole('button', { name: 'Deny extra time' })).toHaveCount(0);
+    await page.clock.fastForward(5_000);
+    await expect(page.getByText(/^(2[5-9]|30):\d\d remaining$/)).toBeVisible();
+    expect(optionsRead).toBeGreaterThan(1);
+  } finally {
+    await tutor.close();
+  }
+});
+
 test('browse and search distinguish failed tutor loads from an empty catalog and can retry', async ({ page }) => {
   await signIn(page, STUDENT);
   const catalog = (url: URL) => url.pathname.endsWith('/rest/v1/tutor_public_profiles') && url.searchParams.has('approval_status');

@@ -19,6 +19,7 @@ import { formatSessionTime } from '../lib/formatSessionTime';
 import { useSessionClock } from '../lib/useSessionClock';
 import { JoinVideoButton } from '../lib/JoinVideoButton';
 import { PaymentUpdateBanner } from '../lib/PaymentUpdateBanner';
+import { LiveSessionActions } from '../lib/LiveSessionActions';
 import { BookAgainButton } from '../lib/BookAgainButton';
 import { confirmAction } from '../lib/confirm';
 
@@ -56,6 +57,11 @@ export default function Sessions() {
   const [claimBusyId, setClaimBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [savedLoading, setSavedLoading] = useState(true);
+  const updateDuration = useCallback((id: string, durationMinutes: number) => {
+    setUpcoming((items) => items.map((item) =>
+      item.booking.id === id && item.booking.durationMinutes < durationMinutes
+        ? { ...item, booking: { ...item.booking, durationMinutes } } : item));
+  }, []);
 
   /** Remove a saved tutor. Optimistic, restoring the row if the write fails. */
   const unsaveTutor = async (tutorId: string) => {
@@ -444,6 +450,10 @@ export default function Sessions() {
                           onPress={() => cancelSession(tutor, b.id, b.scheduledAt)}
                         />
                       </>
+                    ) : inProgress ? (
+                      <LiveSessionActions booking={b} role="student" onDuration={updateDuration}
+                        onComplete={() => { setTab('past'); onRefresh(); }}
+                        onNoShow={() => reportNoShow(tutor, b)} />
                     ) : (
                       <>
                         <AdaptiveRow style={styles.btnRow}>
@@ -453,16 +463,12 @@ export default function Sessions() {
                             kind="tint"
                             size="sm"
                             style={{ flex: 1 }}
-                            disabled={fromStudent || inProgress}
+                            disabled={fromStudent}
                             onPress={() => reschedule(tutor, b)}
                           />
                         </AdaptiveRow>
                         <View style={styles.linkRow}>
-                          {phase === 'upcoming' ? (
-                            <Text onPress={() => cancelSession(tutor, b.id, b.scheduledAt)} style={[styles.link, { color: t.text3 }]}>Cancel session</Text>
-                          ) : (
-                            <Text style={[styles.link, { color: t.text2 }]}>If {tutorName.split(' ')[0]} doesn’t show, you can report a no-show from Past once the scheduled time ends.</Text>
-                          )}
+                          <Text onPress={() => cancelSession(tutor, b.id, b.scheduledAt)} style={[styles.link, { color: t.text3 }]}>Cancel session</Text>
                         </View>
                       </>
                     )}
@@ -533,7 +539,7 @@ export default function Sessions() {
                   </AdaptiveRow>
                   {b.status === 'completed' ? (
                     <View style={{ marginTop: 10 }}>
-                      <BookAgainButton tutorId={b.tutorId} course={b.subject} durationMinutes={b.durationMinutes} />
+                      <BookAgainButton tutorId={b.tutorId} course={b.subject} bookingId={b.id} />
                     </View>
                   ) : null}
                   {b.disputeStatus === 'flagged' ? (

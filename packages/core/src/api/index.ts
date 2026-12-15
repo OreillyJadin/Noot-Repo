@@ -8,7 +8,7 @@
 //   • Trust-sensitive writes (create booking, capture payment, approve tutor, moderate
 //     review, award bonus) are NOT here — they're Edge Functions (service role). See §5.
 import { MIN_HOURLY_RATE } from '../pricing';
-import { tutorEarnedAmount } from '../earnings';
+import { tutorEarnedAmount, tutorSessionQuote } from '../earnings';
 import { SESSION_LOOKBACK_MS, isUpcomingSession, isPastSession } from '../sessionTiming';
 import { getSupabase } from '../supabase';
 import { notifyUserChanged } from '../changes';
@@ -470,6 +470,22 @@ function mapTutorSummary(row: any): TutorSummary {
   };
 }
 
+const EXTENSION_PAYMENT_SELECT = 'session_extensions(amount_cents,payout_cents,refunded_cents,settled_at,hold_released_at)';
+
+function mapExtensionPayments(rows: {
+  amount_cents: number;
+  payout_cents: number;
+  refunded_cents: number;
+  settled_at: string | null;
+  hold_released_at: string | null;
+}[] | undefined): Booking['extensionPayments'] {
+  return rows?.filter((row) => row.settled_at && !row.hold_released_at).map((row) => ({
+    amountCents: row.amount_cents,
+    payoutCents: row.payout_cents,
+    refundedCents: row.refunded_cents,
+  }));
+}
+
 function mapBooking(row: any): Booking {
   const relation = Array.isArray(row.booking_series) ? row.booking_series[0] : row.booking_series;
   return {
@@ -493,6 +509,7 @@ function mapBooking(row: any): Booking {
     platformFee: num(row.platform_fee),
     tutorPayoutAmount: num(row.tutor_payout_amount),
     payoutFailedAt: row.payout_failed_at ?? null,
+    extensionPayments: mapExtensionPayments(row.session_extensions),
     sessionType: row.session_type,
     meetingLink: row.meeting_link ?? null,
     dailyRoomName: row.daily_room_name ?? null,
@@ -1532,12 +1549,14 @@ export const api = {
    * table. Note: resolving the COUNTERPARTY's name still depends on users_select — a
    * student can read the (approved) tutor, but a tutor cannot read a student (RLS gap).
    */
-  async listPast(side?: 'student' | 'tutor'): Promise<Booking[]> {
+  async listPast(side?: 'student' | 'tutor', includeExtensionPayments = false): Promise<Booking[]> {
     const uid = await requireUid();
     const nowMs = Date.now();
     let query = getSupabase()
       .from('bookings')
-      .select('*,booking_series!bookings_series_id_fkey(status,weeks)')
+      .select(includeExtensionPayments
+        ? `*,booking_series!bookings_series_id_fkey(status,weeks),${EXTENSION_PAYMENT_SELECT}`
+        : '*,booking_series!bookings_series_id_fkey(status,weeks)')
       .in('status', ['confirmed', 'completed', 'cancelled', 'no_show']);
     query = side
       ? query.eq(side === 'student' ? 'student_id' : 'tutor_id', uid)
@@ -1578,7 +1597,7 @@ export const api = {
     const sb = getSupabase();
     const { data, error } = await sb
       .from('bookings')
-      .select('status, refund_status, cancelled_by_role, cancelled_from_status, no_show_party, scheduled_at, tutor_payout_amount, refund_percent, refunded_cents, price, student_fee, credit_applied, duration_minutes')
+      .select(`status, refund_status, cancelled_by_role, cancelled_from_status, no_show_party, scheduled_at, tutor_payout_amount, refund_percent, refunded_cents, price, student_fee, credit_applied, duration_minutes,${EXTENSION_PAYMENT_SELECT}`)
       .eq('tutor_id', uid);
     if (error) throw error;
     const rows = data ?? [];
@@ -1603,6 +1622,7 @@ export const api = {
           price: num(r.price),
           studentFee: num(r.student_fee),
           creditApplied: num(r.credit_applied),
+          extensionPayments: mapExtensionPayments(r.session_extensions),
         }) * 100),
       }));
     const earnedTotal = earnings.reduce((s, r) => s + r.cents, 0) / 100;
@@ -2428,6 +2448,23 @@ export const api = {
       return data ? mapBooking(data) : null;
     },
 
+    async originalDuration(id: string): Promise<number> {
+      await requireUid();
+      const { data, error } = await getSupabase().from('bookings')
+        .select('duration_minutes,session_extensions(minutes)').eq('id', id).single();
+      if (error) throw error;
+      return data.duration_minutes - data.session_extensions.reduce((total, row) => total + row.minutes, 0);
+    },
+
+    async tutorQuote(id: string): Promise<ReturnType<typeof tutorSessionQuote>> {
+      await requireUid();
+      const { data, error } = await getSupabase().from('bookings')
+        .select('duration_minutes,price,tutor_payout_amount,session_extensions(minutes,payout_cents)').eq('id', id).single();
+      if (error) throw error;
+      return tutorSessionQuote(data.duration_minutes, num(data.price), num(data.tutor_payout_amount),
+        data.session_extensions.map((row) => ({ minutes: row.minutes, payoutCents: row.payout_cents })));
+    },
+
     async getSeries(id: string): Promise<{
       id: string;
       studentId: string;
@@ -2512,6 +2549,26 @@ export const api = {
 
     contestClaim(input: ContestClaimInput): Promise<{ status: string }> {
       return invokeFn('contest-session-claim', input as unknown as Record<string, unknown>);
+    },
+
+    extensionOptions(bookingId: string): Promise<{
+      durationMinutes?: number;
+      options: { minutes: 15 | 30; amountCents: number }[];
+      request: { id: string; status: 'authorizing' | 'pending'; minutes: 15 | 30; amountCents: number } | null;
+    }> {
+      return invokeFn('session-extension', { bookingId, action: 'options' });
+    },
+
+    startExtension(bookingId: string, minutes: 15 | 30): Promise<{
+      id: string; clientSecret: string; amountCents: number; authorized: boolean;
+    }> {
+      return invokeFn('session-extension', { bookingId, minutes, action: 'start' });
+    },
+
+    updateExtension(bookingId: string, extensionId: string, action: 'submit' | 'approve' | 'deny' | 'abandon'): Promise<{
+      id: string; status: 'pending' | 'approved' | 'denied'; minutes: 15 | 30;
+    }> {
+      return invokeFn('session-extension', { bookingId, extensionId, action });
     },
 
     /**
