@@ -2514,6 +2514,26 @@ export const api = {
       return invokeFn('contest-session-claim', input as unknown as Record<string, unknown>);
     },
 
+    extensionOptions(bookingId: string): Promise<{
+      durationMinutes?: number;
+      options: { minutes: 15 | 30; amountCents: number }[];
+      request: { id: string; status: 'authorizing' | 'pending'; minutes: 15 | 30; amountCents: number } | null;
+    }> {
+      return invokeFn('session-extension', { bookingId, action: 'options' });
+    },
+
+    startExtension(bookingId: string, minutes: 15 | 30): Promise<{
+      id: string; clientSecret: string; amountCents: number; authorized: boolean;
+    }> {
+      return invokeFn('session-extension', { bookingId, minutes, action: 'start' });
+    },
+
+    updateExtension(bookingId: string, extensionId: string, action: 'submit' | 'approve' | 'deny' | 'abandon'): Promise<{
+      id: string; status: 'pending' | 'approved' | 'denied'; minutes: 15 | 30;
+    }> {
+      return invokeFn('session-extension', { bookingId, extensionId, action });
+    },
+
     /**
      * Tutor marks a confirmed session complete → opens a 24-hour objection window.
      * Settlement happens after auto-completion (complete-session).

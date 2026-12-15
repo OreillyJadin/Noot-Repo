@@ -1,6 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sessionPhase, isUpcomingSession, isPastSession, canReportNoShow, SESSION_LOOKBACK_MS } from '../src/sessionTiming.ts';
+import { sessionPhase, sessionCountdown, isUpcomingSession, isPastSession, canReportNoShow, SESSION_LOOKBACK_MS } from '../src/sessionTiming.ts';
+
+test('live countdown prompts at 15 minutes and follows an approved extension', () => {
+  const scheduledAt = '2026-12-10T18:00:00Z';
+  const now = Date.parse('2026-12-10T18:15:00Z');
+  const session = { status: 'confirmed' as const, scheduledAt, durationMinutes: 30 };
+  assert.deepEqual(sessionCountdown(session, now - 1_000), { seconds: 901, label: '15:01', showExtensionPrompt: false });
+  assert.deepEqual(sessionCountdown(session, now), { seconds: 900, label: '15:00', showExtensionPrompt: true });
+  assert.deepEqual(sessionCountdown({ ...session, durationMinutes: 45 }, now), {
+    seconds: 1800, label: '30:00', showExtensionPrompt: false,
+  });
+  assert.deepEqual(sessionCountdown(session, now + 900_001), { seconds: 0, label: '0:00', showExtensionPrompt: false });
+});
 
 const start = Date.parse('2026-10-31T17:00:00Z');
 const booking = { status: 'confirmed' as const, scheduledAt: new Date(start).toISOString(), durationMinutes: 60 };

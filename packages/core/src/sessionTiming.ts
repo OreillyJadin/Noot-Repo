@@ -5,6 +5,13 @@ type SessionTiming = Pick<Booking, 'status' | 'scheduledAt' | 'durationMinutes'>
 // resolveBooking in _shared/booking.ts caps duration at 480 minutes.
 export const SESSION_LOOKBACK_MS = 480 * 60_000;
 
+export function sessionCountdown(booking: SessionTiming, now = Date.now()) {
+  const end = Date.parse(booking.scheduledAt) + booking.durationMinutes * 60_000;
+  const seconds = Math.max(0, Math.ceil((end - now) / 1_000));
+  const label = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return { seconds, label, showExtensionPrompt: seconds > 0 && seconds <= 15 * 60 };
+}
+
 export function sessionPhase(booking: SessionTiming, now = Date.now()): 'upcoming' | 'active' | 'ended' | null {
   if (booking.status !== 'confirmed') return null;
   const start = new Date(booking.scheduledAt).getTime();

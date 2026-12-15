@@ -1,6 +1,7 @@
 import type Stripe from 'https://esm.sh/stripe@16?target=deno';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { settleTutorReversals } from './reversals.ts';
+import { lookupChargedExtension } from './sessionExtensionRefunds.ts';
 
 export function disputeHoldsPayout(status: string): boolean {
   return status !== 'won' && status !== 'warning_closed';
@@ -12,12 +13,14 @@ export async function reconcileDispute(db: SupabaseClient, stripe: Stripe, dispu
   const charge = await stripe.charges.retrieve(chargeId);
   const pi = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
   if (!pi) return null;
-  const { data: booking, error: lookupError } = await db.from('bookings').select('id')
+  const extension = await lookupChargedExtension(db, charge);
+  const lookup = extension ? null : await db.from('bookings').select('id')
     .eq('stripe_payment_intent_id', pi).maybeSingle();
-  if (lookupError) throw new Error('dispute booking lookup failed');
-  if (!booking) return null;
+  if (lookup?.error) throw new Error('dispute booking lookup failed');
+  const bookingId = extension?.booking_id ?? lookup?.data?.id;
+  if (!bookingId) return null;
   const row = {
-    stripe_dispute_id: dispute.id, booking_id: booking.id, stripe_charge_id: chargeId,
+    stripe_dispute_id: dispute.id, booking_id: bookingId, stripe_charge_id: chargeId,
     status: dispute.status, amount_cents: dispute.amount,
     payout_hold: disputeHoldsPayout(dispute.status),
     admin_followup: dispute.status === 'lost'
@@ -37,8 +40,8 @@ export async function reconcileDispute(db: SupabaseClient, stripe: Stripe, dispu
   const { data: stored, error: stateError } = await db.from('booking_payment_disputes')
     .select('status').eq('stripe_dispute_id', dispute.id).single();
   if (stateError) throw new Error('dispute state lookup failed');
-  if (stored.status === 'lost') await settleTutorReversals(db, stripe, booking.id, chargeId, {
+  if (stored.status === 'lost') await settleTutorReversals(db, stripe, bookingId, chargeId, {
     id: dispute.id, amount: dispute.amount,
-  });
-  return { bookingId: booking.id as string, status: stored.status as string };
+  }, extension ?? undefined);
+  return extension ? null : { bookingId: bookingId as string, status: stored.status as string };
 }

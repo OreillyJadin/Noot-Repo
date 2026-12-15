@@ -85,6 +85,7 @@ serveWithErrorReporting('report-no-show', async (req: Request) => {
     };
     const { data: claimed, error: claimError } = await db.from('bookings').update(patch)
       .eq('id', bookingId).eq('status', 'confirmed').eq('dispute_status', 'none')
+      .eq('scheduled_at', booking.scheduled_at).eq('duration_minutes', booking.duration_minutes)
       .is('no_show_claimed_at', null).or(settlementUnlockedFilter()).select('id').maybeSingle();
     if (claimError) throw claimError;
     if (!claimed) return Response.json({ error: 'A no-show claim is already open' }, { status: 409, headers: cors });

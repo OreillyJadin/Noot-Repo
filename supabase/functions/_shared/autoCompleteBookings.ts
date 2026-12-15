@@ -71,6 +71,7 @@ async function markUnderReview(
     dispute_reason: reason,
     attendance: snapshot,
   }).eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
+    .eq('scheduled_end', booking.scheduled_end)
     .or(settlementUnlockedFilter());
   if (claimKind === 'no_show') {
     query = query.eq('no_show_claimed_at', booking.no_show_claimed_at).is('no_show_contested_at', null);
@@ -191,6 +192,7 @@ export async function autoCompleteBookings(
     const lockNow = new Date();
     const applyClaimGuards = <T extends { eq: (c: string, v: unknown) => T; is: (c: string, v: unknown) => T }>(q: T) => {
       let query = q.eq('id', booking.id).eq('status', 'confirmed').eq('dispute_status', 'none')
+        .eq('scheduled_end', booking.scheduled_end)
         .is('no_show_claimed_at', null);
       return booking.completion_claimed_at
         ? query.eq('completion_claimed_at', booking.completion_claimed_at)

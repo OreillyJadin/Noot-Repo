@@ -105,6 +105,7 @@ export async function reverseTutorTransfers(args: {
   bookingId: string;
   chargeId: string;
   fallbackTransferId: string | null;
+  transferGroup?: string;
   dispute?: { id: string; amount: number };
 }): Promise<ReversalAttempt[]> {
   const { stripe, bookingId, chargeId, fallbackTransferId } = args;
@@ -118,7 +119,7 @@ export async function reverseTutorTransfers(args: {
     refunds.push(refund as RefundLike);
   }
 
-  const listedTransfers = await stripe.transfers.list({ transfer_group: bookingId, limit: 100 });
+  const listedTransfers = await stripe.transfers.list({ transfer_group: args.transferGroup ?? bookingId, limit: 100 });
   let stripeTransfers = listedTransfers.data;
   if (stripeTransfers.length === 0 && fallbackTransferId) {
     stripeTransfers = [await stripe.transfers.retrieve(fallbackTransferId)];
@@ -200,16 +201,16 @@ export async function settleTutorReversals(
   bookingId: string,
   chargeId: string,
   dispute?: { id: string; amount: number },
+  extension?: { id: string; stripe_transfer_id: string | null },
 ): Promise<boolean> {
-  const { data: booking, error: transferLookupError } = await db
-    .from('bookings')
-    .select('stripe_transfer_id')
-    .eq('id', bookingId)
-    .maybeSingle();
-  if (transferLookupError) throw new Error('booking transfer lookup failed');
-
-  const fallbackTransferId = (booking?.stripe_transfer_id as string | null | undefined) ?? null;
-  if (!fallbackTransferId && !dispute) return true;
+  let fallbackTransferId = extension?.stripe_transfer_id ?? null;
+  if (!extension) {
+    const { data: booking, error } = await db.from('bookings')
+      .select('stripe_transfer_id').eq('id', bookingId).maybeSingle();
+    if (error) throw new Error('booking transfer lookup failed');
+    fallbackTransferId = booking?.stripe_transfer_id ?? null;
+    if (!fallbackTransferId && !dispute) return true;
+  }
 
   let attempts: ReversalAttempt[];
   try {
@@ -218,6 +219,7 @@ export async function settleTutorReversals(
       bookingId,
       chargeId,
       fallbackTransferId,
+      transferGroup: extension?.id,
       dispute,
     });
   } catch {
@@ -247,6 +249,7 @@ export async function settleTutorReversals(
         attempt.transferId,
         attempt.error,
       );
+      if (extension) throw new Error('Extension reversal failed');
     }
   }
   return attempts.every((attempt) => !attempt.error);

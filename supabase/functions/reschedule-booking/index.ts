@@ -120,6 +120,11 @@ serveWithErrorReporting('reschedule-booking', async (req: Request) => {
     };
 
     if (action === 'propose') {
+      const { data: extension, error: extensionError } = await db.from('session_extensions').select('id')
+        .eq('booking_id', booking.id).eq('status', 'approved').limit(1).maybeSingle();
+      if (extensionError) throw extensionError;
+      if (extension) return Response.json({ error: 'A session with approved extra time cannot be moved.' }, { status: 409, headers: cors });
+
       if (!newScheduledAt) {
         return Response.json({ error: 'Missing newScheduledAt' }, { status: 400, headers: cors });
       }
@@ -192,7 +197,7 @@ serveWithErrorReporting('reschedule-booking', async (req: Request) => {
       }
 
       // TODO: enforce the 3-reschedule auto-refund rule.
-      const { error } = await db
+      const { data: proposed, error } = await db
         .from('bookings')
         .update({
           reschedule_proposed_at: when.toISOString(),
@@ -200,8 +205,10 @@ serveWithErrorReporting('reschedule-booking', async (req: Request) => {
           reschedule_waive_late_fee: user.id === booking.tutor_id && waiveLateFee === true,
           // status stays 'confirmed' while a proposal is pending.
         })
-        .eq('id', bookingId);
+        .eq('id', bookingId).eq('status', 'confirmed')
+        .eq('duration_minutes', booking.duration_minutes).select('id').maybeSingle();
       if (error) throw error;
+      if (!proposed) return Response.json({ error: 'This session changed. Refresh and try again.' }, { status: 409, headers: cors });
       await notifyOtherParty(
         'New time proposed',
         (name) => `${name} asked to move your ${booking.subject} session. Tap to accept or decline.`,
