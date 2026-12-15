@@ -1,7 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { CLEAR_SETTLEMENT_LOCK_PATCH } from './settlementLock.ts';
 
-type RefundWriteRow = { id: string; refund_percent: number; refund_status: string };
+type RefundWriteRow = { id: string; refund_percent: number; refund_status: string; refunded_cents: number | null };
 
 export type SettlementWriteGuard = {
   disputeStatus?: 'none' | 'flagged';
@@ -35,7 +35,7 @@ export async function updateConfirmedBookingRaiseOnly(
         .eq('status', 'confirmed')
         .lt('refund_percent', refundPercent),
     )
-      .select('id, refund_percent, refund_status')
+      .select('id, refund_percent, refund_status, refunded_cents')
       .maybeSingle()
     : await applyGuard(
       db.from('bookings')
@@ -44,7 +44,7 @@ export async function updateConfirmedBookingRaiseOnly(
         .eq('status', 'confirmed')
         .neq('refund_status', 'refunded'),
     )
-      .select('id, refund_percent, refund_status')
+      .select('id, refund_percent, refund_status, refunded_cents')
       .maybeSingle();
 
   if (first.error) return { data: null, error: first.error };
@@ -60,7 +60,7 @@ export async function updateConfirmedBookingRaiseOnly(
         .eq('id', bookingId)
         .eq('status', 'confirmed'),
     )
-      .select('id, refund_percent, refund_status')
+      .select('id, refund_percent, refund_status, refunded_cents')
       .maybeSingle()
     : await applyGuard(
       db.from('bookings')
@@ -68,7 +68,7 @@ export async function updateConfirmedBookingRaiseOnly(
         .eq('id', bookingId)
         .eq('status', 'confirmed'),
     )
-      .select('id, refund_percent, refund_status')
+      .select('id, refund_percent, refund_status, refunded_cents')
       .maybeSingle();
 
   if (fallback.data && refundedCents !== null) await raiseRefundedCents(db, bookingId, refundedCents);

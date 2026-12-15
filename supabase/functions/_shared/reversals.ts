@@ -200,7 +200,7 @@ export async function settleTutorReversals(
   bookingId: string,
   chargeId: string,
   dispute?: { id: string; amount: number },
-): Promise<void> {
+): Promise<boolean> {
   const { data: booking, error: transferLookupError } = await db
     .from('bookings')
     .select('stripe_transfer_id')
@@ -209,7 +209,7 @@ export async function settleTutorReversals(
   if (transferLookupError) throw new Error('booking transfer lookup failed');
 
   const fallbackTransferId = (booking?.stripe_transfer_id as string | null | undefined) ?? null;
-  if (!fallbackTransferId && !dispute) return;
+  if (!fallbackTransferId && !dispute) return true;
 
   let attempts: ReversalAttempt[];
   try {
@@ -249,4 +249,5 @@ export async function settleTutorReversals(
       );
     }
   }
+  return attempts.every((attempt) => !attempt.error);
 }

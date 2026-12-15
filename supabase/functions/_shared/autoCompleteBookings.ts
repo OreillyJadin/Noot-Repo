@@ -136,7 +136,7 @@ export async function autoCompleteBookings(
     .eq('status', 'cancelled').eq('dispute_status', 'none')
     .eq('tutor.status', 'active').is('tutor.deleted_at', null)
     .eq('cancelled_from_status', 'confirmed').eq('cancelled_by_role', 'student')
-    .lt('payout_failed_at', retryBefore).lt('refund_percent', 100).gt('tutor_payout_amount', 0)
+    .lt('payout_failed_at', retryBefore).gt('tutor_payout_amount', 0)
     .like('stripe_payment_intent_id', 'pi_%')
     .order('payout_failed_at', { ascending: true }).limit(25);
   if (cancellationRetryError) return { status: 500, body: { error: 'Could not load cancellation payout retries' } };

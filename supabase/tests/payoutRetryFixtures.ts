@@ -8,7 +8,11 @@ export function payoutStripe(cardCents = 2000, captured = false) {
   const transfers: Params[] = [];
   const keys = new Map<string, Params>();
   const attempts: { key: string; params: Params }[] = [];
-  const control = { failFunding: '', loseResponse: false, captureCalls: 0, dispute: false, capturedRefundCents: 0 };
+  const reversalAttempts: string[] = [];
+  const control = {
+    failFunding: '', loseResponse: false, captureCalls: 0, dispute: false, capturedRefundCents: 0,
+    beforeTransfer: () => {}, failReversal: false,
+  };
   const stripe = {
     paymentIntents: {
       retrieve: async () => ({ status: charge.amount_captured ? 'succeeded' : 'requires_capture', latest_charge: charge }),
@@ -23,16 +27,36 @@ export function payoutStripe(cardCents = 2000, captured = false) {
     disputes: { async *list() { if (control.dispute) yield { id: 'dp_test', status: 'needs_response' }; } },
     refunds: { async *list() {
       if (control.capturedRefundCents > 0) {
-        yield { amount: control.capturedRefundCents, status: 'succeeded', balance_transaction: { reporting_category: 'refund' } };
+        yield { id: 're_race', created: 1, amount: control.capturedRefundCents, status: 'succeeded',
+          balance_transaction: { reporting_category: 'refund' } };
       }
     } },
     transfers: {
-      async *list() { yield* [...transfers]; },
+      list() {
+        const data = [...transfers];
+        return Object.assign(Promise.resolve({ data }), { async *[Symbol.asyncIterator]() { yield* data; } });
+      },
+      listReversals: async (id: string) => ({ data: transfers.find(t => t.id === id)!.reversals }),
+      createReversal: async (id: string, params: Params, options: { idempotencyKey: string }) => {
+        reversalAttempts.push(options.idempotencyKey);
+        if (control.failReversal) throw new Error('Stubbed reversal failure');
+        if (keys.has(options.idempotencyKey)) return keys.get(options.idempotencyKey)!;
+        const transfer = transfers.find(t => t.id === id)!;
+        const reversal = { id: `trr_${id}`, ...params };
+        transfer.reversals.push(reversal);
+        transfer.amount_reversed += params.amount;
+        keys.set(options.idempotencyKey, reversal);
+        return reversal;
+      },
       create: async (params: Params, options: { idempotencyKey: string }) => {
         attempts.push({ key: options.idempotencyKey, params });
         if (keys.has(options.idempotencyKey)) return keys.get(options.idempotencyKey)!;
         if (control.failFunding === params.metadata.funding) throw new Error('Stubbed transfer failure');
-        const transfer = { id: `tr_test_${transfers.length + 1}`, source_transaction: null, reversed: false, ...params };
+        control.beforeTransfer();
+        const transfer = {
+          id: `tr_test_${transfers.length + 1}`, source_transaction: null, reversed: false,
+          reversals: [], amount_reversed: 0, created: transfers.length, ...params,
+        };
         transfers.push(transfer);
         keys.set(options.idempotencyKey, transfer);
         if (control.loseResponse) {
@@ -43,7 +67,7 @@ export function payoutStripe(cardCents = 2000, captured = false) {
       },
     },
   } as unknown as NonNullable<Parameters<typeof completeBooking>[3]>;
-  return { stripe, charge, transfers, attempts, control, expireKeys: () => keys.clear() };
+  return { stripe, charge, transfers, attempts, reversalAttempts, control, expireKeys: () => keys.clear() };
 }
 
 export function payoutBooking() {
@@ -61,6 +85,7 @@ export function payoutBooking() {
 export function payoutDb() {
   const booking = payoutBooking();
   const control = { failWrite: false };
+  const reversalRecords = new Map<string, Params>();
   const matchesAtom = (clause: string) => {
     const [col, op, ...rest] = clause.split('.');
     const val = rest.join('.');
@@ -97,6 +122,11 @@ export function payoutDb() {
       let patch: Params | null = null;
       const query: Params = {
         update(values: Params) { patch = values; return query; },
+        async upsert(values: Params) {
+          assert.equal(table, 'tutor_transfer_reversals');
+          reversalRecords.set(`${values.stripe_refund_id}/${values.stripe_transfer_id}`, values);
+          return { error: null };
+        },
         eq(column: string, value: unknown) { checks.push(() => (booking as Params)[column] === value); return query; },
         lt(column: string, value: string | number) {
           checks.push(() => (booking as Params)[column] != null && (booking as Params)[column] < value);
@@ -126,7 +156,7 @@ export function payoutDb() {
       return query;
     },
   } as unknown as Parameters<typeof completeBooking>[0];
-  return { db, booking, control };
+  return { db, booking, control, reversalRecords };
 }
 
 export function payoutTestRuntime() {

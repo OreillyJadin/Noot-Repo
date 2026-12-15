@@ -9,7 +9,7 @@ const second = '2026-12-15T12:00:00.000Z';
 const secondCutoff = '2026-12-15T11:00:00.000Z';
 
 function cancellation() {
-  const { db, booking } = payoutDb();
+  const { db, booking, reversalRecords } = payoutDb();
   Object.assign(booking, {
     status: 'cancelled', cancelled_by_role: 'student', cancelled_from_status: 'confirmed',
     refund_percent: 50, payout_failed_at: '2026-12-15T08:00:00.000Z',
@@ -19,6 +19,7 @@ function cancellation() {
   return {
     booking,
     stripe,
+    reversalRecords,
     retry: (before: string, now: string) => retryLateCancelPayout(db, booking.id, before, now, stripe.stripe),
   };
 }
@@ -57,4 +58,27 @@ test('a subsequent refund prevents sending the stale balance remainder', async (
   assert.equal(booking.payout_failed_at, second);
   assert.equal(stripe.attempts.length, 2);
   assert.equal(stripe.transfers.length, 1);
+});
+
+test('refund during transfer creation is reconciled after recording the transfer and before clearing failure', async (t) => {
+  t.after(payoutTestRuntime());
+  const { booking, stripe, reversalRecords, retry } = cancellation();
+  stripe.control.beforeTransfer = () => {
+    assert.equal(booking.stripe_transfer_id, null); // The webhook would skip transfer reversal here.
+    stripe.control.capturedRefundCents = 500;
+    Object.assign(booking, { refund_percent: 100 });
+  };
+  stripe.control.failReversal = true;
+  assert.equal(await retry(firstCutoff, first), 'failed');
+  assert.equal(booking.stripe_transfer_id, stripe.transfers[0].id);
+  assert.equal(booking.payout_failed_at, first);
+  assert.deepEqual([...reversalRecords.values()].map(row => row.status), ['failed', 'failed']);
+
+  stripe.control.failReversal = false;
+  assert.equal(await retry(secondCutoff, second), 'paid');
+  assert.equal(booking.payout_failed_at, null);
+  assert.deepEqual(stripe.transfers.map(t => t.amount - t.amount_reversed), [0, 0]);
+  assert.equal(stripe.attempts.length, 2);
+  assert.deepEqual([...reversalRecords.values()].map(row => row.status), ['reversed', 'reversed']);
+  assert.deepEqual(stripe.reversalAttempts.slice(0, 2), stripe.reversalAttempts.slice(2));
 });

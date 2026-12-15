@@ -124,8 +124,7 @@ function XStudentCancelInner() {
   const [done, setDone] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [stoppingSeries, setStoppingSeries] = useState(false);
-  // When a real booking is cancelled, the server decides the refund %; prefer it.
-  const [serverRefund, setServerRefund] = useState<number | null>(null);
+  const [settlement, setSettlement] = useState<Awaited<ReturnType<typeof api.bookings.cancel>> | null>(null);
   const tobj = TIERS.find((x) => x.id === tier) ?? null;
   const tutorPayout = tobj && booking.tutorPayoutAmount != null
     ? tutorEarnedAmount({
@@ -140,7 +139,7 @@ function XStudentCancelInner() {
       })
     : null;
   const tierRefund = tobj ? refundCentsFor(Math.round(tobj.refundPct * 100)) / 100 : null;
-  const refund = serverRefund ?? (booking.status === 'pending' ? paidCents / 100 : tierRefund);
+  const refund = booking.status === 'pending' ? paidCents / 100 : tierRefund;
   const canStopSeries = !!booking.seriesId && !!booking.seriesWeeks &&
     (booking.seriesStatus === 'pending' || booking.seriesStatus === 'active');
 
@@ -176,8 +175,7 @@ function XStudentCancelInner() {
     }
     setSubmitting(true);
     try {
-      const res = await api.bookings.cancel(booking.bookingId);
-      setServerRefund(refundCentsFor(res.refundPercent) / 100);
+      setSettlement(await api.bookings.cancel(booking.bookingId));
       setDone(true);
     } catch (e) {
       Alert.alert(
@@ -190,6 +188,8 @@ function XStudentCancelInner() {
   };
 
   if (done) {
+    const cardRefund = settlement?.cardRefundCents ?? 0;
+    const creditRefund = settlement?.creditReturnedCents ?? 0;
     return (
       <Screen>
         <View style={{ height: insets.top, flexShrink: 0 }} />
@@ -198,16 +198,12 @@ function XStudentCancelInner() {
             <HeroIcon name="check" size={72} />
             <H1 style={{ fontSize: 25, marginTop: 20 }}>Session cancelled</H1>
             <Sub style={{ marginTop: 10, maxWidth: 260, textAlign: 'center' }}>
-              {setupOnly ? (
-                <>Your card was not charged.{returnedCredit > 0 ? ` ${money(returnedCredit)} in Noot credit was returned.` : ''}</>
-              ) : refund != null && refund > 0 ? (
-                <>
-                  A refund of <Text style={{ color: t.text, fontWeight: '700' }}>{money(refund)}</Text> is on its
-                  way to your card — typically 5–10 business days via Stripe.
-                </>
-              ) : (
-                <>No refund applies at this time. {tutor.name.split(' ')[0]!} has been notified.</>
-              )}
+              {settlement?.hadCardHold === false ? 'Your card was not charged.'
+                : settlement?.holdReleased === false ? 'Your card hold is pending release.'
+                : cardRefund > 0 ? `${money(cardRefund / 100)} was refunded to your card or released from its hold.`
+                : settlement?.cardRefundCents === 0 ? 'No card refund applies.'
+                : 'Your cancellation was confirmed.'}
+              {creditRefund > 0 ? ` ${money(creditRefund / 100)} in Noot credit was returned.` : ''}
             </Sub>
           </View>
         </Body>

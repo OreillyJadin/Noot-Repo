@@ -2479,7 +2479,15 @@ export const api = {
     /** Cancel a booking; returns the resulting refund outcome (cancel-booking). */
     cancel(
       bookingId: string,
-    ): Promise<{ status: string; refundPercent: number; refundStatus: string }> {
+    ): Promise<{
+      status: string;
+      refundPercent: number;
+      refundStatus: string;
+      hadCardHold?: boolean;
+      holdReleased?: boolean;
+      cardRefundCents?: number;
+      creditReturnedCents?: number | null;
+    }> {
       return invokeFn('cancel-booking', { bookingId });
     },
 

@@ -3,6 +3,7 @@ import type Stripe from 'https://esm.sh/stripe@16?target=deno';
 import { assertPayoutReady } from './booking.ts';
 import { lateCancelTutorPayoutCents } from './cancellation.ts';
 import { otherOutcomeTransferExists, payTutor, type PayoutArgs } from './payouts.ts';
+import { settleTutorReversals } from './reversals.ts';
 import { acquireSettlementLock, CLEAR_SETTLEMENT_LOCK_PATCH, releaseSettlementLock } from './settlementLock.ts';
 
 export async function payLateCancelTutor(
@@ -47,14 +48,14 @@ export async function retryLateCancelPayout(
     const { data: booking, error } = await db.from('bookings').update({ payout_failed_at: now })
       .eq('id', bookingId).eq('settlement_lock_id', lock.lockId)
       .eq('cancelled_from_status', 'confirmed').eq('cancelled_by_role', 'student')
-      .lt('payout_failed_at', retryBefore).lt('refund_percent', 100).gt('tutor_payout_amount', 0)
+      .lt('payout_failed_at', retryBefore).gt('tutor_payout_amount', 0)
       .select('tutor_id, tutor_payout_amount, refund_percent, stripe_payment_intent_id, stripe_charge_id, stripe_transfer_id')
       .maybeSingle();
     if (error) throw error;
     if (!booking) return 'skipped';
     const payout = Number(booking.tutor_payout_amount);
     const refund = Number(booking.refund_percent);
-    if (!booking.stripe_payment_intent_id?.startsWith('pi_') || !lateCancelTutorPayoutCents(payout, refund)) return 'skipped';
+    if (!booking.stripe_payment_intent_id?.startsWith('pi_')) return 'skipped';
     const stripeKey = Deno.env.get('STRIPE_SECRET_KEY');
     if (!stripeKey) return 'failed';
     const stripe = stripeClient ?? new (await import('https://esm.sh/stripe@16?target=deno')).default(
@@ -66,15 +67,38 @@ export async function retryLateCancelPayout(
         || (booking.stripe_charge_id && booking.stripe_charge_id !== charge.id)
         || await otherOutcomeTransferExists(stripe, bookingId, 'late_cancel')) return 'failed';
 
-    const result = await payLateCancelTutor(db, stripe, stripeKey, bookingId, booking.tutor_id, payout, refund, charge);
+    let transferId = booking.stripe_transfer_id as string | null;
+    let complete = true;
+    if (lateCancelTutorPayoutCents(payout, refund)) {
+      const result = await payLateCancelTutor(db, stripe, stripeKey, bookingId, booking.tutor_id, payout, refund, charge);
+      transferId = result.transferId ?? transferId;
+      complete = result.complete;
+    }
+    if (!transferId) {
+      // Stripe may have created the transfer even if the earlier response was lost.
+      for await (const transfer of stripe.transfers.list({ transfer_group: bookingId, limit: 100 })) {
+        if (transfer.metadata?.reason !== 'late_cancel') return 'failed';
+        transferId = transfer.id;
+        break;
+      }
+    }
+    if (transferId) {
+      const { data: recorded, error: recordError } = await db.from('bookings')
+        .update({ stripe_transfer_id: transferId, stripe_charge_id: charge.id })
+        .eq('id', bookingId).eq('settlement_lock_id', lock.lockId).select('id').maybeSingle();
+      if (recordError) throw recordError;
+      if (!recorded) return 'failed';
+      // A refund webhook can run before the transfer is recorded and find nothing to reverse.
+      const reconciled = await settleTutorReversals(db, stripe, bookingId, charge.id);
+      complete = complete && reconciled;
+    }
     const { error: writeError } = await db.from('bookings').update({
-      stripe_transfer_id: result.transferId ?? booking.stripe_transfer_id,
-      ...(result.complete ? { payout_failed_at: null } : {}),
+      ...(complete ? { payout_failed_at: null } : {}),
       ...CLEAR_SETTLEMENT_LOCK_PATCH,
     }).eq('id', bookingId).eq('settlement_lock_id', lock.lockId);
     if (writeError) throw writeError;
     finalized = true;
-    return result.complete ? 'paid' : 'failed';
+    return complete ? 'paid' : 'failed';
   } finally {
     if (!finalized) {
       // Retrying is always against the same terminal cancellation; the durable
