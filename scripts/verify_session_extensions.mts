@@ -66,6 +66,8 @@ try {
     tutor_id: tutor.id, day_of_week, start_time: '00:00', end_time: '24:00',
   }))));
   const { id } = checked(await action(student.id, base, 'start', undefined, 15));
+  assert.ok((await student.client.from('session_extensions').select('stripe_payment_intent_id').eq('booking_id', base)).error);
+  assert.ok((await student.client.from('session_extensions').update({ status: 'approved' }).eq('booking_id', base)).error);
   assert.equal(checked(await action(student.id, base, 'start', undefined, 15)).id, id);
   assert.equal(checked(await action(student.id, base, 'options')).request.amountCents, 585);
   assert.ok((await action(student.id, base, 'submit', id)).error);
