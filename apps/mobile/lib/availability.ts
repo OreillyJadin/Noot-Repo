@@ -20,8 +20,8 @@ export function fmtSlot(min: number): string {
 }
 
 /**
- * Map weekly windows onto the DAYS window, producing hourly start times inside each
- * window: { dayIndex -> ["12:00 PM", "1:00 PM", …] }. Days with no matching window are
+ * Map weekly windows onto the DAYS window, producing half-hour start times inside each
+ * window: { dayIndex -> ["12:00 PM", "12:30 PM", …] }. Days with no matching window are
  * omitted (so the picker can grey them out).
  *
  * Slots at or before now + minLeadMinutes are dropped.
@@ -33,6 +33,7 @@ export function slotsFromWindows(
   minLeadMinutes = 0,
 ): Record<number, string[]> {
   const map: Record<number, string[]> = {};
+  const step = 30;
   const mergedWindows = mergeAvailabilityWindows(windows);
   const earliestStart = now.getTime() + minLeadMinutes * 60_000;
   for (const d of buildDays(now)) {
@@ -41,7 +42,8 @@ export function slotsFromWindows(
     const starts = new Set<number>();
     for (const w of dayWindows) {
       const end = parseHM(w.endTime);
-      for (let m = parseHM(w.startTime); m + lengthMin <= end; m += 60) {
+      const firstStart = Math.ceil(parseHM(w.startTime) / step) * step;
+      for (let m = firstStart; m + lengthMin <= end; m += step) {
         try {
           const at = campusInstant({ year: d.year, month: MONTHS.indexOf(d.month) + 1, day: d.dom }, m);
           if (at.getTime() <= earliestStart) continue;
