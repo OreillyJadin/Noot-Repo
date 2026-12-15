@@ -61,6 +61,11 @@ test('embedded join uses core, preserves a browser fallback, and refreshes readi
   assert.doesNotMatch(code, /@supabase/);
 });
 
+test('the video call disables the stack swipe so it does not interrupt whiteboard strokes', () => {
+  const layout = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
+  assert.match(layout, /<Stack\.Screen name="video_call" options=\{\{ gestureEnabled: false \}\} \/>/);
+});
+
 test('call panel only loads HTTPS token-bearing Daily URLs for its booking room', () => {
   const room = 'noot-abcd1234';
   const url = `https://noot.daily.co/${room}?t=test-token`;
