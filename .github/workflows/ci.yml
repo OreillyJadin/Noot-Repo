@@ -172,6 +172,7 @@ jobs:
             verify_t1_onboarding
             verify_terms
             verify_terms_gate
+            verify_availability_overlap
             verify_tutor_busy_times
             verify_tutor_demand
             verify_tutor_session_detail_ui
