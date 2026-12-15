@@ -1,6 +1,6 @@
 # noot — Terms of Use
 
-**Effective date: 17 September 2026**
+**Effective date: 15 December 2026**
 
 > **This file is the source of truth for the published Terms of Use.** It exists in the repo so
 > the terms can be reviewed in a diff and so `TERMS_VERSION` in `apps/mobile/lib/legal.ts` has
