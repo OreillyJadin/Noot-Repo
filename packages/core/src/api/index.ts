@@ -1563,15 +1563,13 @@ export const api = {
   /**
    * Live dashboard stats for the signed-in tutor, derived from their real bookings
    * (as tutor). Earnings include the non-refunded share of settled bookings, not
-   * pending/confirmed sessions or a Stripe bank-payout balance. `avgRating` comes from
-   * the denormalized profile average (null until they have approved reviews).
+   * pending/confirmed sessions or a Stripe bank-payout balance.
    */
   async tutorStats(): Promise<{
     sessionsTaught: number;
     hoursTaught: number;
     earnedThisWeek: number;
     earnedTotal: number;
-    avgRating: number | null;
     cancelledCount: number;
     noShowCount: number;
     cancelRate: number;
@@ -1612,15 +1610,12 @@ export const api = {
       .filter((r) => new Date(r.scheduledAt).getTime() >= weekAgo)
       .reduce((s, r) => s + r.cents, 0) / 100;
     const hoursTaught = completed.reduce((s, r) => s + num(r.duration_minutes) / 60, 0);
-    // The public view computes the average and hides it below 3 approved reviews (0133).
-    const { data: prof } = await sb.from('tutor_public_profiles').select('rating_avg').eq('id', uid).maybeSingle();
     const denom = completed.length + cancelled.length + noShows.length;
     return {
       sessionsTaught: completed.length,
       hoursTaught,
       earnedThisWeek,
       earnedTotal,
-      avgRating: prof?.rating_avg != null ? Number(prof.rating_avg) : null,
       cancelledCount: cancelled.length,
       noShowCount: noShows.length,
       cancelRate: denom ? (cancelled.length + noShows.length) / denom : 0,
@@ -2998,20 +2993,17 @@ export const api = {
 
   // --- reviews ---
   reviews: {
-    /** Which of these bookings the signed-in user has already rated (own reviews are visible to their author under RLS, pending included). */
+    /** Which of these bookings the signed-in user has already rated, including pending reviews. */
     async listRatedBookingIds(bookingIds: string[]): Promise<string[]> {
       if (bookingIds.length === 0) return [];
-      const uid = await requireUid();
+      await requireUid();
       const { data, error } = await getSupabase()
-        .from('reviews')
-        .select('booking_id')
-        .eq('reviewer_id', uid)
-        .in('booking_id', bookingIds);
+        .rpc('my_rated_booking_ids', { p_booking_ids: bookingIds });
       if (error) throw error;
-      return (data ?? []).map((r) => r.booking_id as string);
+      return data ?? [];
     },
 
-    /** Approved reviews for a tutor, with reviewer name + course. Admins only: RLS returns nothing about other people's reviews to anyone else. */
+    /** Approved reviews for a tutor, with reviewer name + course. Admins only. */
     async listForTutor(tutorId: string): Promise<ReviewSummary[]> {
       const { data, error } = await getSupabase()
         .from('reviews')

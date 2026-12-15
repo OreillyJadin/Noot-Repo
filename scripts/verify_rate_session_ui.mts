@@ -21,7 +21,7 @@ for (const [name, source] of [['sessions', sessions], ['history', history]] as c
 }
 
 assert.match(c2, /api\.reviews\.submit\(\s*\{[\s\S]*?bookingId:\s*booking\.bookingId/);
-assert.match(core, /async listRatedBookingIds\(bookingIds: string\[\]\): Promise<string\[\]>[\s\S]*?\.eq\('reviewer_id', uid\)/);
+assert.match(core, /async listRatedBookingIds\(bookingIds: string\[\]\): Promise<string\[\]>[\s\S]*?\.rpc\('my_rated_booking_ids', \{ p_booking_ids: bookingIds \}\)/);
 assert.match(rating, /function canRateBooking\([\s\S]*?lookup\.checked\.has\(/);
 
 console.log('verify_rate_session_ui: completed unrated sessions link to C2 and rated state is user-scoped');

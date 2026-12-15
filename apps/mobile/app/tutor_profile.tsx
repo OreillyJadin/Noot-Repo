@@ -78,7 +78,7 @@ export default function TutorProfile() {
   };
 
   // Live teaching stats + the tutor's own courses (for the "Courses & rates" row).
-  const [stats, setStats] = useState<{ sessionsTaught: number; hoursTaught: number; earnedTotal: number; avgRating: number | null; cancelledCount: number } | null>(null);
+  const [stats, setStats] = useState<{ sessionsTaught: number; hoursTaught: number; earnedTotal: number; cancelledCount: number } | null>(null);
   const [coursesSub, setCoursesSub] = useState('Set your rates per course');
   useEffect(() => {
     let active = true;
