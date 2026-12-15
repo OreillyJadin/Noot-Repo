@@ -8,7 +8,7 @@ export function payoutStripe(cardCents = 2000, captured = false) {
   const transfers: Params[] = [];
   const keys = new Map<string, Params>();
   const attempts: { key: string; params: Params }[] = [];
-  const control = { failFunding: '', loseResponse: false, captureCalls: 0, dispute: false };
+  const control = { failFunding: '', loseResponse: false, captureCalls: 0, dispute: false, capturedRefundCents: 0 };
   const stripe = {
     paymentIntents: {
       retrieve: async () => ({ status: charge.amount_captured ? 'succeeded' : 'requires_capture', latest_charge: charge }),
@@ -21,7 +21,11 @@ export function payoutStripe(cardCents = 2000, captured = false) {
     },
     charges: { retrieve: async () => charge },
     disputes: { async *list() { if (control.dispute) yield { id: 'dp_test', status: 'needs_response' }; } },
-    refunds: { async *list() {} },
+    refunds: { async *list() {
+      if (control.capturedRefundCents > 0) {
+        yield { amount: control.capturedRefundCents, status: 'succeeded', balance_transaction: { reporting_category: 'refund' } };
+      }
+    } },
     transfers: {
       async *list() { yield* [...transfers]; },
       create: async (params: Params, options: { idempotencyKey: string }) => {
@@ -94,6 +98,11 @@ export function payoutDb() {
       const query: Params = {
         update(values: Params) { patch = values; return query; },
         eq(column: string, value: unknown) { checks.push(() => (booking as Params)[column] === value); return query; },
+        lt(column: string, value: string | number) {
+          checks.push(() => (booking as Params)[column] != null && (booking as Params)[column] < value);
+          return query;
+        },
+        gt(column: string, value: number) { checks.push(() => (booking as Params)[column] > value); return query; },
         is(column: string, value: unknown) { checks.push(() => (value === null ? (booking as Params)[column] == null : (booking as Params)[column] === value)); return query; },
         or(expr: string) { checks.push(() => matchesOr(expr)); return query; },
         select() { return query; },
@@ -110,7 +119,7 @@ export function payoutDb() {
           }
           if (!checks.every((fn) => fn())) return { data: [], error: null };
           Object.assign(booking, patch);
-          return { data: [{ id: booking.id }], error: null };
+          return { data: [{ ...booking }], error: null };
         },
         then(resolve: (result: unknown) => unknown, reject: (error: unknown) => unknown) { return query.execute().then(resolve, reject); },
       };

@@ -8,10 +8,10 @@
 // Deno runtime.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser } from '../_shared/auth.ts';
-import { assertPayoutReady } from '../_shared/booking.ts';
 import { lateCancelTutorPayoutCents, studentCancelRefundPercentWithLock } from '../_shared/cancellation.ts';
+import { payLateCancelTutor } from '../_shared/lateCancelPayout.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
-import { otherOutcomeTransferExists, payTutor } from '../_shared/payouts.ts';
+import { otherOutcomeTransferExists, type PayoutArgs } from '../_shared/payouts.ts';
 import { capturedRefundCents, chargeRefundedCents, chargeRefundPercent, refundOwedCents } from '../_shared/refunds.ts';
 import { raiseRefundedCents, updateConfirmedBookingRaiseOnly } from '../_shared/refundWrite.ts';
 import { acquireSettlementLock, releaseSettlementLock } from '../_shared/settlementLock.ts';
@@ -234,37 +234,16 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
         const stripe = new Stripe(stripeKey, { apiVersion: '2024-06-20' });
         try {
           const current = await stripe.paymentIntents.retrieve(pi, { expand: ['latest_charge'] });
-          const payLateCancelTutor = async (charge: Parameters<typeof payTutor>[0]['charge']) => {
+          const attemptTutorPayout = async (charge: PayoutArgs['charge']) => {
             if (booking.tutor_payout_amount == null) {
               payoutFailedAt = now.toISOString();
             } else {
               const amount = lateCancelTutorPayoutCents(Number(booking.tutor_payout_amount), refundPercent);
               if (amount > 0) {
                 try {
-                  const { data: profile, error: profileError } = await db
-                    .from('tutor_profiles')
-                    .select('stripe_connect_account_id')
-                    .eq('user_id', booking.tutor_id)
-                    .maybeSingle();
-                  if (profileError) throw profileError;
-                  const connectId = (profile?.stripe_connect_account_id as string | null | undefined) ?? null;
-                  await assertPayoutReady(stripeKey, connectId);
-                  // Funded from the part of the charge that was kept; any Noot-credit
-                  // remainder comes from the platform balance (see _shared/payouts.ts).
-                  const payout = await payTutor({
-                    stripe,
-                    bookingId,
-                    destination: connectId!,
-                    payoutCents: amount,
-                    originalPayoutCents: Math.round(Number(booking.tutor_payout_amount) * 100),
-                    charge,
-                    idempotencyKey: `cancel_transfer_${bookingId}`,
-                    metadata: {
-                      booking_id: bookingId,
-                      reason: 'late_cancel',
-                      refund_percent: String(refundPercent),
-                    },
-                  });
+                  const payout = await payLateCancelTutor(
+                    db, stripe, stripeKey, bookingId, booking.tutor_id, Number(booking.tutor_payout_amount), refundPercent, charge,
+                  );
                   transferId = payout.transferId;
                   if (!payout.complete) {
                     payoutFailedAt = now.toISOString();
@@ -306,7 +285,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
             chargeId = charge.id;
             if (refundPercent < 100) {
               touchedStripe = true;
-              await payLateCancelTutor(charge);
+              await attemptTutorPayout(charge);
             }
           } else {
             touchedStripe = true;
@@ -322,7 +301,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
               );
               const charge = typeof capturedPi.latest_charge === 'string' ? null : capturedPi.latest_charge;
               chargeId = typeof capturedPi.latest_charge === 'string' ? capturedPi.latest_charge : (charge?.id ?? null);
-              await payLateCancelTutor(charge);
+              await attemptTutorPayout(charge);
             }
           }
         } catch (stripeErr) {

@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { retryLateCancelPayout } from '../functions/_shared/lateCancelPayout.ts';
+import { payoutDb, payoutStripe, payoutTestRuntime } from './payoutRetryFixtures.ts';
+
+const first = '2026-12-15T10:00:00.000Z';
+const firstCutoff = '2026-12-15T09:00:00.000Z';
+const second = '2026-12-15T12:00:00.000Z';
+const secondCutoff = '2026-12-15T11:00:00.000Z';
+
+function cancellation() {
+  const { db, booking } = payoutDb();
+  Object.assign(booking, {
+    status: 'cancelled', cancelled_by_role: 'student', cancelled_from_status: 'confirmed',
+    refund_percent: 50, payout_failed_at: '2026-12-15T08:00:00.000Z',
+  });
+  const stripe = payoutStripe(1000, true);
+  stripe.charge.amount_captured = 500;
+  return {
+    booking,
+    stripe,
+    retry: (before: string, now: string) => retryLateCancelPayout(db, booking.id, before, now, stripe.stripe),
+  };
+}
+
+test('late-cancel payout retries send only the missing retained share after Stripe key expiry', async (t) => {
+  t.after(payoutTestRuntime());
+  const { booking, stripe, retry } = cancellation();
+  stripe.control.failFunding = 'platform_balance';
+  assert.equal(await retry(firstCutoff, first), 'failed');
+  assert.equal(booking.payout_failed_at, first);
+  assert.deepEqual(stripe.transfers.map(t => t.amount), [500]);
+  assert.equal(await retry(firstCutoff, first), 'skipped');
+
+  stripe.expireKeys();
+  stripe.control.failFunding = '';
+  assert.deepEqual((await Promise.all([retry(secondCutoff, second), retry(secondCutoff, second)])).sort(), ['paid', 'skipped']);
+  assert.equal(booking.payout_failed_at, null);
+  assert.equal(booking.settlement_lock_id, null);
+  assert.equal(booking.stripe_transfer_id, stripe.transfers[0].id);
+  assert.deepEqual(stripe.transfers.map(t => t.amount), [500, 400]);
+  assert.deepEqual(stripe.attempts.map(a => a.key), [
+    `cancel_transfer_${booking.id}`, `cancel_transfer_${booking.id}_balance`, `cancel_transfer_${booking.id}_balance`,
+  ]);
+  assert.equal(stripe.control.captureCalls, 0);
+});
+
+test('a subsequent refund prevents sending the stale balance remainder', async (t) => {
+  t.after(payoutTestRuntime());
+  const { booking, stripe, retry } = cancellation();
+  stripe.control.failFunding = 'platform_balance';
+  assert.equal(await retry(firstCutoff, first), 'failed');
+
+  stripe.control.failFunding = '';
+  stripe.control.capturedRefundCents = 200;
+  assert.equal(await retry(secondCutoff, second), 'failed');
+  assert.equal(booking.payout_failed_at, second);
+  assert.equal(stripe.attempts.length, 2);
+  assert.equal(stripe.transfers.length, 1);
+});

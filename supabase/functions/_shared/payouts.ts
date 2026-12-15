@@ -101,7 +101,8 @@ export async function payTutor(args: PayoutArgs): Promise<PayoutResult> {
       }
     }
     const refunded = charge ? await capturedRefundCents(stripe, charge) : 0;
-    let target = refundAdjustedPayout(payoutCents, args.originalPayoutCents, charge, refunded);
+    const currentTarget = refundAdjustedPayout(payoutCents, args.originalPayoutCents, charge, refunded);
+    let target = currentTarget;
     let baseline = refunded;
     const existing: Stripe.Transfer[] = [];
     for await (const transfer of stripe.transfers.list({ transfer_group: bookingId, limit: 100 })) {
@@ -132,6 +133,10 @@ export async function payTutor(args: PayoutArgs): Promise<PayoutResult> {
       }
       if (fromSession) chargeTransfer = transfer;
       else balanceTransfer = transfer;
+    }
+    if (metadata.reason === 'late_cancel' && currentTarget < target
+        && ((fromCharge > 0 && !chargeTransfer) || (fromBalance > 0 && !balanceTransfer))) {
+      throw new Error('Refund changed after a partial cancellation payout; reconciliation required');
     }
     if (fromCharge > 0) {
       const t = chargeTransfer ?? await stripe.transfers.create(
