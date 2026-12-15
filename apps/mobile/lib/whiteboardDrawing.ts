@@ -1,6 +1,12 @@
-import type { WhiteboardStroke } from '@noot/core';
+import type { WhiteboardDrawing, WhiteboardStroke } from '@noot/core';
 
 const MAX_COORDINATES = 512;
+
+export type PendingStroke = { localId: number; drawing: WhiteboardDrawing };
+
+export function settlePendingStroke(pending: PendingStroke[], localId: number): PendingStroke[] {
+  return pending.filter((stroke) => stroke.localId !== localId);
+}
 
 export function appendPoint(points: number[], x: number, y: number, width: number, height: number): number[] {
   if (!(width > 0 && height > 0) || !Number.isFinite(x) || !Number.isFinite(y)) return points;

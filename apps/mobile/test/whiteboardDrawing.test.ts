@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendPoint, mergeStrokes } from '../lib/whiteboardDrawing.ts';
+import { appendPoint, mergeStrokes, settlePendingStroke } from '../lib/whiteboardDrawing.ts';
 
 test('drawing coordinates are normalized across viewport sizes and clamped at the edges', () => {
   assert.deepEqual(appendPoint([], 75, 200, 300, 400), [0.25, 0.5]);
@@ -33,4 +33,13 @@ test('the drawer sees one stroke whether its draw response or Realtime INSERT ar
   const echo = { ...response, points: [...response.points] };
   assert.deepEqual(mergeStrokes(mergeStrokes([], [response]), [echo]), [response]);
   assert.deepEqual(mergeStrokes(mergeStrokes([], [echo]), [response]), [response]);
+});
+
+test('out-of-order saves retire only their own optimistic strokes', () => {
+  const first = { localId: 0, drawing: { color: 'ink' as const, points: [0, 0] } };
+  const second = { localId: 1, drawing: { color: 'blue' as const, points: [1, 1] } };
+  const third = { localId: 2, drawing: { color: 'red' as const, points: [0.5, 0.5] } };
+  const pending = settlePendingStroke([first, second, third], second.localId);
+  assert.deepEqual(pending, [first, third]);
+  assert.deepEqual(settlePendingStroke(pending, first.localId), [third]);
 });

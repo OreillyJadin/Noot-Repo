@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { api, WHITEBOARD_COLORS, type WhiteboardColor, type WhiteboardDrawing, type WhiteboardStroke } from '@noot/core';
 import { Button, useTheme } from '@noot/ui';
-import { appendPoint, mergeStrokes } from './whiteboardDrawing';
+import { appendPoint, mergeStrokes, settlePendingStroke, type PendingStroke } from './whiteboardDrawing';
 
 const colors = { ink: '#202324', blue: '#1758b4', red: '#ac242d' };
 const labels = { ink: 'Black', blue: 'Blue', red: 'Red' };
@@ -28,14 +28,14 @@ export function CallWhiteboard({ bookingId }: { bookingId: string }) {
   const [color, setColor] = useState<WhiteboardColor>('ink');
   const [strokes, setStrokes] = useState<WhiteboardStroke[]>([]);
   const [ink, setInk] = useState<WhiteboardDrawing | null>(null);
-  const [pending, setPending] = useState<WhiteboardDrawing | null>(null);
+  const [pending, setPending] = useState<PendingStroke[]>([]);
   const [connected, setConnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [failedAttempt, setFailedAttempt] = useState<number | null>(null);
   const [sendFailed, setSendFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const drawing = useRef<WhiteboardDrawing | null>(null);
-  const saving = useRef(false);
+  const nextLocalId = useRef(0);
 
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -75,16 +75,15 @@ export function CallWhiteboard({ bookingId }: { bookingId: string }) {
     drawing.current = null;
     setInk(null);
     if (!completed?.points.length) return;
-    saving.current = true;
-    setPending(completed);
+    const localId = nextLocalId.current++;
+    setPending((current) => [...current, { localId, drawing: completed }]);
     try {
       const stroke = await api.callWhiteboard.draw(bookingId, completed);
       setStrokes((current) => mergeStrokes(current, [stroke]));
     } catch {
       setSendFailed(true);
     } finally {
-      saving.current = false;
-      setPending(null);
+      setPending((current) => settlePendingStroke(current, localId));
     }
   };
 
@@ -105,14 +104,14 @@ export function CallWhiteboard({ bookingId }: { bookingId: string }) {
           <View style={StyleSheet.absoluteFill} pointerEvents="none">
             <Svg width={size.width} height={size.height}>
               {strokes.map((stroke) => <Mark key={stroke.id} drawing={stroke} {...size} />)}
-              {pending && <Mark drawing={pending} {...size} />}
+              {pending.map(({ localId, drawing }) => <Mark key={`pending-${localId}`} drawing={drawing} {...size} />)}
               {ink && <Mark drawing={ink} {...size} />}
             </Svg>
           </View>
           <View
             accessible accessibilityLabel="Shared drawing canvas"
             style={[StyleSheet.absoluteFill, Platform.OS === 'web' && touchStyle]}
-            onStartShouldSetResponder={() => loaded && !saving.current}
+            onStartShouldSetResponder={() => loaded}
             onResponderGrant={(event) => {
               setSendFailed(false);
               drawing.current = { color, points: [] };
