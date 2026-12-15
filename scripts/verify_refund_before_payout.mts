@@ -16,11 +16,16 @@ assert.deepEqual(reversalShares([
   { id: 'before', amount: 1000, created: 1, status: 'succeeded' },
   { id: 'after', amount: 500, created: 2, status: 'succeeded' },
 ], 2000, 900, 1000), [{ refundId: 'after', cents: 450 }]);
-for (const file of ['_shared/completeBooking.ts', 'cancel-booking/index.ts', '_shared/settleNoShow.ts']) {
+for (const file of ['_shared/completeBooking.ts', '_shared/settleNoShow.ts']) {
   const source = readFileSync(new URL(`../supabase/functions/${file}`, import.meta.url), 'utf8');
   assert.match(source, /payTutor\(\{/);
   assert.match(source, /originalPayoutCents: Math.round\(Number\(booking.tutor_payout_amount\) \* 100\)/);
 }
+const lateCancel = readFileSync(new URL('../supabase/functions/_shared/lateCancelPayout.ts', import.meta.url), 'utf8');
+assert.match(lateCancel, /payTutor\(\{/);
+assert.match(lateCancel, /originalPayoutCents: Math.round\(tutorPayout \* 100\)/);
+const cancel = readFileSync(new URL('../supabase/functions/cancel-booking/index.ts', import.meta.url), 'utf8');
+assert.match(cancel, /await payLateCancelTutor\(/);
 for (const [name, helper] of [['complete-session', 'completeBooking'], ['auto-complete-sessions', 'autoCompleteBookings']]) {
   const source = readFileSync(new URL(`../supabase/functions/${name}/index.ts`, import.meta.url), 'utf8');
   assert(source.includes(`../_shared/${helper}.ts`));
