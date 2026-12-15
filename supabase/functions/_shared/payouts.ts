@@ -100,7 +100,7 @@ export async function payTutor(args: PayoutArgs): Promise<PayoutResult> {
         if (disputeHoldsPayout(dispute.status)) throw new Error(`Tutor payout held for dispute ${dispute.id}`);
       }
     }
-    const refunded = charge ? await capturedRefundCents(stripe, charge) : 0;
+    const refunded = charge ? await capturedRefundCents(stripe, charge, { rejectPending: metadata.reason === 'late_cancel' }) : 0;
     const currentTarget = refundAdjustedPayout(payoutCents, args.originalPayoutCents, charge, refunded);
     let target = currentTarget;
     let baseline = refunded;

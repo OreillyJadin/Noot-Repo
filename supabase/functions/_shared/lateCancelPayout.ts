@@ -3,6 +3,7 @@ import type Stripe from 'https://esm.sh/stripe@16?target=deno';
 import { assertPayoutReady } from './booking.ts';
 import { lateCancelTutorPayoutCents } from './cancellation.ts';
 import { otherOutcomeTransferExists, payTutor, type PayoutArgs } from './payouts.ts';
+import { capturedRefundCents } from './refunds.ts';
 import { settleTutorReversals } from './reversals.ts';
 import { acquireSettlementLock, CLEAR_SETTLEMENT_LOCK_PATCH, releaseSettlementLock } from './settlementLock.ts';
 
@@ -92,6 +93,7 @@ export async function retryLateCancelPayout(
       const reconciled = await settleTutorReversals(db, stripe, bookingId, charge.id);
       complete = complete && reconciled;
     }
+    if (complete) await capturedRefundCents(stripe, charge, { rejectPending: true });
     const { error: writeError } = await db.from('bookings').update({
       ...(complete ? { payout_failed_at: null } : {}),
       ...CLEAR_SETTLEMENT_LOCK_PATCH,

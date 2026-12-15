@@ -60,6 +60,21 @@ test('a subsequent refund prevents sending the stale balance remainder', async (
   assert.equal(stripe.transfers.length, 1);
 });
 
+test('a pending refund cannot reduce and close a retry if the refund may still fail', async (t) => {
+  t.after(payoutTestRuntime());
+  const { booking, stripe, retry } = cancellation();
+  stripe.control.capturedRefundCents = 200;
+  stripe.control.refundStatus = 'pending';
+  assert.equal(await retry(firstCutoff, first), 'failed');
+  assert.equal(booking.payout_failed_at, first);
+  assert.deepEqual(stripe.transfers, []);
+
+  stripe.control.refundStatus = 'failed';
+  assert.equal(await retry(secondCutoff, second), 'paid');
+  assert.equal(booking.payout_failed_at, null);
+  assert.deepEqual(stripe.transfers.map(transfer => transfer.amount), [500, 400]);
+});
+
 test('refund during transfer creation is reconciled after recording the transfer and before clearing failure', async (t) => {
   t.after(payoutTestRuntime());
   const { booking, stripe, reversalRecords, retry } = cancellation();

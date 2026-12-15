@@ -11,7 +11,7 @@ export function payoutStripe(cardCents = 2000, captured = false) {
   const reversalAttempts: string[] = [];
   const control = {
     failFunding: '', loseResponse: false, captureCalls: 0, dispute: false, capturedRefundCents: 0,
-    beforeTransfer: () => {}, failReversal: false,
+    beforeTransfer: () => {}, failReversal: false, refundStatus: 'succeeded',
   };
   const stripe = {
     paymentIntents: {
@@ -27,7 +27,7 @@ export function payoutStripe(cardCents = 2000, captured = false) {
     disputes: { async *list() { if (control.dispute) yield { id: 'dp_test', status: 'needs_response' }; } },
     refunds: { async *list() {
       if (control.capturedRefundCents > 0) {
-        yield { id: 're_race', created: 1, amount: control.capturedRefundCents, status: 'succeeded',
+        yield { id: 're_race', created: 1, amount: control.capturedRefundCents, status: control.refundStatus,
           balance_transaction: { reporting_category: 'refund' } };
       }
     } },
