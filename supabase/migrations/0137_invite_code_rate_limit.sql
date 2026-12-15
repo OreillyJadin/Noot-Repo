@@ -1,4 +1,4 @@
--- 0135_invite_code_rate_limit.sql — stop keying signed-out signup checks on caller-settable IP headers (AMB-04).
+-- 0137_invite_code_rate_limit.sql — stop keying signed-out signup checks on caller-settable IP headers (AMB-04).
 --
 -- check_invite_code and check_signup_email previously derived their signed-out rate-limit key from
 -- request.headers (cf-connecting-ip, then the first x-forwarded-for entry). Any caller could spoof
