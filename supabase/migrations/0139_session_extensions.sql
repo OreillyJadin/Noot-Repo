@@ -24,6 +24,14 @@ revoke all on public.session_extensions from public, anon, authenticated;
 grant select, insert, update, delete on public.session_extensions to service_role;
 create policy session_extensions_service_only on public.session_extensions
   for all to service_role using (true) with check (true);
+grant select (booking_id, minutes) on public.session_extensions to authenticated;
+create policy session_extensions_participant_read on public.session_extensions
+  for select to authenticated using (
+    status = 'approved' and exists (
+      select 1 from public.bookings b where b.id = booking_id
+        and (select auth.uid()) in (b.student_id, b.tutor_id)
+    )
+  );
 
 create function public.session_extension_action(
   p_actor uuid, p_booking uuid, p_action text, p_minutes int default null, p_extension uuid default null

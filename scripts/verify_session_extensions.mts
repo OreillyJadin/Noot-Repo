@@ -84,6 +84,11 @@ try {
   const after = checked(await admin.from('bookings').select('scheduled_end,duration_minutes,price')
     .eq('id', base).single());
   assert.equal(after.duration_minutes, 45);
+  const own = checked(await student.client.from('bookings').select('duration_minutes,session_extensions(minutes)')
+    .eq('id', base).single());
+  assert.deepEqual(own.session_extensions, [{ minutes: 15 }]);
+  assert.equal(own.duration_minutes - own.session_extensions[0].minutes, 30);
+  assert.deepEqual(checked(await outsider.client.from('session_extensions').select('minutes').eq('booking_id', base)), []);
   assert.equal(Date.parse(after.scheduled_end), originalEnd + 15 * 60_000);
   assert.equal(Number(after.price), 10);
   assert.equal(checked(await admin.rpc('expire_session_extension', { p_extension: id })), false);

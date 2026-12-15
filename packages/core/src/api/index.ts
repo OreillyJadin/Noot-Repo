@@ -2428,6 +2428,14 @@ export const api = {
       return data ? mapBooking(data) : null;
     },
 
+    async originalDuration(id: string): Promise<number> {
+      await requireUid();
+      const { data, error } = await getSupabase().from('bookings')
+        .select('duration_minutes,session_extensions(minutes)').eq('id', id).single();
+      if (error) throw error;
+      return data.duration_minutes - data.session_extensions.reduce((total, row) => total + row.minutes, 0);
+    },
+
     async getSeries(id: string): Promise<{
       id: string;
       studentId: string;

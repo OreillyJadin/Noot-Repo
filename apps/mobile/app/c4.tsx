@@ -121,7 +121,7 @@ export default function C4() {
           <BookAgainButton
             tutorId={tutor.id}
             course={booking.course ?? ''}
-            durationMinutes={booking.lengthMin ?? 60}
+            bookingId={booking.bookingId}
             label={`Book again with ${tutorFirst}`}
           />
         ) : null}

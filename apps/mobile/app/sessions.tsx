@@ -539,7 +539,7 @@ export default function Sessions() {
                   </AdaptiveRow>
                   {b.status === 'completed' ? (
                     <View style={{ marginTop: 10 }}>
-                      <BookAgainButton tutorId={b.tutorId} course={b.subject} durationMinutes={b.durationMinutes} />
+                      <BookAgainButton tutorId={b.tutorId} course={b.subject} bookingId={b.id} />
                     </View>
                   ) : null}
                   {b.disputeStatus === 'flagged' ? (

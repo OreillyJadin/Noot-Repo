@@ -295,7 +295,7 @@ export default function Home() {
                     </Text>
                   </View>
                 </View>
-                <BookAgainButton tutorId={tutor.userId} course={lastBooking.subject} durationMinutes={lastBooking.durationMinutes} />
+                <BookAgainButton tutorId={tutor.userId} course={lastBooking.subject} bookingId={lastBooking.id} />
               </View>
             ))}
           </ListSection>
