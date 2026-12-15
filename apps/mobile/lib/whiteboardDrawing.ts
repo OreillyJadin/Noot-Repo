@@ -4,6 +4,15 @@ const MAX_COORDINATES = 512;
 
 export type PendingStroke = { localId: number; drawing: WhiteboardDrawing };
 
+export function createStrokeSaveQueue() {
+  let tail = Promise.resolve();
+  return <T>(save: () => Promise<T>): Promise<T> => {
+    const result = tail.then(save);
+    tail = result.then(() => undefined, () => undefined);
+    return result;
+  };
+}
+
 export function settlePendingStroke(pending: PendingStroke[], localId: number): PendingStroke[] {
   return pending.filter((stroke) => stroke.localId !== localId);
 }

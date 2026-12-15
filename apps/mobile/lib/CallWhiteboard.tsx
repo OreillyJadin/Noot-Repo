@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import Svg, { Circle, Polyline } from 'react-native-svg';
 import { api, WHITEBOARD_COLORS, type WhiteboardColor, type WhiteboardDrawing, type WhiteboardStroke } from '@noot/core';
 import { Button, useTheme } from '@noot/ui';
-import { appendPoint, mergeStrokes, settlePendingStroke, type PendingStroke } from './whiteboardDrawing';
+import { appendPoint, createStrokeSaveQueue, mergeStrokes, settlePendingStroke, type PendingStroke } from './whiteboardDrawing';
 
 const colors = { ink: '#202324', blue: '#1758b4', red: '#ac242d' };
 const labels = { ink: 'Black', blue: 'Blue', red: 'Red' };
@@ -29,6 +29,7 @@ export function CallWhiteboard({ bookingId }: { bookingId: string }) {
   const [strokes, setStrokes] = useState<WhiteboardStroke[]>([]);
   const [ink, setInk] = useState<WhiteboardDrawing | null>(null);
   const [pending, setPending] = useState<PendingStroke[]>([]);
+  const [saveInOrder] = useState(createStrokeSaveQueue);
   const [connected, setConnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [failedAttempt, setFailedAttempt] = useState<number | null>(null);
@@ -78,7 +79,7 @@ export function CallWhiteboard({ bookingId }: { bookingId: string }) {
     const localId = nextLocalId.current++;
     setPending((current) => [...current, { localId, drawing: completed }]);
     try {
-      const stroke = await api.callWhiteboard.draw(bookingId, completed);
+      const stroke = await saveInOrder(() => api.callWhiteboard.draw(bookingId, completed));
       setStrokes((current) => mergeStrokes(current, [stroke]));
     } catch {
       setSendFailed(true);

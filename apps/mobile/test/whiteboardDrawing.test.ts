@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendPoint, mergeStrokes, settlePendingStroke } from '../lib/whiteboardDrawing.ts';
+import { appendPoint, createStrokeSaveQueue, mergeStrokes, settlePendingStroke } from '../lib/whiteboardDrawing.ts';
 
 test('drawing coordinates are normalized across viewport sizes and clamped at the edges', () => {
   assert.deepEqual(appendPoint([], 75, 200, 300, 400), [0.25, 0.5]);
@@ -42,4 +42,20 @@ test('out-of-order saves retire only their own optimistic strokes', () => {
   const pending = settlePendingStroke([first, second, third], second.localId);
   assert.deepEqual(pending, [first, third]);
   assert.deepEqual(settlePendingStroke(pending, first.localId), [third]);
+});
+
+test('stroke saves start in drawing order even if a previous save fails', async () => {
+  const enqueue = createStrokeSaveQueue();
+  const started: number[] = [];
+  let rejectFirst!: (reason: Error) => void;
+  const unfinished = new Promise<never>((_, reject) => { rejectFirst = reject; });
+  const first = enqueue(() => { started.push(1); return unfinished; });
+  const second = enqueue(async () => { started.push(2); return 2; });
+  const third = enqueue(async () => { started.push(3); return 3; });
+  await Promise.resolve();
+  assert.deepEqual(started, [1]);
+  rejectFirst(new Error('offline'));
+  await assert.rejects(first, /offline/);
+  assert.deepEqual(await Promise.all([second, third]), [2, 3]);
+  assert.deepEqual(started, [1, 2, 3]);
 });
