@@ -177,7 +177,7 @@ begin
     update public.session_extensions set status = 'pending' where id = e.id returning * into e;
     perform public.create_notification(b.tutor_id, 'booking', 'Extra time requested',
       format('Your student requested %s more minutes. Open Sessions to respond.', e.minutes),
-      jsonb_build_object('bookingId', b.id));
+      jsonb_build_object('bookingId', b.id, 'event', 'session_extension_requested'));
   elsif p_action = 'approve' and e.status = 'pending' then
     update public.bookings set duration_minutes = duration_minutes + e.minutes where id = b.id;
     update public.session_extensions set status = 'approved' where id = e.id returning * into e;

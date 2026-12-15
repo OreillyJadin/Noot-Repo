@@ -71,6 +71,16 @@ const tutor: Tutor = {
 
 const notice = (type: string, data: Record<string, unknown> = {}, title = '') => ({ type, data, title });
 
+test('an extension request opens the tutor’s Live tab only while the session is active', () => {
+  const n = notice('booking', { bookingId: 'booking-1', event: 'session_extension_requested' });
+  const ctx = { uid: 'tutor-1', currentRole: 'tutor' as const, booking: booking({
+    scheduledAt: new Date(now - 30 * 60_000).toISOString(),
+  }), now };
+  assert.deepEqual(targetFor(n, ctx).route, { pathname: '/tutor_sessions', params: { tab: 'live' } });
+  assert.deepEqual(targetFor(n, { ...ctx, now: now + 30 * 60_000 }).route,
+    { pathname: '/tutor_sessions', params: { tab: 'past' } });
+});
+
 test('a completion rating notice carries the exact completed booking and tutor into C2', () => {
   const target = targetFor(notice('booking', { bookingId: 'booking-1', event: 'rate_session' }), {
     uid: 'student-1', currentRole: 'tutor', booking: booking({ status: 'completed' }), tutor, canRate: true, now,
