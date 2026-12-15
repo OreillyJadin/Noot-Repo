@@ -42,7 +42,7 @@ const MAX_PRICE = 40;
 type TutorWithAvail = Tutor & { availDayIndex: number; availLabel: string };
 
 const SORTERS: Record<SortKey, (a: TutorWithAvail, b: TutorWithAvail) => number> = {
-  best: (a, b) => b.rating * 10 - b.availDayIndex - (a.rating * 10 - a.availDayIndex),
+  best: (a, b) => a.availDayIndex - b.availDayIndex,
   sessions: (a, b) => b.sessions - a.sessions,
   price: (a, b) => a.rate - b.rate,
   soon: (a, b) => a.availDayIndex - b.availDayIndex,

@@ -173,10 +173,11 @@ try {
     await storedComment(completedId, studentId) === fiveHundred);
 
   stage = 'trimmed comment';
-  const padded = await call(studentToken, { bookingId: completedId, rating: 4, comment: '  Nice work  ' });
+  const trimmedId = await createCompletedBooking(studentId, tutorId);
+  const padded = await call(studentToken, { bookingId: trimmedId, rating: 4, comment: '  Nice work  ' });
   step('whitespace-padded comment returns 200', padded.status === 200, JSON.stringify(padded.body));
   step('whitespace-padded comment is stored trimmed',
-    await storedComment(completedId, studentId) === 'Nice work');
+    await storedComment(trimmedId, studentId) === 'Nice work');
 
   stage = 'tutor rates student';
   const tutorRating = await call(tutorToken, { bookingId: completedId, rating: 5, comment: 'Prepared and punctual' });
@@ -191,6 +192,26 @@ try {
     bothError?.message);
   const earlyTutorRating = await call(tutorToken, { bookingId: pendingId, rating: 5 });
   step('tutor also cannot rate an incomplete booking', earlyTutorRating.status === 409, JSON.stringify(earlyTutorRating.body));
+
+  stage = 'duplicate rating after moderation';
+  const { error: approveError } = await admin.from('reviews')
+    .update({ approval_status: 'approved' })
+    .eq('booking_id', completedId)
+    .eq('reviewer_id', studentId);
+  if (approveError) throw approveError;
+  const duplicate = await call(studentToken, { bookingId: completedId, rating: 1, comment: 'Replacement comment' });
+  step('repeat submission returns the original review ID',
+    duplicate.status === 200 && !!accepted.body.reviewId && duplicate.body.reviewId === accepted.body.reviewId,
+    JSON.stringify(duplicate.body));
+  const { data: original, error: originalError } = await admin.from('reviews')
+    .select('id, rating, comment, approval_status')
+    .eq('booking_id', completedId)
+    .eq('reviewer_id', studentId)
+    .single();
+  step('repeat submission preserves the original score, comment and approval',
+    !originalError && original?.id === accepted.body.reviewId && original?.rating === 4
+      && original?.comment === fiveHundred && original?.approval_status === 'approved',
+    originalError?.message);
 
   stage = 'non-party check';
   const nonParty = await call(outsiderToken, { bookingId: completedId, rating: 5 });
