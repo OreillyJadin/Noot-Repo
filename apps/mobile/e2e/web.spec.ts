@@ -57,6 +57,22 @@ async function openSara(page: Page) {
   await expect(page.getByText('Courses & rates')).toBeVisible();
 }
 
+test('student booking profiles do not expose or request tutor reviews', async ({ page }) => {
+  const reviewRequests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/rest/v1/reviews') && url.searchParams.has('subject_user_id')) {
+      reviewRequests.push(request.url());
+    }
+  });
+
+  await signIn(page, STUDENT);
+  await openSara(page);
+  await expect(page.getByText('Reviews', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('No published reviews yet.', { exact: true })).toHaveCount(0);
+  expect(reviewRequests).toEqual([]);
+});
+
 // Sara holds both roles and the seed leaves her in student mode; switch the way a user would.
 async function viewAsTutor(page: Page) {
   await page.getByRole('link', { name: 'Profile' }).click();
@@ -154,6 +170,40 @@ async function openCheckout(page: Page) {
   await page.getByRole('button', { name: 'Continue to payment' }).click();
 }
 
+for (const hasPreviousBooking of [false, true]) {
+  test(`booking drafts an editable ${hasPreviousBooking ? 'repeat request' : 'first introduction'}`, async ({ page }) => {
+    await page.route(
+      (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.get('select') === 'id' &&
+        url.searchParams.has('student_id') && url.searchParams.has('tutor_id') && url.searchParams.get('limit') === '1',
+      (route) => route.fulfill({ json: hasPreviousBooking ? [{ id: '11111111-1111-4111-8111-111111111111' }] : [] }),
+    );
+    await signIn(page, STUDENT);
+    await openSara(page);
+    await page.getByRole('button', { name: 'Book a session' }).click();
+    await page.getByText('Exam Study', { exact: true }).click();
+
+    const message = page.getByRole('textbox', { name: 'Message to Sara' });
+    if (hasPreviousBooking) {
+      await onScreen(page, 'Pick a time to draft your message');
+      await expect(message).toHaveValue('');
+      const slot = page.getByLabel(/^\d{1,2}:\d{2}\s?(AM|PM)( [A-Z]{2,4})?$/i).filter({ visible: true }).last();
+      const time = (await slot.getAttribute('aria-label'))!.replace(/ CT$/, '');
+      await slot.click();
+      await expect(message).toHaveValue(new RegExp(
+        `^Hi, I'm looking for tutoring in .+, hope this time works ${time} CT on \\w{3}, \\w{3} \\d{1,2}\\.$`,
+      ));
+    } else {
+      await expect(message).toHaveValue(/^Hey, I'm .+! I'd love your help preparing for an upcoming .+ exam/);
+    }
+    const drafted = await message.inputValue();
+    await message.fill('I have a few specific questions.');
+    await page.getByText('General', { exact: true }).click();
+    await expect(message).toHaveValue('I have a few specific questions.');
+    await page.getByRole('button', { name: 'Reset to template' }).click();
+    await expect(message).toHaveValue(hasPreviousBooking ? drafted : /^Hey, I'm .+! Looking forward to working through .+ with you\.$/);
+  });
+}
+
 test('checkout exposes the cancellation policy disclosure state', async ({ page }) => {
   await openCheckout(page);
   const policy = page.getByRole('button', { name: /View policy/ });
@@ -179,7 +229,7 @@ test('students can select a rating and session outcome with the keyboard', async
     (route) => route.fulfill({ json: [{ id: tutorId, first_name: 'Sara', last_name: 'Williams', hourly_rate: 25 }] }),
   );
   await page.route(
-    (url) => url.pathname.endsWith('/rest/v1/reviews') && url.searchParams.get('booking_id') === `in.(${bookingId})`,
+    (url) => url.pathname.endsWith('/rest/v1/rpc/my_rated_booking_ids'),
     (route) => route.fulfill({ json: [] }),
   );
 
@@ -387,8 +437,7 @@ test('tutor editors only enable saving after their existing data loads', async (
   await expect(morningRow.getByText('Available', { exact: true })).toBeVisible();
 
   await page.getByRole('link', { name: 'Profile' }).click();
-  // Not the Profile tab's own star-average lookup (select=rating_avg), which would use up the one failure.
-  await failNextResponse(page, /\/rest\/v1\/tutor_public_profiles\?(?!select=rating_avg&)/);
+  await failNextResponse(page, /\/rest\/v1\/tutor_public_profiles\?/);
   await page.getByRole('button', { name: /^Edit tutor profile/ }).click();
   await onScreen(page, 'Could not load your tutor profile');
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();

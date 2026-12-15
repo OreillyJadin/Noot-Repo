@@ -52,6 +52,7 @@ export interface BookingDraft {
   dailyRoomDeletedAt?: string | null;
   tag?: string;
   message?: string;
+  messageEdited?: boolean;
 }
 
 interface AppState {
