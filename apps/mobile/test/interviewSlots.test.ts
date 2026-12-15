@@ -23,6 +23,15 @@ test('no availability means nothing to offer', () => {
   assert.deepEqual(nextInterviewSlots([], now), []);
 });
 
+test('skips a half-hour window but offers an interview that fits exactly', () => {
+  const halfHour: WeeklyWindow = { ...tue, startTime: '14:30', endTime: '15:00' };
+  const fullHour: WeeklyWindow = { ...thu, endTime: '10:30' };
+  assert.deepEqual(labels(nextInterviewSlots([halfHour, fullHour], now, 2)), [
+    'Thu, Oct 8 · 9:30 AM',
+    'Thu, Oct 15 · 9:30 AM',
+  ]);
+});
+
 test('a window later today is too soon (under 12 hours of notice)', () => {
   const satEvening: WeeklyWindow = { dayOfWeek: 6, startTime: '18:00', endTime: '20:00' };
   // …and Oct 17 is the 15th day, outside the two-week window.

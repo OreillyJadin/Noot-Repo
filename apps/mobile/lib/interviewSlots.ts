@@ -1,4 +1,5 @@
 import { campusDays, campusInstant, formatCampusDate, formatCampusTime } from '@noot/core';
+import { INTERVIEW_MINUTES } from './interviewBlock';
 // Interview times to offer an admin, taken from the tutor's own weekly availability
 // (ERR-005). Pure — see test/interviewSlots.test.ts.
 //
@@ -18,10 +19,10 @@ export interface WeeklyWindow {
 const MIN_NOTICE_MS = 12 * 60 * 60 * 1000;
 const LOOKAHEAD_DAYS = 14;
 
-/** "14:30" (or "14:30:00") → [14, 30]; null for anything that isn't a time. */
-function parseHM(s: string): [number, number] | null {
+/** "14:30" (or "14:30:00") → minutes since midnight. */
+function parseHM(s: string): number | null {
   const m = /^(\d{1,2}):(\d{2})/.exec(s.trim());
-  return m ? [Number(m[1]), Number(m[2])] : null;
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
 /** The next `count` window starts at least 12 hours out, within two weeks, soonest first. */
@@ -31,10 +32,11 @@ export function nextInterviewSlots(windows: WeeklyWindow[], now: Date, count = 6
   for (const day of campusDays(LOOKAHEAD_DAYS, now)) {
     for (const w of windows) {
       if (w.dayOfWeek !== day.dayOfWeek) continue;
-      const hm = parseHM(w.startTime);
-      if (!hm) continue;
+      const start = parseHM(w.startTime);
+      const end = parseHM(w.endTime);
+      if (start == null || end == null || start + INTERVIEW_MINUTES > end) continue;
       let at: Date;
-      try { at = campusInstant(day, hm[0] * 60 + hm[1]); } catch { continue; }
+      try { at = campusInstant(day, start); } catch { continue; }
       if (at.getTime() >= earliest) out.push(at);
     }
   }
