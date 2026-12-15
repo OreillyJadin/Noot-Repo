@@ -7,7 +7,7 @@
 // it implied a choice that doesn't exist and could show a full refund on a session starting
 // in an hour. The tiers are now a read-only policy list with the applicable one marked.
 import React, { useState } from 'react';
-import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
+import { View, Text, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {

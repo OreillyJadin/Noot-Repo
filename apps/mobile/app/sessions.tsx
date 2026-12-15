@@ -159,7 +159,7 @@ export default function Sessions() {
         rescheduleWaiveLateFee: b.rescheduleWaiveLateFee,
       });
       router.push(b.rescheduleProposedAt && b.rescheduleProposedBy === b.tutorId ? '/xsr' : '/xtr');
-    } catch (e) {
+    } catch {
       Alert.alert('Something went wrong', 'Could not open reschedule. Please try again.');
     }
   };
@@ -186,7 +186,7 @@ export default function Sessions() {
         lengthMin: realBooking?.durationMinutes,
       });
       router.push('/xsc');
-    } catch (e) {
+    } catch {
       Alert.alert('Something went wrong', 'Could not open cancel. Please try again.');
     }
   };
@@ -194,7 +194,7 @@ export default function Sessions() {
     try {
       patchBooking({ ...draftFromBooking(b), tutor: tutor ?? undefined });
       router.push('/xns');
-    } catch (e) {
+    } catch {
       Alert.alert('Something went wrong', 'Could not open no-show report. Please try again.');
     }
   };

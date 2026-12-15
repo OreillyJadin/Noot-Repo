@@ -1,14 +1,14 @@
 // TH Tutor Home (Dashboard) — ported from screens-home.jsx (TutorHome).
 // Lightweight dashboard: next session + payout countdown, weekly stats, quick
 // management actions. Tab root (tutor Home tab).
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, Alert, StyleSheet, useWindowDimensions, type ScrollView } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Body, BandHeader, TabBar, Card, Avatar, Ic, H2, Button, ViewingAs, Skeleton, useTheme, useLargeText, AdaptiveRow, ListSection, ListRow, CountPill, type IconName } from '@noot/ui';
 import { api, formatCampusDate, type Booking, type TutorSummary, type TutorDemand } from '@noot/core';
 import { useApp } from '../lib/store';
 import { draftFromBooking } from '../lib/bookingDraft';
-import { useMe, firstName } from '../lib/useMe';
+import { useMe } from '../lib/useMe';
 import { useTabNav } from '../lib/useTabNav';
 import { usePullToRefresh } from '../lib/usePullToRefresh';
 import { AdminShortcut } from '../lib/AdminShortcut';
@@ -84,7 +84,7 @@ export default function TutorHome() {
   }, [reloadKey, now]);
 
   // Countdown to the real session when we have one.
-  const target = useMemo(() => (next ? new Date(next.scheduledAt).getTime() : Date.now()), [next]);
+  const target = next ? new Date(next.scheduledAt).getTime() : now;
   const endsAt = next ? target + next.durationMinutes * 60_000 : undefined;
   const inProgress = next != null && target <= now && now < (endsAt ?? target);
   const studentName = next && names[next.studentId]

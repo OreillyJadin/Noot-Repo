@@ -4,7 +4,7 @@
 // doesn't exist in @noot/ui, so the "Need to reschedule or cancel?" sheet is built
 // locally with RN's <Modal>, preserving the same copy and two choices.
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Modal, Pressable, Alert } from 'react-native';
+import { View, Text, StyleSheet, Modal, Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Screen, NavTop, Body, Card, Avatar, Divider, Eyebrow, Button, Ic, ListSection, ListRow, StatusDot, useTheme } from '@noot/ui';
@@ -52,15 +52,16 @@ export default function TB2() {
   // tutor, since search excludes you — and show their rates as your earnings.)
   const [moreOpen, setMoreOpen] = useState(false);
   const { me, gradesVerified } = useMe();
+  const meId = me?.id;
   useEffect(() => {
-    if (booking.tutor || !me) return; // draft already carries the tutor
+    if (booking.tutor || !meId) return; // draft already carries the tutor
     let active = true;
     api.tutors
-      .getById(me.id)
+      .getById(meId)
       .then((own) => { if (active && own) patchBooking({ tutor: toTutor(own) }); })
       .catch(() => { /* offline → NoSession below */ });
     return () => { active = false; };
-  }, [booking.tutor, me?.id, patchBooking]);
+  }, [booking.tutor, meId, patchBooking]);
   const student = useCounterpart(booking.studentId);
   const studentMeta = [student.year, student.major].filter(Boolean).join(' · ');
   const studentProposed =
@@ -70,7 +71,7 @@ export default function TB2() {
   const ownProposalPending =
     !!booking.rescheduleProposedAt &&
     !!booking.rescheduleProposedBy &&
-    booking.rescheduleProposedBy === me?.id;
+    booking.rescheduleProposedBy === meId;
   const tutor = booking.tutor;
   if (!tutor || !booking.scheduledAt) return <NoSession />;
   // Fee follows the course's verification status: 17.5% verified, 32.5% otherwise.

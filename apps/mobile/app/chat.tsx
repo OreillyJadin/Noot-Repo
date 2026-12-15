@@ -28,7 +28,7 @@ import { useAttachmentUrls } from '../lib/useAttachmentUrls';
 import { separatorLabel } from '../lib/chatTime';
 import { openSafetyMenu, reportMessage } from '../lib/moderation';
 import { errText } from '../lib/errText';
-import { VerifiedBadge, VERIFIED_EXPLAINER } from '../lib/VerifiedBadge';
+import { VerifiedBadge } from '../lib/VerifiedBadge';
 
 type Who = 'student' | 'tutor';
 type AttachKind = 'image' | 'file';
