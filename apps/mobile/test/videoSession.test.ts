@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { formatComputerSharePayload, videoJoinState } from '../lib/videoSession.ts';
+import { canNavigateDailyCall, formatComputerSharePayload, parseDailyCall, videoJoinState } from '../lib/videoSession.ts';
 import { tutorSessionDrafts } from '../lib/sessionDrafts.ts';
 
 const start = Date.parse('2026-11-15T18:00:00Z');
@@ -46,14 +46,41 @@ test('virtual quick reply distinguishes an unpublished link from one that is rea
   assert.doesNotMatch(notReady.text, /undefined|null|NOOT-/);
 });
 
-test('browser join uses core, shows friendly errors, and refreshes readiness', () => {
+test('embedded join uses core, preserves a browser fallback, and refreshes readiness', () => {
   const code = readFileSync(new URL('../lib/JoinVideoButton.tsx', import.meta.url), 'utf8');
-  assert.match(code, /api\.bookings\.joinVideo\(bookingId\)/);
-  assert.match(code, /WebBrowser\.openBrowserAsync\(url\)/);
+  const screen = readFileSync(new URL('../app/video_call.tsx', import.meta.url), 'utf8');
+  const panel = readFileSync(new URL('../lib/DailyCallPanel.tsx', import.meta.url), 'utf8');
+  assert.match(screen, /api\.bookings\.joinVideo\(bookingId\)/);
+  assert.match(panel, /WebBrowser\.openBrowserAsync\(url\)/);
+  assert.match(screen, /openDailyInBrowser\(call\.url\)/);
+  assert.match(code, /pathname: '\/video_call', params: \{ bookingId \}/);
   assert.match(code, /Alert\.alert\('Video session'/);
   assert.match(code, /disabled=\{busy \|\| \(!loadFailed && !state\.enabled\)\}/);
   assert.match(code, /setInterval\(refresh, 30_000\)/);
   assert.doesNotMatch(code, /@supabase/);
+});
+
+test('call panel only loads HTTPS token-bearing Daily URLs for its booking room', () => {
+  const room = 'noot-abcd1234';
+  const url = `https://noot.daily.co/${room}?t=test-token`;
+  assert.deepEqual(parseDailyCall(url, room), { url, simulated: false });
+  assert.equal(parseDailyCall(`https://noot-sim.daily.co/${room}?t=sim`, room).simulated, true);
+  for (const invalid of [
+    url.replace('https:', 'http:'), url.replace('noot.daily.co', 'noot.daily.co.example.org'),
+    url.replace('noot.daily.co', 'user@noot.daily.co'), url.replace(room, 'wrong-room'),
+    url.replace('?t=test-token', ''),
+  ]) assert.throws(() => parseDailyCall(invalid, room));
+});
+
+test('Daily WebView allows internal subframes and about:blank without loosening top-frame origin checks', () => {
+  const origin = 'https://noot.daily.co';
+  assert.equal(canNavigateDailyCall(origin, { url: 'about:blank', isTopFrame: true }), true);
+  assert.equal(canNavigateDailyCall(origin, { url: `${origin}/noot-abcd1234`, isTopFrame: true }), true);
+  for (const url of [`blob:${origin}/media`, 'https://daily-helper.example/embed']) {
+    assert.equal(canNavigateDailyCall(origin, { url, isTopFrame: false }), true);
+    assert.equal(canNavigateDailyCall(origin, { url, isTopFrame: true }), false);
+    assert.equal(canNavigateDailyCall(origin, { url }), false);
+  }
 });
 
 test('computer share payload includes branded instructions and the uppercase meeting code', () => {
