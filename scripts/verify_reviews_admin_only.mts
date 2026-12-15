@@ -1,4 +1,4 @@
-// Local stack only: a review is readable by admins and its author, nobody else (0132).
+// Local stack only: a review is readable only by admins.
 // pnpm dlx tsx scripts/verify_reviews_admin_only.mts
 import assert from 'node:assert/strict';
 import { createClient } from '@supabase/supabase-js';
@@ -35,6 +35,7 @@ try {
   const other = await user('other');
   const admin = await signIn('admin@crimson.ua.edu');
   const ids: string[] = [];
+  const bookingIds: string[] = [];
   for (const status of ['approved', 'pending'] as const) {
     const booking = await svc.from('bookings').insert({
       student_id: author.id, tutor_id: tutor.id, subject: 'AC 210',
@@ -43,6 +44,7 @@ try {
       status: 'completed', cancellation_deadline: new Date().toISOString(),
     }).select('id').single();
     if (booking.error) throw booking.error;
+    bookingIds.push(booking.data.id);
     const review = await svc.from('reviews').insert({
       booking_id: booking.data.id, reviewer_id: author.id, subject_user_id: tutor.id,
       rating: 2, comment: 'Review visibility verification', approval_status: status,
@@ -58,10 +60,17 @@ try {
   check('another student cannot read an approved or pending review', (await seen(other.c)) === 0);
   check('the tutor a review is about cannot read it', (await seen(tutor.c)) === 0);
   check('anon cannot read reviews', (await seen(createClient(URL, ANON, { auth: { persistSession: false } }))) === 0);
-  check('the author still reads their own reviews (already-rated check)', (await seen(author.c)) === 2);
+  check('the author cannot read their own reviews', (await seen(author.c)) === 0);
   check('an admin reads every review', (await seen(admin)) === 2);
   const embedded = await other.c.from('users').select('id, reviews!subject_user_id(id)').eq('id', tutor.id);
   check('reviews cannot be read through a join either', !embedded.data?.some((u: any) => u.reviews?.length));
+  const ratedByAuthor = await author.c.rpc('my_rated_booking_ids', { p_booking_ids: bookingIds });
+  if (ratedByAuthor.error) throw ratedByAuthor.error;
+  assert.deepEqual(ratedByAuthor.data.sort(), bookingIds.sort());
+  const ratedByTutor = await tutor.c.rpc('my_rated_booking_ids', { p_booking_ids: bookingIds });
+  check('the tutor cannot discover whether another user rated the booking', !ratedByTutor.error && ratedByTutor.data.length === 0);
+  const signedOut = createClient(URL, ANON, { auth: { persistSession: false } });
+  check('anon cannot call the already-rated lookup', !!(await signedOut.rpc('my_rated_booking_ids', { p_booking_ids: bookingIds })).error);
   console.log(`\n${passed} passed, 0 failed`);
 } finally {
   for (const id of users) await svc.auth.admin.deleteUser(id);

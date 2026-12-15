@@ -1,9 +1,9 @@
 // Shape + adapter layer between @noot/core and the ported UI. Live screens fetch via
-// @noot/core and map into the UI Tutor/Review shapes with the adapters at the bottom.
+// @noot/core and map into the UI Tutor shape with the adapter at the bottom.
 // DAYS is a 14-day window from today; BOOKABLE_DAYS is the booking picker window.
 // Per-tutor availability slots come
 // from api.tutors.getAvailability(...) via lib/availability.ts (no more mock generator).
-import { campusDays, type ReviewSummary, type TutorSummary } from '@noot/core';
+import { campusDays, type TutorSummary } from '@noot/core';
 
 export const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -54,20 +54,11 @@ export const DAYS = buildDays();
  */
 export const BOOKABLE_DAYS = DAYS.slice(0, BOOKING_HORIZON_DAYS);
 
-export interface Review {
-  name: string;
-  course: string;
-  rating: number;
-  when: string;
-  text: string;
-}
-
 export interface Tutor {
   id: string;
   name: string;
   year: string;
   major: string;
-  rating: number;
   sessions: number;
   rate: number;
   /** Transcript checked by an admin — the Verified badge (T6). */
@@ -85,20 +76,6 @@ export interface Tutor {
   courses: [string, string, number, number, boolean][];
 }
 
-// ── adapters: @noot/core API shapes → the UI Tutor/Review shapes above ──────────
-// Screens keep rendering exactly as before; only the data source changes.
-
-function relativeWhen(iso: string): string {
-  const then = new Date(iso).getTime();
-  const days = Math.floor((Date.now() - then) / 86_400_000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  if (days < 14) return 'Last week';
-  if (days < 60) return `${Math.floor(days / 7)} weeks ago`;
-  return 'Last month';
-}
-
 /** TutorSummary (users+profile+courses) → the mock Tutor card shape. */
 export function toTutor(s: TutorSummary): Tutor {
   const name = s.lastName ? `${s.firstName} ${s.lastName.charAt(0)}.` : s.firstName;
@@ -111,7 +88,6 @@ export function toTutor(s: TutorSummary): Tutor {
     name,
     year: s.year ?? '',
     major: s.major ?? '',
-    rating: s.ratingAvg ?? 0,
     sessions: s.totalSessions,
     rate,
     verified: s.verified,
@@ -123,16 +99,5 @@ export function toTutor(s: TutorSummary): Tutor {
     nextLabel: '',
     bio: s.bio,
     courses,
-  };
-}
-
-/** ReviewSummary → the mock Review shape (reviewer name + course + relative time). */
-export function toReview(r: ReviewSummary): Review {
-  return {
-    name: r.reviewerName || 'Student',
-    course: r.course,
-    rating: r.rating,
-    when: relativeWhen(r.createdAt),
-    text: r.comment ?? '',
   };
 }
