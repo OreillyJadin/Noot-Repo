@@ -3,6 +3,7 @@ import { completeBooking, type CompleteResult } from './completeBooking.ts';
 import { fetchAttendance, classifyAttendance } from './daily.ts';
 import { settleNoShow } from './settleNoShow.ts';
 import { BookingError } from './booking.ts';
+import { retryLateCancelPayout } from './lateCancelPayout.ts';
 import {
   releaseSettlementLock,
   settlementExistingIntentFilter,
@@ -89,6 +90,7 @@ export async function autoCompleteBookings(
   url: string,
   complete: typeof completeBooking = completeBooking,
   clock = new Date(),
+  retryCancellation: typeof retryLateCancelPayout = retryLateCancelPayout,
 ): Promise<CompleteResult> {
   const now = clock.toISOString();
   const ended48HoursAgo = new Date(clock.getTime() - 48 * 60 * 60 * 1000).toISOString();
@@ -129,11 +131,22 @@ export async function autoCompleteBookings(
     .order('updated_at', { ascending: true }).limit(25);
   if (retryError) return { status: 500, body: { error: 'Could not load payout retries' } };
 
+  const { data: cancellationRetries, error: cancellationRetryError } = await db.from('bookings')
+    .select('id, tutor_id, tutor:users!bookings_tutor_id_fkey!inner(id)')
+    .eq('status', 'cancelled').eq('dispute_status', 'none')
+    .eq('tutor.status', 'active').is('tutor.deleted_at', null)
+    .eq('cancelled_from_status', 'confirmed').eq('cancelled_by_role', 'student')
+    .lt('payout_failed_at', retryBefore).gt('tutor_payout_amount', 0)
+    .like('stripe_payment_intent_id', 'pi_%')
+    .order('payout_failed_at', { ascending: true }).limit(25);
+  if (cancellationRetryError) return { status: 500, body: { error: 'Could not load cancellation payout retries' } };
+
   const candidates = [
     ...(fallback ?? []),
     ...(noShowClaims ?? []),
     ...(completionClaims ?? []),
     ...(retries ?? []),
+    ...(cancellationRetries ?? []),
   ];
   const tutorIds: string[] = [...new Set(
     candidates.map((booking) => booking.tutor_id).filter((id): id is string => typeof id === 'string' && id.length > 0),
@@ -364,5 +377,19 @@ export async function autoCompleteBookings(
     }
   }
 
-  return { status: 200, body: { completed, noShowsSettled, holdExpired: holdExpiredCount, failed } };
+  let cancellationPayoutsRetried = 0;
+  for (const booking of cancellationRetries ?? []) {
+    if (!isTutorEligible(booking)) continue;
+    try {
+      const result = await retryCancellation(db, booking.id, retryBefore, now);
+      if (result === 'paid') cancellationPayoutsRetried += 1;
+      if (result !== 'failed') continue;
+    } catch {
+      // Leave the failure marker so a later run can reconcile the transfer.
+    }
+    failed += 1;
+    console.error('auto-complete-sessions: cancellation payout retry failed', booking.id);
+  }
+
+  return { status: 200, body: { completed, noShowsSettled, holdExpired: holdExpiredCount, failed, cancellationPayoutsRetried } };
 }

@@ -21,10 +21,11 @@ export interface RefundReader {
 export async function capturedRefundCents(
   stripe: RefundReader,
   charge: ChargeTotals & { id: string },
+  options?: { rejectPending?: boolean },
 ): Promise<number> {
   const captured = Math.max(0, charge.amount_captured ?? 0);
   if (captured === 0) return 0;
-  if (captured >= (charge.amount ?? captured)) {
+  if (!options?.rejectPending && captured >= (charge.amount ?? captured)) {
     return Math.min(captured, Math.max(0, charge.amount_refunded ?? 0));
   }
   let refunded = 0;
@@ -35,7 +36,9 @@ export async function capturedRefundCents(
     const category = typeof refund.balance_transaction === 'object'
       ? refund.balance_transaction?.reporting_category : undefined;
     if (refund.status === 'succeeded' && !category) throw new Error('Refund balance transaction missing');
-    if (category !== 'partial_capture_reversal') refunded += Math.max(0, refund.amount);
+    if (category === 'partial_capture_reversal') continue;
+    if (options?.rejectPending && refund.status === 'pending') throw new Error('Tutor payout held for pending refund');
+    refunded += Math.max(0, refund.amount);
   }
   return Math.min(captured, refunded);
 }

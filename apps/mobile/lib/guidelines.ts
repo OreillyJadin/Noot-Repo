@@ -1,6 +1,6 @@
 // legal/COMMUNITY_GUIDELINES.md is the reviewable copy. Change both together and bump this
 // version on a material change: every account is asked to agree again, once.
-export const GUIDELINES_VERSION = '2026-10-17';
+export const GUIDELINES_VERSION = '2026-12-15';
 
 /**
  * Whether an account's recorded acceptance covers the current guidelines. Versions are ISO
@@ -43,12 +43,14 @@ export const GUIDELINES: { title: string; body: string[]; bullets?: string[] }[]
     title: '4. Show up, or cancel early',
     body: [
       'Whoever you are meeting holds that time for you. If you are the student and plans change, cancel in the app as early as you can:',
+      "When a reschedule is accepted, any cancellation fee that already applied at acceptance still applies if you cancel later, unless your tutor waives it. A higher fee can apply closer to the new start time.",
+      "If you've only saved a card and we haven't placed a payment hold, cancelling costs nothing. You won't be charged, and any Noot credit you used is returned in full.",
       "If you are the tutor, cancel only when you have to, and as early as you can: your student gets a full refund and you aren't paid for that session.",
       "Repeated no-shows can cost you refund eligibility or your account. If there's a real emergency, message the other person or email us — we'd rather hear from you.",
     ],
     bullets: [
       '12 or more hours before: full refund.',
-      '2 to 12 hours before: 50% refund — your tutor is paid for the other half.',
+      '2 hours to under 12 hours before: 50% refund — your tutor is paid for the other half.',
       'Under 2 hours before, or a no-show: no refund — your tutor is paid for the session.',
     ],
   },

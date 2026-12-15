@@ -28,6 +28,7 @@ export interface BookingDraft {
   studentFee?: number;
   creditApplied?: number;
   tutorPayoutAmount?: number;
+  awaitingCardHold?: boolean;
   /** ISO time of the real booking. Drives the live cancellation refund tier. */
   scheduledAt?: string;
   /** The note the student wrote with the request (bookings.request_note). */

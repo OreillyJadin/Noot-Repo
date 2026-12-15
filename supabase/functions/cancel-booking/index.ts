@@ -8,12 +8,13 @@
 // Deno runtime.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser } from '../_shared/auth.ts';
-import { assertPayoutReady } from '../_shared/booking.ts';
 import { lateCancelTutorPayoutCents, studentCancelRefundPercentWithLock } from '../_shared/cancellation.ts';
+import { payLateCancelTutor } from '../_shared/lateCancelPayout.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
-import { otherOutcomeTransferExists, payTutor } from '../_shared/payouts.ts';
+import { otherOutcomeTransferExists, type PayoutArgs } from '../_shared/payouts.ts';
 import { capturedRefundCents, chargeRefundedCents, chargeRefundPercent, refundOwedCents } from '../_shared/refunds.ts';
 import { raiseRefundedCents, updateConfirmedBookingRaiseOnly } from '../_shared/refundWrite.ts';
+import { settleTutorReversals } from '../_shared/reversals.ts';
 import { acquireSettlementLock, releaseSettlementLock } from '../_shared/settlementLock.ts';
 
 const cors = {
@@ -111,7 +112,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
       }
       if (hasCardAmount) await raiseRefundedCents(db, bookingId, chargedCents);
 
-      const { error: creditError } = await db.rpc('return_booking_credit', {
+      const { data: creditReturnedCents, error: creditError } = await db.rpc('return_booking_credit', {
         p_booking: bookingId,
         p_percent: 100,
       });
@@ -164,7 +165,12 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
       });
       if (notificationError) console.error('cancel-booking: counterpart notification failed', bookingId);
       return Response.json(
-        { status: 'cancelled', refundPercent: 100, refundStatus: 'refunded', payoutFailed: false, holdReleased },
+        {
+          status: 'cancelled', refundPercent: 100, refundStatus: 'refunded', payoutFailed: false, holdReleased,
+          hadCardHold: !!hasCardAmount,
+          cardRefundCents: hasCardAmount && holdReleased ? chargedCents : 0,
+          creditReturnedCents: creditError ? null : Number(creditReturnedCents ?? 0),
+        },
         { headers: cors },
       );
     }
@@ -229,42 +235,22 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
       let transferId: string | null = null;
       let payoutFailedAt: string | null = null;
       let refundedCents: number | null = null;
+      let reconcilePayout: (() => Promise<boolean>) | undefined;
       if (stripeKey && pi && pi.startsWith('pi_')) {
         const { default: Stripe } = await import('https://esm.sh/stripe@16?target=deno');
         const stripe = new Stripe(stripeKey, { apiVersion: '2024-06-20' });
         try {
           const current = await stripe.paymentIntents.retrieve(pi, { expand: ['latest_charge'] });
-          const payLateCancelTutor = async (charge: Parameters<typeof payTutor>[0]['charge']) => {
+          const attemptTutorPayout = async (charge: PayoutArgs['charge']) => {
             if (booking.tutor_payout_amount == null) {
               payoutFailedAt = now.toISOString();
             } else {
               const amount = lateCancelTutorPayoutCents(Number(booking.tutor_payout_amount), refundPercent);
               if (amount > 0) {
                 try {
-                  const { data: profile, error: profileError } = await db
-                    .from('tutor_profiles')
-                    .select('stripe_connect_account_id')
-                    .eq('user_id', booking.tutor_id)
-                    .maybeSingle();
-                  if (profileError) throw profileError;
-                  const connectId = (profile?.stripe_connect_account_id as string | null | undefined) ?? null;
-                  await assertPayoutReady(stripeKey, connectId);
-                  // Funded from the part of the charge that was kept; any Noot-credit
-                  // remainder comes from the platform balance (see _shared/payouts.ts).
-                  const payout = await payTutor({
-                    stripe,
-                    bookingId,
-                    destination: connectId!,
-                    payoutCents: amount,
-                    originalPayoutCents: Math.round(Number(booking.tutor_payout_amount) * 100),
-                    charge,
-                    idempotencyKey: `cancel_transfer_${bookingId}`,
-                    metadata: {
-                      booking_id: bookingId,
-                      reason: 'late_cancel',
-                      refund_percent: String(refundPercent),
-                    },
-                  });
+                  const payout = await payLateCancelTutor(
+                    db, stripe, stripeKey, bookingId, booking.tutor_id, Number(booking.tutor_payout_amount), refundPercent, charge,
+                  );
                   transferId = payout.transferId;
                   if (!payout.complete) {
                     payoutFailedAt = now.toISOString();
@@ -306,7 +292,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
             chargeId = charge.id;
             if (refundPercent < 100) {
               touchedStripe = true;
-              await payLateCancelTutor(charge);
+              await attemptTutorPayout(charge);
             }
           } else {
             touchedStripe = true;
@@ -322,8 +308,12 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
               );
               const charge = typeof capturedPi.latest_charge === 'string' ? null : capturedPi.latest_charge;
               chargeId = typeof capturedPi.latest_charge === 'string' ? capturedPi.latest_charge : (charge?.id ?? null);
-              await payLateCancelTutor(charge);
+              await attemptTutorPayout(charge);
             }
+          }
+          if (transferId && chargeId) {
+            const payoutChargeId = chargeId;
+            reconcilePayout = () => settleTutorReversals(db, stripe, bookingId, payoutChargeId);
           }
         } catch (stripeErr) {
           if (!touchedStripe) preStripeFailure = true;
@@ -345,7 +335,7 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
         cancelled_at: now.toISOString(),
         stripe_charge_id: chargeId,
         stripe_transfer_id: transferId,
-        ...(payoutFailedAt ? { payout_failed_at: payoutFailedAt } : {}),
+        ...(payoutFailedAt || reconcilePayout ? { payout_failed_at: now.toISOString() } : {}),
       };
       const { data: updated, error: updateError } =
         await updateConfirmedBookingRaiseOnly(db, bookingId, base, refundPercent, refundedCents, {
@@ -361,14 +351,31 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
         return Response.json({ error: 'This booking is no longer cancellable' }, { status: 409, headers: cors });
       }
       finalized = true;
+      if (reconcilePayout) {
+        try {
+          const reconciled = await reconcilePayout();
+          if (!reconciled) {
+            payoutFailedAt = now.toISOString();
+          } else if (!payoutFailedAt) {
+            const { error } = await db.from('bookings').update({ payout_failed_at: null })
+              .eq('id', bookingId).eq('payout_failed_at', now.toISOString());
+            if (error) throw error;
+          }
+        } catch {
+          payoutFailedAt = now.toISOString();
+          console.error('cancel-booking: late-cancel payout reconciliation failed', bookingId);
+        }
+      }
       const actualRefundPercent = Number(updated.refund_percent);
       const actualRefundStatus = updated.refund_status;
 
       // Noot credit comes back in the same proportion as the cash refund (cumulative, so a
       // later full refund in Stripe tops it up; repeating changes nothing).
+      let creditReturnedCents: number | null = 0;
       if (Number(booking.credit_applied ?? 0) > 0) {
-        const { error: creditErr } = await db.rpc('return_booking_credit', { p_booking: bookingId, p_percent: actualRefundPercent });
+        const { data: creditReturned, error: creditErr } = await db.rpc('return_booking_credit', { p_booking: bookingId, p_percent: actualRefundPercent });
         if (creditErr) console.error('cancel-booking: credit return failed', bookingId, creditErr.message);
+        creditReturnedCents = creditErr ? null : Number(creditReturned ?? 0);
       }
 
       const recipientId = effectiveActor === 'student' ? booking.tutor_id : booking.student_id;
@@ -385,7 +392,11 @@ serveWithErrorReporting('cancel-booking', async (req: Request) => {
       if (notificationError) console.error('cancel-booking: counterpart notification failed', bookingId);
 
       return Response.json(
-        { status: 'cancelled', refundPercent: actualRefundPercent, refundStatus: actualRefundStatus, payoutFailed: !!payoutFailedAt },
+        {
+          status: 'cancelled', refundPercent: actualRefundPercent, refundStatus: actualRefundStatus,
+          payoutFailed: !!payoutFailedAt, hadCardHold: !!hasCardAmount, creditReturnedCents,
+          cardRefundCents: Math.max(refundedCents ?? 0, updated.refunded_cents ?? 0),
+        },
         { headers: cors },
       );
     } finally {

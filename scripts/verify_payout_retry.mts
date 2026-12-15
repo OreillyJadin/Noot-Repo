@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import { completeBooking } from '../supabase/functions/_shared/completeBooking.ts';
 import { autoCompleteBookings } from '../supabase/functions/_shared/autoCompleteBookings.ts';
 import { payoutStripe, payoutTestRuntime } from '../supabase/tests/payoutRetryFixtures.ts';
+import { retryLateCancelPayout } from '../supabase/functions/_shared/lateCancelPayout.ts';
 import { DEV_PASSWORD } from './_devPassword.mjs';
 
 const URL = 'http://127.0.0.1:54321';
@@ -84,6 +85,62 @@ try {
   check('cron reconciles failure marker with an existing transfer safely', scheduledRetries === 2 && (await read(row.id)).payout_failed_at === null && stripe.transfers.length === 1);
   await scheduled();
   check('cron no longer selects a successfully paid session', scheduledRetries === 2);
+
+  const cancellation = await run(svc.from('bookings').insert({
+    student_id: student, tutor_id: tutor, status: 'cancelled', subject: 'CS 100',
+    scheduled_at: new Date(Date.now() + 4 * 3600_000).toISOString(), duration_minutes: 60,
+    price: 20, platform_fee: 2, tutor_payout_amount: 18, session_type: 'in_person',
+    stripe_payment_intent_id: 'pi_test_late_cancel', stripe_charge_id: 'ch_test_session',
+    cancellation_deadline: new Date(Date.now() - 8 * 3600_000).toISOString(),
+    cancelled_at: clock.toISOString(), cancelled_by_role: 'student', cancelled_from_status: 'confirmed',
+    refund_percent: 50, refund_status: 'refunded', payout_failed_at: clock.toISOString(),
+  }).select('id').single());
+  bookings.push(cancellation.id);
+  const cancelStripe = payoutStripe(1000, true);
+  cancelStripe.charge.amount_captured = 500;
+  cancelStripe.control.failFunding = 'platform_balance';
+  let cancelRetries = 0;
+  const scheduledCancel = () => autoCompleteBookings(svc, URL, undefined, clock, (db, id, before, now) => {
+    if (id !== cancellation.id) return Promise.resolve('skipped');
+    cancelRetries++;
+    return retryLateCancelPayout(db, id, before, now, cancelStripe.stripe);
+  });
+  await scheduledCancel();
+  check('cron waits an hour after a late-cancel payout failure', cancelRetries === 0);
+  clock = new Date(clock.getTime() + 2 * 3600_000);
+  const partial = await scheduledCancel();
+  check('late-cancel retry records the charge-funded transfer and keeps the failure marker', Number(partial.body.failed) >= 1
+    && cancelStripe.transfers.length === 1 && cancelStripe.transfers[0].amount === 500
+    && (await read(cancellation.id)).stripe_transfer_id === cancelStripe.transfers[0].id
+    && !!(await read(cancellation.id)).payout_failed_at);
+
+  cancelStripe.control.failFunding = '';
+  cancelStripe.expireKeys();
+  clock = new Date(clock.getTime() + 2 * 3600_000);
+  const inactiveTutor = await user('tutor');
+  await run(svc.from('users').update({ status: 'suspended' }).eq('id', inactiveTutor));
+  const inactiveCancellations = await run(svc.from('bookings').insert(Array.from({ length: 25 }, (_, i) => ({
+    student_id: student, tutor_id: inactiveTutor, status: 'cancelled', subject: 'CS 100',
+    scheduled_at: new Date(Date.now() + (i + 5) * 3600_000).toISOString(), duration_minutes: 60,
+    price: 20, platform_fee: 2, tutor_payout_amount: 18, session_type: 'in_person',
+    stripe_payment_intent_id: `pi_test_inactive_tutor_${i}`,
+    cancellation_deadline: new Date(Date.now() + (i - 7) * 3600_000).toISOString(),
+    cancelled_at: new Date(Date.now() - 3600_000).toISOString(), cancelled_by_role: 'student',
+    cancelled_from_status: 'confirmed', refund_percent: 50, refund_status: 'refunded',
+    payout_failed_at: new Date(Date.now() - 3600_000).toISOString(),
+  }))).select('id'));
+  bookings.push(...inactiveCancellations.map(b => b.id));
+  await Promise.all([scheduledCancel(), scheduledCancel()]);
+  const cancelled = await read(cancellation.id);
+  check('concurrent late-cancel retries reconcile after key expiry and transfer only the missing retained share',
+    cancelled.status === 'cancelled' && cancelled.payout_failed_at === null
+    && cancelStripe.transfers.length === 2 && cancelStripe.transfers[1].amount === 400
+    && cancelStripe.attempts.filter(a => a.key === `cancel_transfer_${cancellation.id}`).length === 1
+    && cancelStripe.attempts.filter(a => a.key === `cancel_transfer_${cancellation.id}_balance`).length === 2
+    && cancelStripe.control.captureCalls === 0);
+  const cancelAttempts = cancelStripe.attempts.length;
+  await scheduledCancel();
+  check('a paid cancellation is not selected again', cancelStripe.attempts.length === cancelAttempts);
 
   await run(svc.from('tutor_profiles').update({ stripe_connect_account_id: null }).eq('user_id', tutor));
   const failures = await run(svc.from('bookings').insert(Array.from({ length: 26 }, (_, i) => ({

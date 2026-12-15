@@ -19,7 +19,7 @@ export const SUPPORT_EMAIL = 'admin@trynoot.com';
  * of truth for the published document — if the terms change materially, bump it in both
  * places so acceptance records stay meaningful. (The live site is not built from apps/web.)
  */
-export const TERMS_VERSION = '2026-09-17';
+export const TERMS_VERSION = '2026-12-15';
 
 /**
  * Both pages are plain links opened in a browser, so the destinations can go live after a

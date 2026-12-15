@@ -82,6 +82,9 @@ export function refundAdjustedPayout(requested: number, original: number, charge
   return Math.max(0, Math.min(Math.round(requested), total > 0 ? Math.round(original * remaining / total) : 0));
 }
 
+const isChargeFunded = (transfer: Stripe.Transfer) =>
+  transfer.metadata?.funding === 'session_charge' || !!transfer.source_transaction;
+
 /**
  * Pay the tutor: first from the charge (source_transaction), then any remainder from the
  * platform balance. Never throws — the caller already captured the money and must record
@@ -100,39 +103,56 @@ export async function payTutor(args: PayoutArgs): Promise<PayoutResult> {
         if (disputeHoldsPayout(dispute.status)) throw new Error(`Tutor payout held for dispute ${dispute.id}`);
       }
     }
-    const refunded = charge ? await capturedRefundCents(stripe, charge) : 0;
-    let target = refundAdjustedPayout(payoutCents, args.originalPayoutCents, charge, refunded);
+    const refunded = charge ? await capturedRefundCents(stripe, charge, { rejectPending: metadata.reason === 'late_cancel' }) : 0;
+    const currentTarget = refundAdjustedPayout(payoutCents, args.originalPayoutCents, charge, refunded);
+    let target = currentTarget;
     let baseline = refunded;
     const existing: Stripe.Transfer[] = [];
     for await (const transfer of stripe.transfers.list({ transfer_group: bookingId, limit: 100 })) {
       if ((transfer.metadata?.reason ?? '') !== (metadata.reason ?? '')) continue;
       existing.push(transfer);
-      if (existing.length === 1 && transfer.metadata?.payout_target_cents !== undefined) {
-        target = Number(transfer.metadata.payout_target_cents);
-        baseline = Number(transfer.metadata.refund_baseline_cents ?? 0);
-      }
+    }
+    const lateCancel = metadata.reason === 'late_cancel';
+    const original = (lateCancel && existing.find(isChargeFunded)) || existing[0];
+    if (original?.metadata?.payout_target_cents !== undefined) {
+      target = Number(original.metadata.payout_target_cents);
+      baseline = Number(original.metadata.refund_baseline_cents ?? 0);
     }
     metadata = { ...metadata, payout_target_cents: String(target), refund_baseline_cents: String(baseline) };
     owed = target;
     const { fromCharge, fromBalance } = splitPayoutFunding(target, chargeAvailableCents(charge, baseline));
+    const basis = chargeAvailableCents(charge, baseline);
+    const balanceAt = (refundCents: number) => basis > 0
+      ? fromBalance - Math.round(fromBalance * Math.min(basis, Math.max(0, refundCents - baseline)) / basis)
+      : fromBalance;
     let chargeTransfer: Stripe.Transfer | undefined;
     let balanceTransfer: Stripe.Transfer | undefined;
     // Stripe forgets idempotency keys after 24h. Reconcile durable transfers as well,
     // including reversed ones: a refund/dispute reversal must never be paid again.
     for (const transfer of existing) {
-      const fromSession = transfer.metadata?.funding === 'session_charge' || !!transfer.source_transaction;
-      const expected = fromSession ? fromCharge : fromBalance;
+      const fromSession = isChargeFunded(transfer);
+      const transferBaseline = Number(transfer.metadata?.refund_baseline_cents ?? baseline);
+      const expected = fromSession ? fromCharge : lateCancel ? balanceAt(transferBaseline) : fromBalance;
       const source = typeof transfer.source_transaction === 'string'
         ? transfer.source_transaction : transfer.source_transaction?.id;
       const dest = typeof transfer.destination === 'string' ? transfer.destination : transfer.destination?.id;
       if (expected <= 0 || transfer.amount !== expected || transfer.currency !== 'usd' || dest !== destination
           || (fromSession && source !== charge?.id)
+          || (lateCancel && (!Number.isInteger(transferBaseline) || transferBaseline < baseline || transferBaseline > refunded))
           || (fromSession ? chargeTransfer : balanceTransfer)) {
         throw new Error('Existing tutor transfer requires reconciliation');
       }
       if (fromSession) chargeTransfer = transfer;
       else balanceTransfer = transfer;
     }
+    if (lateCancel && currentTarget < target && fromCharge > 0 && !chargeTransfer) {
+      throw new Error('Refund changed before the charge-funded transfer; reconciliation required');
+    }
+    // Existing transfers are reversed from their original baseline. Send only the part of
+    // the missing balance that survives the same refund, so it won't be reversed twice.
+    const balanceBaseline = lateCancel && chargeTransfer ? refunded : baseline;
+    const balanceToSend = balanceTransfer?.amount ?? balanceAt(balanceBaseline);
+    owed = fromCharge + balanceToSend;
     if (fromCharge > 0) {
       const t = chargeTransfer ?? await stripe.transfers.create(
         {
@@ -146,17 +166,21 @@ export async function payTutor(args: PayoutArgs): Promise<PayoutResult> {
       transferId = t.id;
       owed -= fromCharge;
     }
-    if (fromBalance > 0) {
+    if (balanceToSend > 0) {
       const t = balanceTransfer ?? await stripe.transfers.create(
         {
           ...base,
-          amount: fromBalance,
-          metadata: { ...metadata, funding: 'platform_balance', credit_funded_cents: String(fromBalance) },
+          amount: balanceToSend,
+          metadata: {
+            ...metadata, funding: 'platform_balance', credit_funded_cents: String(balanceToSend),
+            refund_baseline_cents: String(balanceBaseline),
+          },
         },
-        { idempotencyKey: `${idempotencyKey}_balance` },
+        { idempotencyKey: balanceBaseline === baseline
+          ? `${idempotencyKey}_balance` : `${idempotencyKey}_balance_${balanceBaseline}` },
       );
       transferId ??= t.id;
-      owed -= fromBalance;
+      owed -= balanceToSend;
     }
     return { transferId, complete: true, shortfallCents: 0, error: null };
   } catch (error) {

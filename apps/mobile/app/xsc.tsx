@@ -104,7 +104,9 @@ function XStudentCancelInner() {
   const cost = baseCost(booking, tutor);
   const sessionPrice = booking.price ?? cost;
   const studentFee = booking.studentFee ?? studentFeeFor(sessionPrice);
-  const paidCents =
+  const setupOnly = booking.awaitingCardHold === true;
+  const returnedCredit = booking.creditApplied ?? 0;
+  const paidCents = setupOnly ? 0 :
     Math.round(sessionPrice * 100) +
     Math.round(studentFee * 100) -
     Math.round((booking.creditApplied ?? 0) * 100);
@@ -115,15 +117,14 @@ function XStudentCancelInner() {
   const hoursUntil = booking.scheduledAt
     ? (new Date(booking.scheduledAt).getTime() - now) / 3600000
     : null;
-  const refundPercent = booking.status === 'pending' ? 100 : hoursUntil == null ? null
-    : studentCancelRefundPercent(hoursUntil, booking.lockedRefundPercent ?? null);
+  const refundPercent = booking.status === 'pending' ? 100 : setupOnly ? 100
+    : hoursUntil == null ? null : studentCancelRefundPercent(hoursUntil, booking.lockedRefundPercent ?? null);
   const tier: TierId | null =
     refundPercent == null ? null : refundPercent === 100 ? 'early' : refundPercent === 50 ? 'mid' : 'late';
   const [done, setDone] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [stoppingSeries, setStoppingSeries] = useState(false);
-  // When a real booking is cancelled, the server decides the refund %; prefer it.
-  const [serverRefund, setServerRefund] = useState<number | null>(null);
+  const [settlement, setSettlement] = useState<Awaited<ReturnType<typeof api.bookings.cancel>> | null>(null);
   const tobj = TIERS.find((x) => x.id === tier) ?? null;
   const tutorPayout = tobj && booking.tutorPayoutAmount != null
     ? tutorEarnedAmount({
@@ -138,7 +139,7 @@ function XStudentCancelInner() {
       })
     : null;
   const tierRefund = tobj ? refundCentsFor(Math.round(tobj.refundPct * 100)) / 100 : null;
-  const refund = serverRefund ?? (booking.status === 'pending' ? paidCents / 100 : tierRefund);
+  const refund = booking.status === 'pending' ? paidCents / 100 : tierRefund;
   const canStopSeries = !!booking.seriesId && !!booking.seriesWeeks &&
     (booking.seriesStatus === 'pending' || booking.seriesStatus === 'active');
 
@@ -174,8 +175,7 @@ function XStudentCancelInner() {
     }
     setSubmitting(true);
     try {
-      const res = await api.bookings.cancel(booking.bookingId);
-      setServerRefund(refundCentsFor(res.refundPercent) / 100);
+      setSettlement(await api.bookings.cancel(booking.bookingId));
       setDone(true);
     } catch (e) {
       Alert.alert(
@@ -188,6 +188,8 @@ function XStudentCancelInner() {
   };
 
   if (done) {
+    const cardRefund = settlement?.cardRefundCents ?? 0;
+    const creditRefund = settlement?.creditReturnedCents ?? 0;
     return (
       <Screen>
         <View style={{ height: insets.top, flexShrink: 0 }} />
@@ -196,14 +198,12 @@ function XStudentCancelInner() {
             <HeroIcon name="check" size={72} />
             <H1 style={{ fontSize: 25, marginTop: 20 }}>Session cancelled</H1>
             <Sub style={{ marginTop: 10, maxWidth: 260, textAlign: 'center' }}>
-              {refund != null && refund > 0 ? (
-                <>
-                  A refund of <Text style={{ color: t.text, fontWeight: '700' }}>{money(refund)}</Text> is on its
-                  way to your card — typically 5–10 business days via Stripe.
-                </>
-              ) : (
-                <>No refund applies at this time. {tutor.name.split(' ')[0]!} has been notified.</>
-              )}
+              {settlement?.hadCardHold === false ? 'Your card was not charged.'
+                : settlement?.holdReleased === false ? 'Your card hold is pending release.'
+                : cardRefund > 0 ? `${money(cardRefund / 100)} was refunded to your card or released from its hold.`
+                : settlement?.cardRefundCents === 0 ? 'No card refund applies.'
+                : 'Your cancellation was confirmed.'}
+              {creditRefund > 0 ? ` ${money(creditRefund / 100)} in Noot credit was returned.` : ''}
             </Sub>
           </View>
         </Body>
@@ -230,7 +230,7 @@ function XStudentCancelInner() {
 
         <View style={styles.demoRow}>
           <Eyebrow style={{ color: t.text3 }}>
-            {booking.status === 'pending'
+            {setupOnly ? 'No card hold yet' : booking.status === 'pending'
               ? 'Cancelling a pending request'
               : hoursUntil == null
               ? 'Cancellation policy'
@@ -241,7 +241,7 @@ function XStudentCancelInner() {
                   : 'Cancelling less than 2 hrs before the session'}
           </Eyebrow>
         </View>
-        <View style={[styles.tierTrack, { backgroundColor: t.surface2 }]}>
+        {!setupOnly && <View style={[styles.tierTrack, { backgroundColor: t.surface2 }]}>
           {TIERS.map((x) => {
             const on = tier === x.id;
             return (
@@ -259,7 +259,7 @@ function XStudentCancelInner() {
               </View>
             );
           })}
-        </View>
+        </View>}
 
         {/* refund breakdown */}
         <Card style={{ marginTop: 16, padding: 16 }}>
@@ -277,9 +277,9 @@ function XStudentCancelInner() {
           </View>
           <Divider style={{ marginVertical: 13 }} />
           <View style={[styles.rowBetween, { alignItems: 'baseline' }]}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: t.text }}>Refund to you</Text>
+            <Text style={{ fontSize: 16, fontWeight: '700', color: t.text }}>{setupOnly ? 'Noot credit returned' : 'Refund to you'}</Text>
             <Text style={{ fontSize: 22, fontWeight: '800', color: refund && refund > 0 ? t.good : t.text3 }}>
-              {refund == null ? '—' : money(refund)}
+              {setupOnly ? money(returnedCredit) : refund == null ? '—' : money(refund)}
             </Text>
           </View>
           <View style={styles.noteRow}>
@@ -287,7 +287,8 @@ function XStudentCancelInner() {
               <Ic name="shield" size={15} color={t.text3} strokeWidth={1.8} />
             </View>
             <Text style={{ fontSize: 12, color: t.text3, lineHeight: 17, flex: 1 }}>
-              {booking.status !== 'pending' && booking.lockedRefundPercent != null
+              {setupOnly ? 'No cancellation fee applies because we haven’t placed a hold on your card.'
+                : booking.status !== 'pending' && booking.lockedRefundPercent != null
                 ? `Your reschedule kept a ${100 - booking.lockedRefundPercent}% minimum cancellation fee. ${tobj?.note ?? ''}`
                 : tobj?.note ?? 'Your refund is calculated from how far ahead you cancel; the exact amount is confirmed when you cancel.'}
             </Text>
