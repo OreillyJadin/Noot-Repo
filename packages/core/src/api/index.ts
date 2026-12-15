@@ -493,6 +493,14 @@ function mapBooking(row: any): Booking {
     platformFee: num(row.platform_fee),
     tutorPayoutAmount: num(row.tutor_payout_amount),
     payoutFailedAt: row.payout_failed_at ?? null,
+    extensionPayments: row.session_extensions
+      ?.filter((extension: { settled_at: string | null; hold_released_at: string | null }) =>
+        extension.settled_at && !extension.hold_released_at)
+      .map((extension: { amount_cents: number; payout_cents: number; refunded_cents: number }) => ({
+        amountCents: extension.amount_cents,
+        payoutCents: extension.payout_cents,
+        refundedCents: extension.refunded_cents,
+      })),
     sessionType: row.session_type,
     meetingLink: row.meeting_link ?? null,
     dailyRoomName: row.daily_room_name ?? null,
@@ -1532,12 +1540,14 @@ export const api = {
    * table. Note: resolving the COUNTERPARTY's name still depends on users_select — a
    * student can read the (approved) tutor, but a tutor cannot read a student (RLS gap).
    */
-  async listPast(side?: 'student' | 'tutor'): Promise<Booking[]> {
+  async listPast(side?: 'student' | 'tutor', includeExtensionPayments = false): Promise<Booking[]> {
     const uid = await requireUid();
     const nowMs = Date.now();
     let query = getSupabase()
       .from('bookings')
-      .select('*,booking_series!bookings_series_id_fkey(status,weeks)')
+      .select(includeExtensionPayments
+        ? '*,booking_series!bookings_series_id_fkey(status,weeks),session_extensions(amount_cents,payout_cents,refunded_cents,settled_at,hold_released_at)'
+        : '*,booking_series!bookings_series_id_fkey(status,weeks)')
       .in('status', ['confirmed', 'completed', 'cancelled', 'no_show']);
     query = side
       ? query.eq(side === 'student' ? 'student_id' : 'tutor_id', uid)

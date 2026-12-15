@@ -45,6 +45,16 @@ const paid = {
   price: 30, studentFee: 5.1, creditApplied: 0, refundPercent: 0, refundedCents: null, refundStatus: 'not_applicable' as const,
 };
 
+test('payment history totals settled extensions and their refunds separately from the base booking', () => {
+  const b = { ...paid, status: 'completed' as const, tutorPayoutAmount: 20.25,
+    extensionPayments: [
+      { amountCents: 1200, payoutCents: 800, refundedCents: 300 },
+      { amountCents: 1200, payoutCents: 800, refundedCents: 0 },
+    ] };
+  assert.deepEqual(studentPaidAmount(b), { charged: 59.10, net: 56.10, refundedToCard: 3, creditReturned: 0 });
+  assert.equal(tutorEarnedAmount(b), 34.25);
+});
+
 test('exact cents take precedence when applicable, capped at the card amount', () => {
   const b = { ...paid, status: 'completed' as const, refundStatus: 'refunded' as const, refundPercent: 28, refundedCents: 1000, tutorPayoutAmount: 20.25 };
   assert.deepEqual(studentPaidAmount(b), { charged: 35.1, net: 25.1, refundedToCard: 10, creditReturned: 0 });

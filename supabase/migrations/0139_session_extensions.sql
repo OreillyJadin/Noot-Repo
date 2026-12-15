@@ -25,6 +25,8 @@ grant select, insert, update, delete on public.session_extensions to service_rol
 create policy session_extensions_service_only on public.session_extensions
   for all to service_role using (true) with check (true);
 grant select (booking_id, minutes) on public.session_extensions to authenticated;
+grant select (amount_cents, payout_cents, refunded_cents, settled_at, hold_released_at)
+  on public.session_extensions to authenticated;
 create policy session_extensions_participant_read on public.session_extensions
   for select to authenticated using (
     status = 'approved' and exists (
