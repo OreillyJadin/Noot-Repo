@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { canNavigateDailyCall, formatComputerSharePayload, parseDailyCall, videoJoinState } from '../lib/videoSession.ts';
 import { tutorSessionDrafts } from '../lib/sessionDrafts.ts';
+import { openDailyInBrowser } from '../lib/DailyCallPanel.web.tsx';
 
 const start = Date.parse('2026-11-15T18:00:00Z');
 const booking = { sessionType: 'video' as const, status: 'confirmed' as const,
@@ -81,6 +82,18 @@ test('Daily WebView allows internal subframes and about:blank without loosening 
     assert.equal(canNavigateDailyCall(origin, { url, isTopFrame: true }), false);
     assert.equal(canNavigateDailyCall(origin, { url }), false);
   }
+});
+
+test('Daily browser fallback throws if popup was blocked and clears opener before navigating', () => {
+  const url = 'https://noot.daily.co/noot-abcd1234?t=test-token';
+  assert.throws(() => openDailyInBrowser(url, () => null), /Could not open the browser/);
+  let navigated = '';
+  const tab = { opener: {}, location: { replace: (next: string) => {
+    assert.equal(tab.opener, null);
+    navigated = next;
+  } } };
+  openDailyInBrowser(url, () => tab);
+  assert.equal(navigated, url);
 });
 
 test('computer share payload includes branded instructions and the uppercase meeting code', () => {

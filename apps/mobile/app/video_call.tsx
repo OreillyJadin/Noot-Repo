@@ -86,9 +86,14 @@ function VideoCall({ bookingId }: { bookingId: string }) {
 
   const openBrowser = async () => {
     setBrowserFailed(false);
-    setCallState('browser');
-    try { await openDailyInBrowser(call.url); }
-    catch { setBrowserFailed(true); setCallState('failed'); }
+    try {
+      const opened = openDailyInBrowser(call.url);
+      setCallState('browser');
+      await opened;
+    } catch {
+      setBrowserFailed(true);
+      setCallState(callState);
+    }
   };
   return (
     <View style={styles.content}>
@@ -100,7 +105,7 @@ function VideoCall({ bookingId }: { bookingId: string }) {
         ) : (
           <View style={styles.message}>
             <Text style={{ color: t.text2 }}>
-              {browserFailed ? 'Could not open the browser.' : callState === 'browser' ? 'Continue your video call in the browser.' : 'Video couldn’t load here.'}
+              {callState === 'browser' ? 'Continue your video call in the browser.' : 'Video couldn’t load here.'}
             </Text>
             <Button label="Open embedded video" kind="secondary" size="sm" onPress={() => setCallState('embedded')} />
           </View>
@@ -110,6 +115,7 @@ function VideoCall({ bookingId }: { bookingId: string }) {
         <Button label={showBoard ? 'Hide whiteboard' : 'Open whiteboard'} kind="secondary" size="sm" onPress={() => setShowBoard(!showBoard)} />
         {!call.simulated && <Button label="Join in browser" kind="ghost" size="sm" onPress={() => { void openBrowser(); }} />}
       </View>
+      {browserFailed && <Text accessibilityRole="alert" style={{ color: t.text2 }}>Could not open the browser. Check your browser settings and try again.</Text>}
       {showBoard && <CallWhiteboard bookingId={bookingId} />}
     </View>
   );
