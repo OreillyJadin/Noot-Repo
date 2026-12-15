@@ -46,7 +46,7 @@ test('late-cancel payout retries send only the missing retained share after Stri
   assert.equal(stripe.control.captureCalls, 0);
 });
 
-test('a subsequent refund prevents sending the stale balance remainder', async (t) => {
+test('a confirmed partial refund reduces the missing balance and reverses only the excess on the existing transfer', async (t) => {
   t.after(payoutTestRuntime());
   const { booking, stripe, retry } = cancellation();
   stripe.control.failFunding = 'platform_balance';
@@ -54,10 +54,20 @@ test('a subsequent refund prevents sending the stale balance remainder', async (
 
   stripe.control.failFunding = '';
   stripe.control.capturedRefundCents = 200;
-  assert.equal(await retry(secondCutoff, second), 'failed');
-  assert.equal(booking.payout_failed_at, second);
-  assert.equal(stripe.attempts.length, 2);
-  assert.equal(stripe.transfers.length, 1);
+  Object.assign(booking, { refund_percent: 70 });
+  assert.equal(await retry(secondCutoff, second), 'paid');
+  assert.equal(booking.payout_failed_at, null);
+  assert.deepEqual(stripe.transfers.map(transfer => transfer.amount - transfer.amount_reversed), [300, 240]);
+  assert.equal(stripe.attempts.at(-1)?.key, `cancel_transfer_${booking.id}_balance_200`);
+  assert.equal(stripe.transfers[1].metadata.refund_baseline_cents, '200');
+
+  stripe.expireKeys();
+  stripe.transfers.reverse(); // Stripe can list the newer balance transfer first.
+  booking.payout_failed_at = first;
+  assert.equal(await retry(secondCutoff, second), 'paid');
+  assert.equal(stripe.attempts.length, 3);
+  assert.equal(stripe.reversalAttempts.length, 1);
+  assert.equal(booking.payout_failed_at, null);
 });
 
 test('a pending refund cannot reduce and close a retry if the refund may still fail', async (t) => {
