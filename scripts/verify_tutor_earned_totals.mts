@@ -110,6 +110,19 @@ try {
   assert.equal(stats.cancelledCount, 1, 'standing counts only tutor cancellations');
   assert.equal(stats.noShowCount, 1, 'standing counts only tutor no-shows');
   assert.equal(stats.cancelRate, 0.5);
+  const { error: extensionError } = await service.from('session_extensions').insert({
+    booking_id: bookings[0], minutes: 15, original_end: new Date(now - 23 * 3600_000).toISOString(),
+    amount_cents: 1000, payout_cents: 800, refunded_cents: 250, status: 'approved',
+    settled_at: new Date(now).toISOString(),
+  });
+  if (extensionError) throw extensionError;
+  const withExtension = await api.tutorStats();
+  assert.equal(withExtension.earnedTotal, (totalCents + 600) / 100);
+  assert.equal(withExtension.earnedThisWeek, (weekCents + 600) / 100);
+  const extendedBooking = (await api.listPast('tutor', true)).find((b) => b.id === bookings[0]);
+  assert.ok(extendedBooking);
+  assert.equal(tutorEarnedAmount(extendedBooking), 26.25);
+  console.log('PASS settled extension earnings are included in Past, weekly, and all-time totals');
   const upcoming = await api.listUpcoming('tutor');
   assert.deepEqual(upcoming.map((b) => b.status).sort(), ['confirmed', 'pending']);
   assert(upcoming.every((b) => b.tutorPayoutAmount === 20.25), 'upcoming estimated payouts are unchanged');
@@ -119,6 +132,8 @@ try {
 } finally {
   await auth.signOut();
   if (bookings.length) {
+    const { error: extensionError } = await service.from('session_extensions').delete().in('booking_id', bookings);
+    if (extensionError) throw extensionError;
     const { error } = await service.from('bookings').delete().in('id', bookings);
     if (error) throw error;
   }
