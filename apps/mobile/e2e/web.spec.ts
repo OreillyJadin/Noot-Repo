@@ -468,7 +468,8 @@ test('tutor availability retries the profile lookup before loading saved hours',
   await page.unroute(identityUrl);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: '2 PM to 3 PM on Mon' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: '2 PM to 2:30 PM on Mon' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: '2:30 PM to 3 PM on Mon' })).toHaveAttribute('aria-selected', 'true');
 });
 
 test('tutor editors only enable saving after their existing data loads', async ({ page }) => {
@@ -502,8 +503,8 @@ test('tutor editors only enable saving after their existing data loads', async (
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeEnabled();
-  await expect(page.getByRole('button', { name: '2 PM to 3 PM on Mon' })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('button', { name: '8 AM to 9 AM on Mon' }).click();
+  await expect(page.getByRole('button', { name: '2 PM to 2:30 PM on Mon' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: '8 AM to 8:30 AM on Mon' }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
   const savedAlert = page.getByRole('alert').filter({ hasText: 'Availability saved' });
   await savedAlert.getByRole('button', { name: 'OK', exact: true }).click();
