@@ -5,7 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { api, type Booking } from '@noot/core';
 import { Button, useTheme } from '@noot/ui';
 import { useSessionClock } from './useSessionClock';
-import { videoJoinState } from './videoSession';
+import { formatComputerSharePayload, videoJoinState } from './videoSession';
 
 export function JoinVideoButton({ bookingId }: { bookingId: string }) {
   const t = useTheme();
@@ -44,14 +44,15 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
     setBusy(true);
     try {
       const { url } = await api.bookings.joinVideo(bookingId, { device: 'computer' });
-      await Share.share({ message: url });
+      const { title, subject, message } = formatComputerSharePayload(url, booking?.dailyRoomName);
+      await Share.share({ title, message }, { subject });
     } catch (error) {
       Alert.alert('Video session', error instanceof Error ? error.message : 'Unable to open your video session. Please try again.');
     } finally { setBusy(false); }
   };
   const confirmComputerShare = () => Alert.alert(
-    'Share your screen from a computer',
-    "Phones can't share their screen in Noot video. Send this private link to your own computer (AirDrop, Notes or email yourself) and open it there to share your screen. Don't forward it — it's only for you, and it expires when the session ends.",
+    'Send a computer access link',
+    "To share your screen, send this private link to yourself and open it on your computer. Don't forward it to anyone else. It expires shortly after the session ends.",
     [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Continue', onPress: () => { void shareComputerLink(); } },
@@ -65,11 +66,11 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
         <View style={{ alignItems: 'flex-start', gap: 2 }}>
           <Text style={{ color: t.text3, fontSize: 12 }}>Meeting code: {booking.dailyRoomName.toUpperCase()}</Text>
           <Button
-            label="Share your screen from a computer"
+            label="Want to share your screen? Click here to forward a computer access link."
             kind="ghost"
             size="sm"
             disabled={busy}
-            style={{ minHeight: 28, paddingHorizontal: 0 }}
+            style={{ minHeight: 28, paddingHorizontal: 0, maxWidth: '100%' }}
             onPress={confirmComputerShare}
           />
         </View>

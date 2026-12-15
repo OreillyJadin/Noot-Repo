@@ -13,3 +13,18 @@ export function videoJoinState(b: VideoBooking | null, now: number) {
   if (now < start - 3_600_000 || !b.videoLinkSentAt || !b.dailyRoomName) return waiting;
   return { enabled: true, label: 'Join video session' };
 }
+
+export function formatComputerSharePayload(url: string, roomName?: string | null) {
+  return {
+    title: 'Noot — Computer Screen-Share Link',
+    subject: 'Your Noot computer screen-share link',
+    message: [
+      'Noot — Computer Screen-Share Access',
+      'Open this private link on your computer to join your Noot tutoring session and share your screen. Your mic and camera start off to avoid echo.',
+      url,
+      ...(roomName ? [`Meeting code: ${roomName.toUpperCase()}`] : []),
+      'This link is private to your Noot account and expires shortly after the session ends. Do not forward it.',
+      '— Noot (trynoot.com)',
+    ].join('\n\n'),
+  };
+}
