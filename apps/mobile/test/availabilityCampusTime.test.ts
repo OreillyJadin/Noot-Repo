@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { campusInstant, campusParts, campusSlotISO } from '../../../packages/core/src/campusTime.ts';
-import { slotsFromWindows, bookedSlots } from '../lib/availability.ts';
+import { slotsFromWindows, bookedSlots, nextFromWindows } from '../lib/availability.ts';
 import { DAYS, MONTHS } from '../lib/data.ts';
 
 test('booking lead time uses campus clock and empty availability stays empty', () => {
@@ -31,6 +31,13 @@ test('zero lead time keeps a slot 30 minutes from now', () => {
   const now = new Date('2026-07-02T19:00:00Z');
   const slots = slotsFromWindows([{ dayOfWeek: 4, startTime: '14:30', endTime: '15:00' }], 30, now, 0);
   assert.deepEqual(slots[0]?.map((s) => s.replace(/ CT$/, '')), ['2:30 PM']);
+});
+
+test('next available includes a tutor with only a half-hour opening', () => {
+  const now = new Date('2026-07-02T16:00:00Z');
+  const next = nextFromWindows([{ dayOfWeek: 4, startTime: '14:30', endTime: '15:00' }], now);
+  assert.equal(next.dayIndex, 0);
+  assert.equal(next.label.replace(/ CT$/, ''), 'Today 2:30 PM');
 });
 
 test('busy ranges block the campus slot, not the device-local slot', () => {

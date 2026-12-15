@@ -59,9 +59,9 @@ export function slotsFromWindows(
 }
 
 /** The soonest day/slot across the window, for "Next available: …" summaries. */
-export function nextFromWindows(windows: TutorAvailability[]): { dayIndex: number; label: string } {
-  const slots = slotsFromWindows(windows, 60, new Date(), MIN_BOOKING_LEAD_HOURS * 60);
-  const day = DAYS.find((d) => (slots[d.i]?.length ?? 0) > 0);
+export function nextFromWindows(windows: TutorAvailability[], now = new Date()): { dayIndex: number; label: string } {
+  const slots = slotsFromWindows(windows, 30, now, MIN_BOOKING_LEAD_HOURS * 60);
+  const day = buildDays(now).find((d) => (slots[d.i]?.length ?? 0) > 0);
   if (!day) return { dayIndex: 99, label: 'No upcoming availability' };
   const time = slots[day.i]![0]!;
   const dayLabel = day.i === 0 ? 'Today' : day.i === 1 ? 'Tomorrow' : day.dow;
