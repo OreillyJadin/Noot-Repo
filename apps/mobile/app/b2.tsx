@@ -53,7 +53,7 @@ function B2Inner() {
 
   const book = (courseCode?: string) => {
     if (isPreview) return; // read-only self-preview — can't book yourself
-    patchBooking({ tutor, course: courseCode ?? activeCourse });
+    patchBooking({ tutor, course: courseCode ?? activeCourse, message: undefined, messageEdited: undefined });
     void api.analytics.track('booking_started', { tutorId: tutor.id, courseCode: courseCode ?? activeCourse });
     router.push('/b3');
   };

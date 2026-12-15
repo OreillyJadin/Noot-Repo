@@ -154,6 +154,40 @@ async function openCheckout(page: Page) {
   await page.getByRole('button', { name: 'Continue to payment' }).click();
 }
 
+for (const hasPreviousBooking of [false, true]) {
+  test(`booking drafts an editable ${hasPreviousBooking ? 'repeat request' : 'first introduction'}`, async ({ page }) => {
+    await page.route(
+      (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.get('select') === 'id' &&
+        url.searchParams.has('student_id') && url.searchParams.has('tutor_id') && url.searchParams.get('limit') === '1',
+      (route) => route.fulfill({ json: hasPreviousBooking ? [{ id: '11111111-1111-4111-8111-111111111111' }] : [] }),
+    );
+    await signIn(page, STUDENT);
+    await openSara(page);
+    await page.getByRole('button', { name: 'Book a session' }).click();
+    await page.getByText('Exam Study', { exact: true }).click();
+
+    const message = page.getByRole('textbox', { name: 'Message to Sara' });
+    if (hasPreviousBooking) {
+      await onScreen(page, 'Pick a time to draft your message');
+      await expect(message).toHaveValue('');
+      const slot = page.getByLabel(/^\d{1,2}:\d{2}\s?(AM|PM)( [A-Z]{2,4})?$/i).filter({ visible: true }).last();
+      const time = (await slot.getAttribute('aria-label'))!.replace(/ CT$/, '');
+      await slot.click();
+      await expect(message).toHaveValue(new RegExp(
+        `^Hi, I'm looking for tutoring in .+, hope this time works ${time} CT on \\w{3}, \\w{3} \\d{1,2}\\.$`,
+      ));
+    } else {
+      await expect(message).toHaveValue(/^Hey, I'm .+! I'd love your help preparing for an upcoming .+ exam/);
+    }
+    const drafted = await message.inputValue();
+    await message.fill('I have a few specific questions.');
+    await page.getByText('General', { exact: true }).click();
+    await expect(message).toHaveValue('I have a few specific questions.');
+    await page.getByRole('button', { name: 'Reset to template' }).click();
+    await expect(message).toHaveValue(hasPreviousBooking ? drafted : /^Hey, I'm .+! Looking forward to working through .+ with you\.$/);
+  });
+}
+
 test('checkout exposes the cancellation policy disclosure state', async ({ page }) => {
   await openCheckout(page);
   const policy = page.getByRole('button', { name: /View policy/ });
