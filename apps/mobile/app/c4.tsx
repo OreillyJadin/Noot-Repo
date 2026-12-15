@@ -78,7 +78,7 @@ export default function C4() {
             </Text>
           ) : (
             <Text style={[styles.sub, { color: t.text2, maxWidth: 280 }]}>
-              Your rating helps other students find great tutors.
+              Your feedback helps the noot team monitor session quality.
             </Text>
           )}
         </View>
@@ -101,23 +101,12 @@ export default function C4() {
           </Card>
         ) : (
           <View style={styles.footnoteRow}>
-            <Ic name="bolt" size={18} color={t.accent} strokeWidth={1.8} />
+            <Ic name="shield" size={18} color={t.accent} strokeWidth={1.8} />
             <Text style={[styles.cardText, { color: t.text2 }]}>
-              Your rating feeds <Text style={{ fontWeight: '700', color: t.text }}>{tutorFirst}&apos;s</Text> standing
-              in search. noot reviews feedback and decides when ratings publish — so scores stay fair and can&apos;t be gamed.
+              Ratings and comments are visible only to the noot team.
             </Text>
           </View>
         )}
-
-        {!isTutor ? (
-          <View style={[styles.footnoteRow, { marginTop: 12 }]}>
-            <Ic name="shield" size={16} color={t.accent} strokeWidth={1.8} />
-            <Text style={[styles.footnote, { color: t.text2 }]}>
-              Ratings are never shown publicly the moment they&apos;re left. noot&apos;s team holds and releases them so the community
-              stays trustworthy.
-            </Text>
-          </View>
-        ) : null}
 
         <View style={[styles.footnoteRow, { marginTop: 12 }]}>
           <Ic name="clock" size={16} color={t.text3} strokeWidth={1.8} />
