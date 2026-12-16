@@ -63,8 +63,8 @@ export default function T5() {
   const [grid, setGrid] = useState<WeekGrid>(emptyGrid);
   const [saving, setSaving] = useState(false);
   // Hours already saved (coming back to this step, or editing from step 9) are painted in.
-  // Only a grid the tutor actually touched is written back: the grid holds whole hours from
-  // 8am to 10pm, so re-saving an untouched one could round away anything saved outside that.
+  // Only a grid the tutor actually touched is written back, so re-saving an untouched
+  // one cannot round away availability outside the grid.
   const [hadSaved, setHadSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   // Mirrors `dirty` for the load below, which must not replace hours tapped while it ran.
