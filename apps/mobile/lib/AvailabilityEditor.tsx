@@ -1,17 +1,17 @@
-// The hour-by-hour weekly availability picker: a day strip, quick presets, the hour chips
+// The half-hour weekly availability picker: a day strip, quick presets, the time chips
 // for the selected day, and "copy to every weekday". Used by onboarding step 5 and Edit
 // Availability so a tutor sets hours the same way in both (ERR-013). The screen owns the
 // grid and the saving; this only edits it.
 import React, { useState } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { Ic, useTheme } from '@noot/ui';
-import { AV_DAYS, WEEKDAYS, HOURS, totalHours, availabilityHourLabel as hourLabel, type Day, type WeekGrid } from './weekGrid';
+import { AV_DAYS, WEEKDAYS, HOURS, HOUR_STEP, totalHours, availabilityHourLabel as hourLabel, type Day, type WeekGrid } from './weekGrid';
 
 // Quick presets — a fast way to fill hours, not the only granularity on offer.
 const PRESETS: { label: string; hours: number[] }[] = [
-  { label: 'Morning', hours: [8, 9, 10, 11] },
-  { label: 'Afternoon', hours: [12, 13, 14, 15, 16] },
-  { label: 'Evening', hours: [17, 18, 19, 20, 21, 22] },
+  { label: 'Morning', hours: [8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5] },
+  { label: 'Afternoon', hours: [12, 12.5, 13, 13.5, 14, 14.5, 15, 15.5, 16, 16.5] },
+  { label: 'Evening', hours: [17, 17.5, 18, 18.5, 19, 19.5, 20, 20.5, 21, 21.5, 22, 22.5] },
 ];
 
 export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { value: WeekGrid; onChange: (next: WeekGrid) => void; initialDay?: Day }) {
@@ -45,7 +45,7 @@ export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { va
   };
 
   const total = totalHours(value);
-  const dayCount = value[day].size;
+  const dayCount = value[day].size * HOUR_STEP;
 
   return (
     <>
@@ -58,7 +58,7 @@ export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { va
       >
         {AV_DAYS.map((d) => {
           const on = d === day;
-          const n = value[d].size;
+          const n = value[d].size * HOUR_STEP;
           return (
             <Pressable
               key={d}
@@ -86,12 +86,12 @@ export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { va
             key={p.label}
             onPress={() => applyPreset(p.hours)}
             accessibilityRole="button"
-            accessibilityLabel={`${p.label}, ${hourLabel(p.hours[0]!)} to ${hourLabel(p.hours[p.hours.length - 1]! + 1)}`}
+            accessibilityLabel={`${p.label}, ${hourLabel(p.hours[0]!)} to ${hourLabel(p.hours[p.hours.length - 1]! + HOUR_STEP)}`}
             style={[styles.preset, { borderColor: t.borderStrong }]}
           >
             <Text style={[styles.presetLabel, { color: t.text2 }]}>{p.label}</Text>
             <Text style={[styles.presetRange, { color: t.text2 }]}>
-              {hourLabel(p.hours[0]!)}–{hourLabel(p.hours[p.hours.length - 1]! + 1)}
+              {hourLabel(p.hours[0]!)}–{hourLabel(p.hours[p.hours.length - 1]! + HOUR_STEP)}
             </Text>
           </Pressable>
         ))}
@@ -109,14 +109,14 @@ export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { va
               onPress={() => toggleHour(h)}
               accessibilityRole="button"
               aria-selected={sel}
-              accessibilityLabel={`${hourLabel(h)} to ${hourLabel(h + 1)} on ${day}`}
+              accessibilityLabel={`${hourLabel(h)} to ${hourLabel(h + HOUR_STEP)} on ${day}`}
               style={[
                 styles.hour,
                 { backgroundColor: sel ? t.accent : t.surface, borderColor: sel ? t.accent : t.border },
               ]}
             >
               <Text style={[styles.hourLabel, { color: sel ? t.onAccent : t.text2 }]}>{hourLabel(h)}</Text>
-              <Text style={[styles.hourEnd, { color: sel ? t.onAccent : t.text2 }]}>to {hourLabel(h + 1)}</Text>
+              <Text style={[styles.hourEnd, { color: sel ? t.onAccent : t.text2 }]}>to {hourLabel(h + HOUR_STEP)}</Text>
             </Pressable>
           );
         })}
