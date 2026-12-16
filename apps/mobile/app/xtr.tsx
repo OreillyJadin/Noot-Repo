@@ -6,12 +6,13 @@ import { View, Text, ScrollView, Pressable, StyleSheet, Alert } from 'react-nati
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen, NavTop, Body, ActionBar, Button, Card, Ic, H1, Sub, Label, HeroIcon, useTheme } from '@noot/ui';
-import { campusInstant, campusSlotISO, tryCampusSlotISO, addCampusDays, api, studentCancelRefundPercent, type BusyTime } from '@noot/core';
+import { tryCampusSlotISO, api, studentCancelRefundPercent, type BusyTime, type TutorAvailability } from '@noot/core';
 import { LateCancelFeeWaiver } from '../lib/LateCancelFeeWaiver';
 import { useSessionClock } from '../lib/useSessionClock';
 import { useApp, type BookingDraft } from '../lib/store';
-import { BOOKABLE_DAYS, DAYS, MONTHS } from '../lib/data';
-import { bookedSlots, slotsFromWindows } from '../lib/availability';
+import { DAYS } from '../lib/data';
+import { bookedSlots, bookingBusyRange, slotsFromWindows } from '../lib/availability';
+import { useBookableDays } from '../lib/useBookableDays';
 import { useMe } from '../lib/useMe';
 import { useCounterpart } from '../lib/useCounterpart';
 import { errText } from '../lib/errText';
@@ -23,13 +24,6 @@ function sessionFacts(booking: BookingDraft) {
   return { dayObj, slot };
 }
 
-/** Combine a DAYS day-index + slot string ("3:00 PM") into an ISO timestamp.
- * DAYS starts at campus today, so day-index N is today + N days. */
-function scheduledAtISO(dayIndex: number, slot: string): string {
-  const day = DAYS[dayIndex]!;
-  return campusSlotISO({ year: day.year, month: MONTHS.indexOf(day.month) + 1, day: day.dom }, slot);
-}
-
 export default function XReschedulePropose() {
   const t = useTheme();
   const router = useRouter();
@@ -39,34 +33,30 @@ export default function XReschedulePropose() {
   const student = useCounterpart(role === 'tutor' ? booking.studentId : undefined);
   const otherFirst = role === 'tutor' ? student.first : booking.tutor?.name.split(' ')[0] ?? 'your tutor';
   const availabilityTutorId = role === 'tutor' ? me?.id : booking.tutorId ?? booking.tutor?.id;
-  const [slots, setSlots] = useState<Record<number, string[]>>({});
+  const [windows, setWindows] = useState<TutorAvailability[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(true);
   const [busy, setBusy] = useState<BusyTime[]>([]);
   const [busyLoading, setBusyLoading] = useState(true);
-  const [day, setDay] = useState<number>(0);
-  const [slot, setSlot] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
+  const [dayKey, setDayKey] = useState<string>();
+  const [pickedSlot, setSlot] = useState<string | null>(null);
+  const [sentAt, setSentAt] = useState<string>();
   const [waiveLateFee, setWaiveLateFee] = useState(false);
   const now = useSessionClock();
+  const days = useBookableDays(now);
   const refundPercent = studentCancelRefundPercent(
     booking.scheduledAt ? (Date.parse(booking.scheduledAt) - now) / 3600_000 : Infinity,
     booking.lockedRefundPercent ?? null,
   );
   const canWaive = role === 'tutor' && refundPercent < 100;
   const length = booking.lengthMin ?? 60;
-  const booked = useMemo(() => bookedSlots(slots, busy, length), [slots, busy, length]);
+  const slots = useMemo(() => slotsFromWindows(windows, length, new Date(now), 0, days), [windows, length, now, days]);
+  const booked = useMemo(() => bookedSlots(slots, busy, days, length), [slots, busy, days, length]);
   const didInitialSnap = useRef(false);
-  const busyRange = useMemo(() => {
-    const first = BOOKABLE_DAYS[0]!;
-    const last = BOOKABLE_DAYS[BOOKABLE_DAYS.length - 1]!;
-    return {
-      from: campusInstant({ year: first.year, month: MONTHS.indexOf(first.month) + 1, day: first.dom }),
-      to: campusInstant(addCampusDays({ year: last.year, month: MONTHS.indexOf(last.month) + 1, day: last.dom }, 1)),
-    };
-  }, []);
+  const busyRange = useMemo(() => bookingBusyRange(days), [days]);
 
   useEffect(() => {
     if (!availabilityTutorId) {
+      setWindows([]);
       setSlotsLoading(false);
       return;
     }
@@ -76,12 +66,12 @@ export default function XReschedulePropose() {
       .getAvailability(availabilityTutorId)
       .then((windows) => {
         if (!active) return;
-        setSlots(slotsFromWindows(windows, length));
+        setWindows(windows);
       })
-      .catch(() => { if (active) setSlots({}); })
+      .catch(() => { if (active) setWindows([]); })
       .finally(() => { if (active) setSlotsLoading(false); });
     return () => { active = false; };
-  }, [availabilityTutorId, length]);
+  }, [availabilityTutorId]);
 
   useFocusEffect(useCallback(() => {
     if (!availabilityTutorId) {
@@ -102,44 +92,44 @@ export default function XReschedulePropose() {
   useEffect(() => {
     if (!availabilityTutorId || slotsLoading || busyLoading || didInitialSnap.current) return;
     didInitialSnap.current = true;
-    const first = BOOKABLE_DAYS.find((d) =>
+    const first = days.find((d) =>
       (slots[d.i] ?? []).some((s) => !booked[d.i]?.has(s)),
     );
-    if (first) setDay(first.i);
-  }, [availabilityTutorId, booked, busyLoading, slots, slotsLoading]);
-
-  useEffect(() => {
-    if (slotsLoading || busyLoading || !slot) return;
-    if (!slots[day]?.includes(slot) || booked[day]?.has(slot)) setSlot(null);
-  }, [booked, busyLoading, day, slot, slots, slotsLoading]);
+    if (first) setDayKey(first.key);
+  }, [availabilityTutorId, booked, busyLoading, days, slots, slotsLoading]);
 
   const f = sessionFacts(booking);
-  const daySlots = slots[day] ?? [];
-  const dayBooked = booked[day] ?? new Set<string>();
-  const dayObj = BOOKABLE_DAYS.find((d) => d.i === day) ?? BOOKABLE_DAYS[0]!;
-  const proposedAt = tryCampusSlotISO({ year: dayObj.year, month: MONTHS.indexOf(dayObj.month) + 1, day: dayObj.dom }, slot ?? '3:00 PM');
+  const dayObj = days.find((d) => d.key === dayKey) ?? days[0]!;
+  const daySlots = slots[dayObj.i] ?? [];
+  const dayBooked = booked[dayObj.i] ?? new Set<string>();
+  const slot = dayObj.key === dayKey && pickedSlot && daySlots.includes(pickedSlot) && !dayBooked.has(pickedSlot)
+    ? pickedSlot : null;
+  useEffect(() => {
+    if (!slotsLoading && !busyLoading && pickedSlot && !slot) setSlot(null);
+  }, [busyLoading, pickedSlot, slot, slotsLoading]);
+  const proposedAt = slot ? tryCampusSlotISO(dayObj.date, slot) : undefined;
 
   const send = async () => {
-    if (!slot) return;
+    if (!proposedAt || busyLoading) return;
     // Reached via the dev launcher with no real booking — keep the demo behavior.
     if (!booking.bookingId) {
-      setSent(true);
+      setSentAt(proposedAt);
       return;
     }
     try {
       await api.bookings.reschedule({
         bookingId: booking.bookingId,
         action: 'propose',
-        newScheduledAt: scheduledAtISO(day, slot),
+        newScheduledAt: proposedAt,
         waiveLateFee: canWaive && waiveLateFee,
       });
-      setSent(true);
+      setSentAt(proposedAt);
     } catch (e) {
       Alert.alert('Could not send request', errText(e, 'Please try again.'));
     }
   };
 
-  if (sent) {
+  if (sentAt) {
     return (
       <Screen>
         <View style={{ height: insets.top, flexShrink: 0 }} />
@@ -163,7 +153,7 @@ export default function XReschedulePropose() {
               <View style={{ flex: 1, alignItems: 'flex-end' }}>
                 <Text style={[styles.compareLabel, { color: t.text3 }]}>Proposed</Text>
                 <Text style={{ fontSize: 14, fontWeight: '700', color: t.text }}>
-                  {proposedAt ? formatSessionTime(proposedAt) : `${dayObj.label} · ${slot ?? '3:00 PM'}`}
+                  {formatSessionTime(sentAt)}
                 </Text>
               </View>
             </View>
@@ -192,16 +182,16 @@ export default function XReschedulePropose() {
 
         <Label style={{ fontSize: 13, marginTop: 20, marginBottom: 10 }}>Pick a new day</Label>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow}>
-          {BOOKABLE_DAYS.map((d) => {
+          {days.map((d) => {
             const has = !!(slots[d.i] && slots[d.i]!.length);
-            const on = day === d.i;
+            const on = dayObj.key === d.key;
             return (
               <Pressable
-                key={d.i}
+                key={d.key}
                 disabled={!has}
                 onPress={() => {
                   didInitialSnap.current = true;
-                  setDay(d.i);
+                  setDayKey(d.key);
                   setSlot(null);
                 }}
                 style={[
@@ -229,7 +219,7 @@ export default function XReschedulePropose() {
                 disabled={isBooked}
                 accessibilityLabel={isBooked ? `${s}, booked` : s}
                 accessibilityState={{ disabled: isBooked }}
-                onPress={() => setSlot(s)}
+                onPress={() => { setDayKey(dayObj.key); setSlot(s); }}
                 style={[
                   styles.slotCell,
                   {
@@ -264,7 +254,7 @@ export default function XReschedulePropose() {
         <Button
           kind="primary"
           full
-          disabled={!slot}
+          disabled={!proposedAt || busyLoading}
           label={slot ? `Send request to ${otherFirst}` : 'Pick a time'}
           onPress={send}
         />

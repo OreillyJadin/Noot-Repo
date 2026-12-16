@@ -1,15 +1,17 @@
 // Shape + adapter layer between @noot/core and the ported UI. Live screens fetch via
 // @noot/core and map into the UI Tutor shape with the adapter at the bottom.
-// DAYS is a 14-day window from today; BOOKABLE_DAYS is the booking picker window.
+// DAYS is a 14-day window for legacy viewing screens.
 // Per-tutor availability slots come
 // from api.tutors.getAvailability(...) via lib/availability.ts (no more mock generator).
-import { campusDays, type TutorSummary } from '@noot/core';
+import { campusDays, type CampusDate, type TutorSummary } from '@noot/core';
 
 export const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export interface Day {
   i: number;
+  key: string;
+  date: CampusDate;
   /** 0-6 (Sun=0) — matches TutorAvailability.dayOfWeek for the real calendar. */
   dowNum: number;
   dow: string;
@@ -27,12 +29,14 @@ export interface Day {
  * which rejects anything beyond it server-side.
  *
  * This is deliberately NOT the length of DAYS: the tutor calendar shows two weeks of
- * their own sessions. Booking screens use BOOKABLE_DAYS instead.
+ * their own sessions. Booking screens use buildBookableDays instead.
  */
 export const BOOKING_HORIZON_DAYS = 14;
 
 export function buildDays(now = new Date()): Day[] {
   return campusDays(14, now).map((d, i) => ({
+    key: `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`,
+    date: { year: d.year, month: d.month, day: d.day },
     i, dowNum: d.dayOfWeek, dow: DOW[d.dayOfWeek]!, dom: d.day,
     month: MONTHS[d.month - 1]!, year: d.year,
     label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${DOW[d.dayOfWeek]} ${MONTHS[d.month - 1]} ${d.day}`,
@@ -52,7 +56,9 @@ export const DAYS = buildDays();
  * "now", which the server refuses only AFTER the student has filled in the whole form.
  * Fourteen entries — today through today+13 — are always strictly inside the window.
  */
-export const BOOKABLE_DAYS = DAYS.slice(0, BOOKING_HORIZON_DAYS);
+export function buildBookableDays(now: Date): Day[] {
+  return buildDays(now).slice(0, BOOKING_HORIZON_DAYS);
+}
 
 export interface Tutor {
   id: string;

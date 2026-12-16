@@ -20,11 +20,12 @@ import {
   useTheme,
   type IconName,
 } from '@noot/ui';
-import { campusInstant, addCampusDays, tryCampusSlotISO, MIN_BOOKING_LEAD_HOURS, api, type BusyTime, type TutorAvailability, type TutoringLocation } from '@noot/core';
+import { campusDayKey, tryCampusSlotISO, MIN_BOOKING_LEAD_HOURS, api, type BusyTime, type TutorAvailability, type TutoringLocation } from '@noot/core';
 import { useApp } from '../lib/store';
 import { useMe, firstName } from '../lib/useMe';
-import { BOOKABLE_DAYS, MONTHS } from '../lib/data';
-import { bookedSlots, slotsFromWindows } from '../lib/availability';
+import { bookedSlots, bookingBusyRange, slotsFromWindows } from '../lib/availability';
+import { useBookableDays } from '../lib/useBookableDays';
+import { useSessionClock } from '../lib/useSessionClock';
 import { bookingMessageTemplate } from '../lib/bookingMessage';
 import { defaultMeetingSpot, meetingSpotSections, OTHER_SPOT } from '../lib/meetingSpots';
 import { NoSession } from '../lib/NoSession';
@@ -76,15 +77,19 @@ function B3Inner() {
   const [busy, setBusy] = useState<BusyTime[]>([]);
   const [busyLoading, setBusyLoading] = useState(true);
 
-  const [day, setDay] = useState<number>(booking.dayIndex ?? 0);
-  const [slot, setSlot] = useState<string | null>(booking.slot ?? null);
+  const now = useSessionClock();
+  const days = useBookableDays(now);
+  const [dayKey, setDayKey] = useState(() => booking.selectedStartAt
+    ? campusDayKey(booking.selectedStartAt)
+    : days[booking.dayIndex ?? 0]?.key);
+  const [pickedSlot, setSlot] = useState<string | null>(booking.slot ?? null);
   const [length, setLength] = useState<number>(booking.lengthMin ?? 60);
   const slots = useMemo(
-    () => slotsFromWindows(windows, length, new Date(), MIN_BOOKING_LEAD_HOURS * 60),
-    [windows, length],
+    () => slotsFromWindows(windows, length, new Date(now), MIN_BOOKING_LEAD_HOURS * 60, days),
+    [windows, length, now, days],
   );
-  const booked = useMemo(() => bookedSlots(slots, busy, length), [slots, busy, length]);
-  const hasWeeklySlots = BOOKABLE_DAYS.some(
+  const booked = useMemo(() => bookedSlots(slots, busy, days, length), [slots, busy, days, length]);
+  const hasWeeklySlots = days.some(
     (d) => (slots[d.i]?.length ?? 0) > 0,
   );
   const didInitialSnap = useRef(false);
@@ -108,14 +113,7 @@ function B3Inner() {
   const [spot, setSpot] = useState<string | null>(
     booking.location?.startsWith('Online') ? null : booking.location ?? null,
   );
-  const busyRange = useMemo(() => {
-    const first = BOOKABLE_DAYS[0]!;
-    const last = BOOKABLE_DAYS[BOOKABLE_DAYS.length - 1]!;
-    return {
-      from: campusInstant({ year: first.year, month: MONTHS.indexOf(first.month) + 1, day: first.dom }),
-      to: campusInstant(addCampusDays({ year: last.year, month: MONTHS.indexOf(last.month) + 1, day: last.dom }, 1)),
-    };
-  }, []);
+  const busyRange = useMemo(() => bookingBusyRange(days), [days]);
 
   useEffect(() => {
     let active = true;
@@ -154,12 +152,12 @@ function B3Inner() {
   useEffect(() => {
     if (slotsLoading || busyLoading || didInitialSnap.current) return;
     didInitialSnap.current = true;
-    if (booking.dayIndex != null) return;
-    const first = BOOKABLE_DAYS.find((d) =>
+    if (booking.dayIndex != null && days.some((d) => d.key === dayKey)) return;
+    const first = days.find((d) =>
       (slots[d.i] ?? []).some((s) => !booked[d.i]?.has(s)),
     );
-    if (first) setDay(first.i);
-  }, [booking.dayIndex, booked, busyLoading, slots, slotsLoading]);
+    if (first) setDayKey(first.key);
+  }, [booking.dayIndex, booked, busyLoading, dayKey, days, slots, slotsLoading]);
 
   useEffect(() => {
     let active = true;
@@ -179,11 +177,6 @@ function B3Inner() {
     return () => { active = false; };
   }, []);
 
-  useEffect(() => {
-    if (slotsLoading || busyLoading || !slot) return;
-    if (!slots[day]?.includes(slot) || booked[day]?.has(slot)) setSlot(null);
-  }, [booked, busyLoading, day, slot, slots, slotsLoading]);
-
   const pickTag = (newTag: string) => {
     setTag(newTag);
     if (customMessage?.trim() === '') setCustomMessage(null);
@@ -192,18 +185,21 @@ function B3Inner() {
   const courseEntry = tutor.courses.find((c) => c[0] === course) ?? tutor.courses[0]!;
   const rate = courseEntry[2];
   const cost = ((rate * length) / 60).toFixed(2).replace(/\.00$/, '');
-  const daySlots = slots[day] ?? [];
-  const dayBooked = booked[day] ?? new Set<string>();
+  const dayObj = days.find((d) => d.key === dayKey) ?? days[0]!;
+  const daySlots = slots[dayObj.i] ?? [];
+  const dayBooked = booked[dayObj.i] ?? new Set<string>();
   const fullyBooked = daySlots.length > 0 && daySlots.every((s) => dayBooked.has(s));
-  const dayObj = BOOKABLE_DAYS.find((d) => d.i === day) ?? BOOKABLE_DAYS[0]!;
-  const scheduledAt = slot ? tryCampusSlotISO({
-    year: dayObj.year, month: MONTHS.indexOf(dayObj.month) + 1, day: dayObj.dom,
-  }, slot) : undefined;
+  const slot = dayObj.key === dayKey && pickedSlot && daySlots.includes(pickedSlot) && !dayBooked.has(pickedSlot)
+    ? pickedSlot : null;
+  useEffect(() => {
+    if (!slotsLoading && !busyLoading && pickedSlot && !slot) setSlot(null);
+  }, [busyLoading, pickedSlot, slot, slotsLoading]);
+  const scheduledAt = slot ? tryCampusSlotISO(dayObj.date, slot) : undefined;
   const template = bookingMessageTemplate(
     tag, course, studentFirst, bookingHistory === 'error' ? null : bookingHistory, scheduledAt,
   );
   const msg = customMessage ?? template;
-  const ready = !!slot && !!tag && (sessionType === 'video' || !!spot) && msg.trim().length > 0;
+  const ready = !!scheduledAt && !busyLoading && !!tag && (sessionType === 'video' || !!spot) && msg.trim().length > 0;
   const messageHint = !tag ? 'Required'
     : bookingHistory === 'error' ? 'Couldn’t draft a message. Write your own or try again.'
     : bookingHistory === null ? 'Checking booking history…'
@@ -215,7 +211,8 @@ function B3Inner() {
     patchBooking({
       tutor,
       course,
-      dayIndex: day,
+      dayIndex: dayObj.i,
+      selectedStartAt: scheduledAt,
       slot: slot ?? undefined,
       lengthMin: length,
       location: sessionType === 'video' ? undefined : spot ?? undefined,
@@ -287,17 +284,17 @@ function B3Inner() {
 
         <FieldBlock label="Pick a day">
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dayRow}>
-            {BOOKABLE_DAYS.map((d) => {
+            {days.map((d) => {
               const has = !!(slots[d.i] && slots[d.i]!.length);
               const allBooked = has && slots[d.i]!.every((s) => booked[d.i]?.has(s));
-              const on = day === d.i;
+              const on = dayObj.key === d.key;
               return (
                 <Pressable
-                  key={d.i}
+                  key={d.key}
                   disabled={!has}
                   onPress={() => {
                     didInitialSnap.current = true;
-                    setDay(d.i);
+                    setDayKey(d.key);
                     setSlot(null);
                   }}
                   style={[
@@ -338,7 +335,7 @@ function B3Inner() {
                   disabled={isBooked}
                   accessibilityLabel={isBooked ? `${s}, booked` : s}
                   accessibilityState={{ disabled: isBooked }}
-                  onPress={() => setSlot(s)}
+                  onPress={() => { setDayKey(dayObj.key); setSlot(s); }}
                   style={[
                     styles.slotCell,
                     {

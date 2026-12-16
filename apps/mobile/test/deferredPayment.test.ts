@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isDeferredCheckout, needsPaymentUpdate, canUpdatePayment } from '../lib/paymentTiming.ts';
-import { BOOKABLE_DAYS, BOOKING_HORIZON_DAYS } from '../lib/data.ts';
+import { buildBookableDays, BOOKING_HORIZON_DAYS } from '../lib/data.ts';
 
 const now = Date.parse('2026-11-02T12:00:00Z');
 const at = (hours: number) => new Date(now + hours * 3600000).toISOString();
@@ -10,9 +10,9 @@ const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'u
 
 test('booking and both reschedule roles use a fourteen-day picker', () => {
   assert.equal(BOOKING_HORIZON_DAYS, 14);
-  assert.equal(BOOKABLE_DAYS.length, 14);
-  assert.match(source('../app/b3.tsx'), /BOOKABLE_DAYS/);
-  assert.match(source('../app/xtr.tsx'), /BOOKABLE_DAYS/);
+  assert.equal(buildBookableDays(new Date(now)).length, 14);
+  assert.match(source('../app/b3.tsx'), /useBookableDays/);
+  assert.match(source('../app/xtr.tsx'), /useBookableDays/);
 });
 
 test('checkout defers only beyond six days, matching the server boundary', () => {

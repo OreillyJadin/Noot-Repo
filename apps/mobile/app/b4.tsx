@@ -9,15 +9,16 @@ import { useRouter } from 'expo-router';
 import { Screen, NavTop, Body, ActionBar, Button, Card, H2, Eyebrow, Divider, Ic, AdaptiveRow, useLargeText, useTheme } from '@noot/ui';
 import { useStripe } from '@stripe/stripe-react-native';
 import Constants from 'expo-constants';
-import { formatCampusTime, campusSlotISO, tryCampusSlotISO, api, bookingQuote, FunctionError, STUDENT_UNDER_AGE_MESSAGE, SHORT_NOTICE_HOURS } from '@noot/core';
+import { campusSlotISO, tryCampusSlotISO, api, bookingQuote, FunctionError, STUDENT_UNDER_AGE_MESSAGE, SHORT_NOTICE_HOURS } from '@noot/core';
 import { useApp } from '../lib/store';
 import { useMe } from '../lib/useMe';
-import { DAYS, MONTHS } from '../lib/data';
+import { DAYS } from '../lib/data';
 import { NoSession } from '../lib/NoSession';
 import { applePayCartItems } from '../lib/applePaySummary';
 import { DateOfBirthPicker } from '../lib/DateOfBirthPicker';
 import { isValidDob } from '../lib/age';
 import { isDeferredCheckout } from '../lib/paymentTiming';
+import { sessionDayAndTime } from '../lib/formatSessionTime';
 
 const SHORT_NOTICE_MS = SHORT_NOTICE_HOURS * 60 * 60 * 1000;
 
@@ -49,8 +50,8 @@ function B4Inner() {
   const lengthMin = booking.lengthMin ?? 60;
   const lenLabel = lengthMin === 30 ? '30 min' : `${lengthMin / 60} hr`;
   const slot = booking.slot ?? '3:00 PM';
-  const campusDay = { year: dayObj.year, month: MONTHS.indexOf(dayObj.month) + 1, day: dayObj.dom };
-  const previewScheduledAt = tryCampusSlotISO(campusDay, slot);
+  const previewScheduledAt = booking.selectedStartAt ?? tryCampusSlotISO(dayObj.date, slot);
+  const displayedTime = sessionDayAndTime(previewScheduledAt, { day: dayObj.label, time: slot });
   const location = booking.sessionType === 'video' ? 'Virtual' : booking.location ?? 'Gorgas Library, Fl 2';
   const course = booking.course ?? tutor.courses[0]![0];
   const rate = (tutor.courses.find((c) => c[0] === course) ?? tutor.courses[0]!)[2];
@@ -78,8 +79,8 @@ function B4Inner() {
   const rows: [string, string][] = [
     ['Tutor', tutor.name],
     ['Course', course],
-    ['Date', dayObj.label],
-    ['Time', `${previewScheduledAt ? formatCampusTime(previewScheduledAt) : slot} · ${lenLabel}`],
+    ['Date', displayedTime.day],
+    ['Time', `${displayedTime.time} · ${lenLabel}`],
     ['Location', location],
     ...(repeating ? [['Weekly sessions', `${repeatWeeks} weeks`] as [string, string]] : []),
   ];
@@ -108,8 +109,6 @@ function B4Inner() {
       ? 'Card or Google Pay'
       : 'Card';
 
-  const computeScheduledAt = (): string => campusSlotISO(campusDay, slot);
-
   // The server chooses immediate payment or card setup; both finish through PaymentSheet.
   const pay = async () => {
     if (status === 'processing') return;
@@ -118,7 +117,7 @@ function B4Inner() {
     try {
       // The server derives the amount from the tutor's rate for this course (T5) — we
       // send only what identifies the session. `rate`/`cost` above are display only.
-      const scheduledAt = computeScheduledAt();
+      const scheduledAt = previewScheduledAt ?? campusSlotISO(dayObj.date, slot);
       const pi = await api.createPaymentIntent({
         tutorId: booking.tutor.id,
         courseCode: course,

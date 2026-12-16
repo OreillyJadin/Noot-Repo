@@ -42,6 +42,7 @@ export interface BookingDraft {
   rescheduleProposedBy?: string | null;
   lockedRefundPercent?: 0 | 50 | null;
   rescheduleWaiveLateFee?: boolean;
+  selectedStartAt?: string;
   dayIndex?: number;
   slot?: string;
   lengthMin?: number;

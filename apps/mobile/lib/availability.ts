@@ -1,8 +1,15 @@
 // Turns a tutor's recurring weekly availability windows (api.tutors.getAvailability)
 // into the concrete per-day slot maps the booking + calendar screens render. This is
 // the real replacement for the old client-side slotsFor() mock generator.
-import { campusInstant, campusParts, campusSlotISO, formatCampusTime, mergeAvailabilityWindows, MIN_BOOKING_LEAD_HOURS, type BusyTime, type TutorAvailability } from '@noot/core';
-import { DAYS, MONTHS, buildDays } from './data';
+import { addCampusDays, campusInstant, campusParts, tryCampusSlotISO, formatCampusTime, mergeAvailabilityWindows, MIN_BOOKING_LEAD_HOURS, type BusyTime, type TutorAvailability } from '@noot/core';
+import { buildDays, type Day } from './data';
+
+export function bookingBusyRange(days: Day[]) {
+  return {
+    from: campusInstant(days[0]!.date),
+    to: campusInstant(addCampusDays(days[days.length - 1]!.date, 1)),
+  };
+}
 
 /** "14:00" / "14:30" → minutes since midnight. */
 function parseHM(s: string): number {
@@ -20,7 +27,7 @@ export function fmtSlot(min: number): string {
 }
 
 /**
- * Map weekly windows onto the DAYS window, producing half-hour start times inside each
+ * Map weekly windows onto the given days, producing half-hour start times inside each
  * window: { dayIndex -> ["12:00 PM", "12:30 PM", …] }. Days with no matching window are
  * omitted (so the picker can grey them out).
  *
@@ -31,12 +38,13 @@ export function slotsFromWindows(
   lengthMin = 60,
   now = new Date(),
   minLeadMinutes = 0,
+  days = buildDays(now),
 ): Record<number, string[]> {
   const map: Record<number, string[]> = {};
   const step = 30;
   const mergedWindows = mergeAvailabilityWindows(windows);
   const earliestStart = now.getTime() + minLeadMinutes * 60_000;
-  for (const d of buildDays(now)) {
+  for (const d of days) {
     const dayWindows = mergedWindows.filter((w) => w.dayOfWeek === d.dowNum);
     if (dayWindows.length === 0) continue;
     const starts = new Set<number>();
@@ -45,7 +53,7 @@ export function slotsFromWindows(
       const firstStart = Math.ceil(parseHM(w.startTime) / step) * step;
       for (let m = firstStart; m + lengthMin <= end; m += step) {
         try {
-          const at = campusInstant({ year: d.year, month: MONTHS.indexOf(d.month) + 1, day: d.dom }, m);
+          const at = campusInstant(d.date, m);
           if (at.getTime() <= earliestStart) continue;
           const endParts = campusParts(at.getTime() + lengthMin * 60_000);
           if (endParts.day !== d.dom || endParts.minutes > end) continue;
@@ -53,15 +61,16 @@ export function slotsFromWindows(
         } catch { /* Spring-forward gaps have no instant to book. */ }
       }
     }
-    if (starts.size) map[d.i] = [...starts].sort((a, b) => a - b).map((m) => formatCampusTime(campusInstant({ year: d.year, month: MONTHS.indexOf(d.month) + 1, day: d.dom }, m)));
+    if (starts.size) map[d.i] = [...starts].sort((a, b) => a - b).map((m) => formatCampusTime(campusInstant(d.date, m)));
   }
   return map;
 }
 
 /** The soonest day/slot across the window, for "Next available: …" summaries. */
 export function nextFromWindows(windows: TutorAvailability[], now = new Date()): { dayIndex: number; label: string } {
-  const slots = slotsFromWindows(windows, 30, now, MIN_BOOKING_LEAD_HOURS * 60);
-  const day = buildDays(now).find((d) => (slots[d.i]?.length ?? 0) > 0);
+  const days = buildDays(now);
+  const slots = slotsFromWindows(windows, 30, now, MIN_BOOKING_LEAD_HOURS * 60, days);
+  const day = days.find((d) => (slots[d.i]?.length ?? 0) > 0);
   if (!day) return { dayIndex: 99, label: 'No upcoming availability' };
   const time = slots[day.i]![0]!;
   const dayLabel = day.i === 0 ? 'Today' : day.i === 1 ? 'Tomorrow' : day.dow;
@@ -85,6 +94,7 @@ function parseSlotLabel(label: string): number | null {
 export function bookedSlots(
   slots: Record<number, string[]>,
   busy: BusyTime[],
+  days: Day[],
   lengthMin = 60,
 ): Record<number, Set<string>> {
   const ranges = busy
@@ -93,14 +103,13 @@ export function bookedSlots(
   const result: Record<number, Set<string>> = {};
 
   for (const [dayKey, labels] of Object.entries(slots)) {
-    const day = DAYS[Number(dayKey)];
+    const day = days[Number(dayKey)];
     if (!day) continue;
-    const month = MONTHS.indexOf(day.month);
     const booked = new Set<string>();
     for (const label of labels) {
-      const minutes = parseSlotLabel(label);
-      if (minutes == null) continue;
-      const start = Date.parse(campusSlotISO({ year: day.year, month: month + 1, day: day.dom }, label));
+      const iso = tryCampusSlotISO(day.date, label);
+      if (!iso) continue;
+      const start = Date.parse(iso);
       const end = start + lengthMin * 60_000;
       if (ranges.some(([busyStart, busyEnd]) => start < busyEnd && busyStart < end)) {
         booked.add(label);
