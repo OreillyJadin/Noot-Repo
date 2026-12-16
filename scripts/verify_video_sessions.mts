@@ -142,6 +142,32 @@ try {
   const { data: leaked } = await other.client.from('bookings').select('meeting_link,daily_room_name').eq('id', id);
   check('non-participant cannot read room metadata', !leaked?.length);
 
+  const board = (client: typeof s.client) => client.from('call_whiteboard_strokes');
+  const stroke = { booking_id: id, color: 'blue', points: [0, 0, 0.5, 1] };
+  await board(s.client).insert(stroke).throwOnError();
+  await board(t.client).insert({ ...stroke, color: 'red' }).throwOnError();
+  for (const [label, client] of [['student', s.client], ['tutor', t.client]] as const) {
+    const { data } = await board(client).select('color').eq('booking_id', id).order('id').throwOnError();
+    check(`${label} can draw and read both participants’ strokes`, data?.map((row) => row.color).join(',') === 'blue,red');
+  }
+  async function checkBoardDenied(label: string, client: typeof s.client) {
+    const { data } = await board(client).select('id').eq('booking_id', id).throwOnError();
+    const { error } = await board(client).insert(stroke);
+    check(`${label} cannot read or draw on the board`, data?.length === 0 && error?.code === '42501');
+  }
+  await checkBoardDenied('outsider', other.client);
+  for (const points of [[0, 1, 2], [0, 1.1], [0, '0.5'], [[0], 1]]) {
+    const { error } = await board(s.client).insert({ ...stroke, points });
+    check('invalid whiteboard coordinates rejected', error?.code === '23514', JSON.stringify(points));
+  }
+  for (const [label, offset] of [['before the join window', 2], ['after the join window', -2]] as const) {
+    await change(id, { scheduled_at: hoursFromNow(offset) });
+    await change(id, { video_link_sent_at: new Date().toISOString() });
+    await checkBoardDenied(label, s.client);
+  }
+  await change(id, { scheduled_at: b.scheduled_at });
+  await change(id, { video_link_sent_at: b.video_link_sent_at });
+
   if (functions) {
     check('non-participant join returns 403', (await call('join-video-session', other.token, { bookingId: id })).status === 403);
     for (const [label, token] of [['student', s.token], ['tutor', t.token]]) {
@@ -154,6 +180,7 @@ try {
     check('unsupported join device is rejected', unsupportedDevice.status === 400);
     await db.from('users').update({ status: 'suspended' }).eq('id', s.id).throwOnError();
     check('inactive participant cannot join', (await call('join-video-session', s.token, { bookingId: id })).status === 403);
+    await checkBoardDenied('suspended participant', s.client);
     await db.from('users').update({ status: 'active' }).eq('id', s.id).throwOnError();
   }
   const name = b.daily_room_name;
@@ -182,6 +209,7 @@ try {
     await change(id, { scheduled_at: hoursFromNow(0.5) });
     check('tutor can cancel virtual session', (await call('cancel-booking', t.token, { bookingId: id })).status === 200);
   } else await cancel(id);
+  await checkBoardDenied('participant in a cancelled session', s.client);
   if (functions) {
     await worker();
     check('cancellation deletes room', !!(await load(id)).daily_room_deleted_at);

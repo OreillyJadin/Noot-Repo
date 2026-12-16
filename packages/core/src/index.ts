@@ -75,3 +75,4 @@ export {
   type AdminCalendarEvent,
 } from './api';
 export { initSupabase, getSupabase, type SupabaseConfig } from './supabase';
+export { WHITEBOARD_COLORS, type WhiteboardDrawing, type WhiteboardStroke, type WhiteboardColor } from './api/callWhiteboard';

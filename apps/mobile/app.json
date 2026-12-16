@@ -16,8 +16,8 @@
         "NSFaceIDUsageDescription": "Use Face ID to unlock noot.",
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryAddUsageDescription": "noot can save images you receive in chat to your photo library.",
-        "NSCameraUsageDescription": "noot uses the camera only if you choose to photograph an ID document while setting up tutor payouts with Stripe.",
-        "NSMicrophoneUsageDescription": "noot does not record audio. A library noot uses can access the microphone, so iOS requires this notice."
+        "NSCameraUsageDescription": "Use your camera in noot video tutoring sessions or to photograph an ID document for Stripe tutor payouts.",
+        "NSMicrophoneUsageDescription": "Use your microphone to speak in noot video tutoring sessions."
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
@@ -57,9 +57,7 @@
       },
       "permissions": [
         "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT"
-      ],
-      "blockedPermissions": [
+        "android.permission.USE_FINGERPRINT",
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ]
@@ -94,8 +92,8 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow noot to access your photos so you can set a profile picture and send images in chat.",
-          "cameraPermission": "noot uses the camera only if you choose to photograph an ID document while setting up tutor payouts with Stripe.",
-          "microphonePermission": "noot does not record audio. A library noot uses can access the microphone, so iOS requires this notice."
+          "cameraPermission": "Use your camera in noot video tutoring sessions or to photograph an ID document for Stripe tutor payouts.",
+          "microphonePermission": "Use your microphone to speak in noot video tutoring sessions."
         }
       ],
       [

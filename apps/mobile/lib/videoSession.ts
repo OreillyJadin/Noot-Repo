@@ -14,6 +14,19 @@ export function videoJoinState(b: VideoBooking | null, now: number) {
   return { enabled: true, label: 'Join video session' };
 }
 
+export function parseDailyCall(value: string, roomName: string | null) {
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || !url.hostname.endsWith('.daily.co') || url.port || url.username || url.password ||
+      !roomName || url.pathname !== `/${roomName}` || !url.searchParams.get('t')) {
+    throw new Error('Unable to open your video session. Please try again.');
+  }
+  return { url: url.href, simulated: url.hostname === 'noot-sim.daily.co' && url.searchParams.get('t') === 'sim' };
+}
+
+export function canNavigateDailyCall(origin: string, request: { url: string; isTopFrame?: boolean }) {
+  return request.isTopFrame === false || request.url === 'about:blank' || request.url.startsWith(`${origin}/`);
+}
+
 export function formatComputerSharePayload(url: string, roomName?: string | null) {
   return {
     title: 'Noot — Computer Screen-Share Link',
