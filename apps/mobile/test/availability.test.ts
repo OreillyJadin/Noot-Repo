@@ -51,14 +51,14 @@ test('a session can span adjacent availability windows', () => {
 
 test('a 12–1 booking blocks noon and 12:30 but not 1 PM', () => {
   const slots = noonSlots(60);
-  const booked = bookedSlots(slots, [busyRange(day.i, 12, 0, 13, 0)], 60);
+  const booked = bookedSlots(slots, [busyRange(day.i, 12, 0, 13, 0)], DAYS, 60);
   assert.deepEqual([...booked[day.i]!], [label(12), label(12, 30)]);
   assert.deepEqual(slots[day.i]!.filter((slot) => !booked[day.i]?.has(slot)), [label(13), label(13, 30), label(14)]);
 });
 
 test('a 12–1 booking does not block a 1 PM start for a 120-minute session', () => {
   const slots = noonSlots(120);
-  const booked = bookedSlots(slots, [busyRange(day.i, 12, 0, 13, 0)], 120);
+  const booked = bookedSlots(slots, [busyRange(day.i, 12, 0, 13, 0)], DAYS, 120);
   assert.deepEqual([...booked[day.i]!], [label(12), label(12, 30)]);
   assert.equal(booked[day.i]!.has(label(13)), false);
 });
@@ -68,11 +68,11 @@ test('overlapping bookings block all 120-minute slots', () => {
   const booked = bookedSlots(slots, [
     busyRange(day.i, 12, 0, 13, 0),
     busyRange(day.i, 13, 30, 14, 0),
-  ], 120);
+  ], DAYS, 120);
   assert.deepEqual([...booked[day.i]!], [label(12), label(12, 30), label(13)]);
 });
 
 test('busy ranges on another day do not mark slots booked', () => {
-  const booked = bookedSlots(noonSlots(60), [busyRange(DAYS[2]!.i, 12, 0, 13, 0)], 60);
+  const booked = bookedSlots(noonSlots(60), [busyRange(DAYS[2]!.i, 12, 0, 13, 0)], DAYS, 60);
   assert.deepEqual(booked, {});
 });
