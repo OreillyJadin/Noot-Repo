@@ -20,8 +20,8 @@ export function fmtSlot(min: number): string {
 }
 
 /**
- * Map weekly windows onto the DAYS window, producing hourly start times inside each
- * window: { dayIndex -> ["12:00 PM", "1:00 PM", …] }. Days with no matching window are
+ * Map weekly windows onto the DAYS window, producing half-hour start times inside each
+ * window: { dayIndex -> ["12:00 PM", "12:30 PM", …] }. Days with no matching window are
  * omitted (so the picker can grey them out).
  *
  * Slots at or before now + minLeadMinutes are dropped.
@@ -33,6 +33,7 @@ export function slotsFromWindows(
   minLeadMinutes = 0,
 ): Record<number, string[]> {
   const map: Record<number, string[]> = {};
+  const step = 30;
   const mergedWindows = mergeAvailabilityWindows(windows);
   const earliestStart = now.getTime() + minLeadMinutes * 60_000;
   for (const d of buildDays(now)) {
@@ -41,7 +42,8 @@ export function slotsFromWindows(
     const starts = new Set<number>();
     for (const w of dayWindows) {
       const end = parseHM(w.endTime);
-      for (let m = parseHM(w.startTime); m + lengthMin <= end; m += 60) {
+      const firstStart = Math.ceil(parseHM(w.startTime) / step) * step;
+      for (let m = firstStart; m + lengthMin <= end; m += step) {
         try {
           const at = campusInstant({ year: d.year, month: MONTHS.indexOf(d.month) + 1, day: d.dom }, m);
           if (at.getTime() <= earliestStart) continue;
@@ -57,9 +59,9 @@ export function slotsFromWindows(
 }
 
 /** The soonest day/slot across the window, for "Next available: …" summaries. */
-export function nextFromWindows(windows: TutorAvailability[]): { dayIndex: number; label: string } {
-  const slots = slotsFromWindows(windows, 60, new Date(), MIN_BOOKING_LEAD_HOURS * 60);
-  const day = DAYS.find((d) => (slots[d.i]?.length ?? 0) > 0);
+export function nextFromWindows(windows: TutorAvailability[], now = new Date()): { dayIndex: number; label: string } {
+  const slots = slotsFromWindows(windows, 30, now, MIN_BOOKING_LEAD_HOURS * 60);
+  const day = buildDays(now).find((d) => (slots[d.i]?.length ?? 0) > 0);
   if (!day) return { dayIndex: 99, label: 'No upcoming availability' };
   const time = slots[day.i]![0]!;
   const dayLabel = day.i === 0 ? 'Today' : day.i === 1 ? 'Tomorrow' : day.dow;

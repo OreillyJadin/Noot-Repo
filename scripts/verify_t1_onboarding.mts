@@ -100,23 +100,21 @@ try {
   const tabAvail = await api.tutors.getAvailability(applicant.id);
   check('Set Availability tab sees the step-5 hours', tabAvail.length === 1);
 
-  // ERR-013 — step 5 is hour by hour: a lone hour saves as a one-hour window and the
-  // picker reads back exactly the hours that were picked.
   const picked = emptyGrid();
-  picked.Mon.add(15);
-  picked.Wed.add(9).add(10);
+  picked.Mon.add(15.5);
+  picked.Wed.add(9).add(9.5);
   await api.profile.updateAvailability(windowsFromGrid(picked));
   p = await api.profile.getMyTutorProfile();
   const mon = p.availability.find((w) => w.dayOfWeek === 1);
   check(
-    'step 5: a single hour saves as a one-hour window',
-    p.availability.length === 2 && !!mon && mon.startTime.startsWith('15:00') && mon.endTime.startsWith('16:00'),
+    'step 5: a single half-hour block saves as a half-hour window',
+    p.availability.length === 2 && !!mon && mon.startTime.startsWith('15:30') && mon.endTime.startsWith('16:00'),
     p.availability.map((w) => `${w.dayOfWeek} ${w.startTime}-${w.endTime}`).join(', '),
   );
   const back = gridFromWindows(p.availability);
   check(
-    'step 5: the picker reads back the same hours',
-    [...back.Mon].join() === '15' && [...back.Wed].join() === '9,10' && back.Tue.size === 0,
+    'step 5: the picker reads back the same half-hour blocks',
+    [...back.Mon].join() === '15.5' && [...back.Wed].join() === '9,9.5' && back.Tue.size === 0,
   );
 
   // ERR-027 — A+ and B- are offered on step 3 and save like any other grade
