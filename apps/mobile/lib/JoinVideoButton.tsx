@@ -1,7 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Alert, Share, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { api, type Booking } from '@noot/core';
 import { Button, useTheme } from '@noot/ui';
 import { useSessionClock } from './useSessionClock';
@@ -9,6 +8,7 @@ import { formatComputerSharePayload, videoJoinState } from './videoSession';
 
 export function JoinVideoButton({ bookingId }: { bookingId: string }) {
   const t = useTheme();
+  const router = useRouter();
   const now = useSessionClock();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -34,8 +34,7 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
     setBusy(true);
     try {
       if (loadFailed) { await load(); return; }
-      const { url } = await api.bookings.joinVideo(bookingId);
-      await WebBrowser.openBrowserAsync(url);
+      router.push({ pathname: '/video_call', params: { bookingId } });
     } catch (error) {
       Alert.alert('Video session', error instanceof Error ? error.message : 'Unable to open your video session. Please try again.');
     } finally { setBusy(false); }

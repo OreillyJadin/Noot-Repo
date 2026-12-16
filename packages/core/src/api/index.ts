@@ -17,6 +17,7 @@ import { mapAdminCourseRequest, mapCourseRequest } from '../courseRequests';
 import { mapTutorDemand } from '../tutorDemand';
 import { mergeAvailabilityWindows } from '../availability';
 import { mapCashout } from '../cashout';
+import { callWhiteboard } from './callWhiteboard';
 import {
   friendlyStorageError,
   MIME_BY_EXT,
@@ -920,6 +921,7 @@ export const REMINDER_CHOICES = [5, 10, 15, 30, 60, 120, 1440] as const;
 export const DEFAULT_REMINDERS = [60] as const;
 
 export const api = {
+  callWhiteboard,
   async touchLastActive(): Promise<void> {
     const { error } = await getSupabase().rpc('touch_last_active');
     if (error) throw error;

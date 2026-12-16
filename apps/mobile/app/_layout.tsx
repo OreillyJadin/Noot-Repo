@@ -69,6 +69,7 @@ function ThemedApp() {
             <Stack.Screen name="guidelines" options={{ gestureEnabled: false }} />
             <Stack.Screen name="age_gate" options={{ gestureEnabled: false }} />
             <Stack.Screen name="under_age" options={{ gestureEnabled: false }} />
+            <Stack.Screen name="video_call" options={{ gestureEnabled: false }} />
             <Stack.Screen name="home" options={{ animation: 'none' }} />
             <Stack.Screen name="student_home" options={{ animation: 'none' }} />
             <Stack.Screen name="sessions" options={{ animation: 'none' }} />
