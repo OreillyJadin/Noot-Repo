@@ -62,15 +62,21 @@ assert.match(source('app/chat_tutor.tsx'), /formatCampusSessionWhen\(booking\.sc
 for (const path of ['app/home.tsx', 'app/tutor_sessions.tsx', 'lib/formatSessionTime.ts', 'lib/interviewBlock.ts']) {
   assert.doesNotMatch(source(path), /(?:const|let)\s+\w+\s*=\s*formatCampus\w+\s*;/);
 }
+const b3 = source('app/b3.tsx');
+assert.match(b3, /const scheduledAt = slot \? tryCampusSlotISO\(dayObj.date, slot\) : undefined/);
+assert.match(b3, /selectedStartAt: scheduledAt/);
 const b4 = source('app/b4.tsx');
-assert.match(b4, /const previewScheduledAt = tryCampusSlotISO\(campusDay, slot\)/);
-assert.match(b4, /previewScheduledAt \? formatCampusTime\(previewScheduledAt\) : slot/);
+assert.match(b4, /const previewScheduledAt = booking.selectedStartAt \?\? tryCampusSlotISO\(dayObj.date, slot\)/);
+assert.match(b4, /const displayedTime = sessionDayAndTime\(previewScheduledAt, /);
+assert.match(b4, /\['Date', displayedTime.day\]/);
 assert.match(b4, /new Date\(previewScheduledAt \?\? NaN\)/);
-assert.equal(b4.match(/computeScheduledAt\(\)/g)?.length, 1);
-assert.match(b4, /try\s*\{[^}]*const scheduledAt = computeScheduledAt\(\);\s*const pi = await api\.createPaymentIntent/s);
+assert.match(b4, /try\s*\{[^}]*const scheduledAt = previewScheduledAt \?\? campusSlotISO\(dayObj.date, slot\);\s*const pi = await api\.createPaymentIntent\(\{[^}]*\bscheduledAt,/s);
+assert.match(b4, /api\.bookings\.confirm\(\{[^}]*\bscheduledAt,/s);
 assert.match(source('app/tutor_calendar.tsx'), /formatCampusSlot\(/);
 const xtr = source('app/xtr.tsx');
-assert.match(xtr, /const proposedAt = tryCampusSlotISO\(/);
-assert.match(xtr, /proposedAt \? formatSessionTime\(proposedAt\) :/);
-assert.equal(xtr.match(/scheduledAtISO\(day, /g)?.length, 1);
+assert.match(xtr, /const proposedAt = slot \? tryCampusSlotISO\(dayObj.date, slot\) : undefined/);
+assert.match(xtr, /if \(!proposedAt \|\| busyLoading\) return;/);
+assert.match(xtr, /newScheduledAt: proposedAt/);
+assert.match(xtr, /setSentAt\(proposedAt\)/);
+assert.match(xtr, /formatSessionTime\(sentAt\)/);
 console.log('PASS: draft prose, one-argument wrappers, and safe slot-render/strict submit guards');
