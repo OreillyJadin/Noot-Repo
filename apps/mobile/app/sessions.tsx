@@ -6,7 +6,7 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { Screen, Body, BandHeader, Avatar, Badge, Button, AdaptiveRow, Ic, TabBar, EmptyState, Skeleton, ListSection, useTheme, TEXT_CAPS } from '@noot/ui';
 import { useTabNav } from '../lib/useTabNav';
 import { usePullToRefresh } from '../lib/usePullToRefresh';
-import { api, sessionPhase, canReportNoShow } from '@noot/core';
+import { api, sessionPhase } from '@noot/core';
 import type { Booking } from '@noot/core';
 import { useApp } from '../lib/store';
 import { toTutor, type Tutor } from '../lib/data';
@@ -22,6 +22,7 @@ import { PaymentUpdateBanner } from '../lib/PaymentUpdateBanner';
 import { LiveSessionActions } from '../lib/LiveSessionActions';
 import { BookAgainButton } from '../lib/BookAgainButton';
 import { confirmAction } from '../lib/confirm';
+import { pastSessionAction } from '../lib/pastSessionAction';
 
 type SegmentKey = 'upcoming' | 'live' | 'past' | 'saved';
 
@@ -489,6 +490,8 @@ export default function Sessions() {
           <ListSection label="Past sessions">
             {past.map(({ booking: b, tutor }) => {
               const canRate = canRateBooking(b, ratedLookup);
+              const action = pastSessionAction(b, !!tutor, now);
+              const objectsToCompletion = action === 'object-to-completion';
               return (
                 <View key={b.id} style={styles.pastRow}>
                   <View style={styles.pastHead}>
@@ -564,25 +567,29 @@ export default function Sessions() {
                       You reported a no-show. The other person has 24 hours to respond.
                     </Text>
                   ) : null}
-                  {b.completionClaimedAt && !b.completionObjectedAt && !b.noShowClaimedAt
-                    && b.disputeStatus !== 'flagged' ? (
+                  {action ? (
                     <View style={{ marginTop: 10 }}>
-                      <Text style={{ color: t.text2, fontSize: 13, lineHeight: 19 }}>
-                        {(tutor?.name ?? 'Your tutor')} marked this complete. Tell us within 24 hours if the session did not happen.
-                      </Text>
-                      <Button label={claimBusyId === b.id ? 'Submitting…' : 'This session didn’t happen'} kind="tint" size="sm" full
-                        disabled={!!claimBusyId} style={{ marginTop: 8 }}
-                        onPress={() => contestClaim(b, 'completion')} />
+                      {objectsToCompletion ? (
+                        <Text style={{ color: t.text2, fontSize: 13, lineHeight: 19 }}>
+                          {(tutor?.name ?? 'Your tutor')} marked this complete. Tell us within 24 hours if the session did not happen.
+                        </Text>
+                      ) : null}
+                      <Button
+                        label={objectsToCompletion && claimBusyId === b.id ? 'Submitting…' : 'This session didn’t happen'}
+                        kind="tint" size="sm" full
+                        disabled={objectsToCompletion && !!claimBusyId}
+                        style={objectsToCompletion ? { marginTop: 8 } : undefined}
+                        onPress={() => {
+                          if (objectsToCompletion) contestClaim(b, 'completion');
+                          else reportNoShow(tutor, b);
+                        }}
+                      />
                     </View>
                   ) : null}
                   {b.noShowContestedAt || b.completionObjectedAt ? (
                     <View style={{ marginTop: 10, alignSelf: 'flex-start' }}>
                       <Badge label="Under review" tone="neutral" />
                     </View>
-                  ) : null}
-                  {tutor && !b.noShowClaimedAt && b.disputeStatus === 'none' && canReportNoShow(b, now) ? (
-                    <Button label="Report a no-show" kind="tint" size="sm" full
-                      style={{ marginTop: 10 }} onPress={() => reportNoShow(tutor, b)} />
                   ) : null}
                 </View>
               );
