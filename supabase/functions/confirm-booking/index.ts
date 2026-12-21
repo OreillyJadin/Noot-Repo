@@ -267,6 +267,18 @@ serveWithErrorReporting('confirm-booking', async (req) => {
       creditCents = creditToApply(Number(bal ?? 0), resolved.amountCents);
     }
 
+    // Re-check start time right before spending credit or inserting the booking so a slot
+    // that passed during Stripe verification never spends credit or creates a past booking.
+    const confirmNowMs = Date.now();
+    const scheduledAtMs = new Date(resolved.scheduledAt).getTime();
+    if (scheduledAtMs <= confirmNowMs) {
+      if (releaseHold) await releaseHold().catch((e) => console.error('confirm-booking: release hold failed', String(e)));
+      return Response.json(
+        { error: 'That time has already passed, so you weren’t charged. Please pick another time.' },
+        { status: 400, headers: cors },
+      );
+    }
+
     // Spend the credit before the booking exists, under spend_credit's per-user lock, so one
     // balance can't pay for two bookings confirmed at the same moment.
     if (creditCents > 0) {
@@ -313,22 +325,6 @@ serveWithErrorReporting('confirm-booking', async (req) => {
           { status: 409, headers: cors },
         );
       }
-    }
-
-    const confirmNowMs = Date.now();
-    const scheduledAtMs = new Date(resolved.scheduledAt).getTime();
-    if (scheduledAtMs <= confirmNowMs) {
-      if (creditCents > 0) {
-        const { error: backErr } = await db.from('credit_ledger').insert({
-          user_id: studentId, amount_cents: creditCents, kind: 'adjustment', payment_intent_id: storedPaymentIntentId,
-        });
-        if (backErr && backErr.code !== '23505') console.error('confirm-booking: credit NOT returned after expired slot', storedPaymentIntentId, backErr.message);
-      }
-      if (releaseHold) await releaseHold().catch((e) => console.error('confirm-booking: release hold failed', String(e)));
-      return Response.json(
-        { error: 'That time has already passed, so you weren’t charged. Please pick another time.' },
-        { status: 400, headers: cors },
-      );
     }
 
     const cancellationDeadline = cancellationDeadlineFor(new Date(resolved.scheduledAt)).toISOString();
