@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canNavigateDailyCall, formatComputerSharePayload, parseDailyCall, videoJoinState } from '../lib/videoSession.ts';
+import { canNavigateDailyCall, formatComputerEmailBody, formatComputerSharePayload, parseDailyCall, videoJoinState } from '../lib/videoSession.ts';
 import { tutorSessionDrafts } from '../lib/sessionDrafts.ts';
 import { openDailyInBrowser } from '../lib/DailyCallPanel.web.tsx';
 
@@ -130,4 +130,22 @@ test('computer share uses the directive and passes branded content to the native
   assert.match(code, /formatComputerSharePayload\(url, booking\?\.dailyRoomName\)/);
   assert.match(code, /Share\.share\(\{ title, message \}, \{ subject \}\)/);
   assert.match(code, /expires shortly after the session ends/);
+  assert.match(code, /device: 'computer', shortLink: true/);
+  assert.match(code, /Platform\.OS === 'web'/);
+  assert.match(code, /isAvailableAsync\(\)/);
+  assert.match(code, /isHtml: true/);
+  assert.match(code, /setWebShareMessage\(message\)/);
+  assert.match(code, /<Text selectable[^>]*>\{webShareMessage\}/);
+});
+
+test('computer email uses the short link and places the public banner after the existing copy', () => {
+  const url = 'https://project.supabase.co/functions/v1/j?c=Test0123456789abcdefgh';
+  const banner = 'https://project.supabase.co/storage/v1/object/public/email-assets/noot-banner.png';
+  const body = formatComputerEmailBody(url, banner, 'noot-<test>');
+  assert.ok(body.includes(`<a href="${url}">Join your Noot video session</a>`));
+  assert.match(body, /Meeting code: NOOT-&lt;TEST&gt;/);
+  assert.match(body, /mic and camera start off to avoid echo/);
+  assert.match(body, /Do not forward it\.<\/p>/);
+  assert.ok(body.includes(`— Noot (trynoot.com)</p><img src="${banner}"`));
+  assert.match(body, /<img [^>]+>$/);
 });

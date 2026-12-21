@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser } from '../_shared/auth.ts';
 import { applyRoomAccess, videoJoinUrl, videoWindow } from '../_shared/daily.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
+import { newVideoShareCode } from '../_shared/video-share.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -22,9 +23,12 @@ serveWithErrorReporting('join-video-session', async (req: Request) => {
     const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
     const inactive = await requireActiveUser(db, user.id, cors);
     if (inactive) return inactive;
-    const { bookingId, device } = await req.json().catch(() => ({}));
+    const { bookingId, device, shortLink } = await req.json().catch(() => ({}));
     if (device !== undefined && device !== 'phone' && device !== 'computer') {
       return Response.json({ error: "device must be 'phone' or 'computer'" }, { status: 400, headers: cors });
+    }
+    if (shortLink !== undefined && (shortLink !== true || device !== 'computer')) {
+      return Response.json({ error: 'Short links are only available for computer access' }, { status: 400, headers: cors });
     }
     if (typeof bookingId !== 'string' || !/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(bookingId)) {
       return Response.json({ error: 'A valid bookingId is required' }, { status: 400, headers: cors });
@@ -55,6 +59,16 @@ serveWithErrorReporting('join-video-session', async (req: Request) => {
       window.exp,
       device,
     );
+    if (shortLink) {
+      const code = newVideoShareCode();
+      const { error } = await db.from('video_share_links').insert({
+        code, join_url: joinUrl, expires_at: new Date(window.exp * 1000).toISOString(),
+      });
+      if (error) throw error;
+      const publicBase = (Deno.env.get('VIDEO_SHARE_PUBLIC_BASE_URL') ?? url).replace(/\/+$/, '');
+      const shareUrl = `${publicBase}/functions/v1/j?c=${code}`;
+      return Response.json({ url: shareUrl }, { headers: cors });
+    }
     return Response.json({ url: joinUrl }, { headers: cors });
   } catch {
     return Response.json({ error: 'Unable to open your video session. Please try again.' }, { status: 503, headers: cors });

@@ -20,6 +20,19 @@ Every function is wrapped with `_shared/observability.ts` for optional Sentry er
 | `send-reminders` (cron) | 24h + 1h session reminders. |
 | `leave-tutor-role` | Remove the tutor role and reset the application for a future re-application. |
 
+## Computer screen-share links
+
+After migration `0142_video_share_links.sql` is applied, upload
+`supabase/assets/noot-banner.png` to the public `email-assets` Storage bucket as
+`noot-banner.png` (content type `image/png`). Only administrators can upload it.
+Deploy `j` (JWT verification off, as configured in `supabase/config.toml`) and
+`join-video-session` before releasing a mobile build with the composer.
+
+The default link uses the project's public Supabase URL. If `SUPABASE_URL` is an
+internal address (e.g. local functions), set `VIDEO_SHARE_PUBLIC_BASE_URL` to
+the API origin reachable by the recipient's browser. The redirect is available
+without signing in: treat the share link like the private Daily link it replaces.
+
 ## Stripe Connect return address (ERR-002)
 
 Stripe live mode only accepts https return URLs, so `connect-onboarding-link` sends tutors

@@ -1,10 +1,24 @@
 import React, { useCallback, useState } from 'react';
-import { Alert, Share, Text, View } from 'react-native';
+import { Alert, Platform, Share, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { api, type Booking } from '@noot/core';
 import { Button, useTheme } from '@noot/ui';
 import { useSessionClock } from './useSessionClock';
-import { formatComputerSharePayload, videoJoinState } from './videoSession';
+import { formatComputerEmailBody, formatComputerSharePayload, videoJoinState } from './videoSession';
+
+async function composeComputerEmail(subject: string, url: string, roomName?: string | null): Promise<boolean> {
+  const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  if (Platform.OS === 'web' || !base?.startsWith('https://')) return false;
+  try {
+    const mail = await import('expo-mail-composer');
+    if (!await mail.isAvailableAsync()) return false;
+    const bannerUrl = new URL('/storage/v1/object/public/email-assets/noot-banner.png', base).href;
+    await mail.composeAsync({ subject, body: formatComputerEmailBody(url, bannerUrl, roomName), isHtml: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function JoinVideoButton({ bookingId }: { bookingId: string }) {
   const t = useTheme();
@@ -13,6 +27,7 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [webShareMessage, setWebShareMessage] = useState('');
   const load = useCallback(async () => {
     const b = await api.bookings.get(bookingId);
     setBooking(b);
@@ -22,6 +37,7 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
     let active = true;
     setBooking(null);
     setLoadFailed(false);
+    setWebShareMessage('');
     const refresh = () => api.bookings.get(bookingId).then((b) => {
       if (active) { setBooking(b); setLoadFailed(!b); }
     }).catch(() => { if (active) setLoadFailed(true); });
@@ -41,10 +57,17 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
   };
   const shareComputerLink = async () => {
     setBusy(true);
+    setWebShareMessage('');
     try {
-      const { url } = await api.bookings.joinVideo(bookingId, { device: 'computer' });
+      const { url } = await api.bookings.joinVideo(bookingId, { device: 'computer', shortLink: true });
       const { title, subject, message } = formatComputerSharePayload(url, booking?.dailyRoomName);
-      await Share.share({ title, message }, { subject });
+      if (await composeComputerEmail(subject, url, booking?.dailyRoomName)) return;
+      try {
+        await Share.share({ title, message }, { subject });
+      } catch (error) {
+        if (Platform.OS !== 'web') throw error;
+        if (!(error instanceof Error && error.name === 'AbortError')) setWebShareMessage(message);
+      }
     } catch (error) {
       Alert.alert('Video session', error instanceof Error ? error.message : 'Unable to open your video session. Please try again.');
     } finally { setBusy(false); }
@@ -72,6 +95,7 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
             style={{ minHeight: 28, paddingHorizontal: 0, maxWidth: '100%' }}
             onPress={confirmComputerShare}
           />
+          {webShareMessage ? <Text selectable style={{ color: t.text2 }}>{webShareMessage}</Text> : null}
         </View>
       ) : null}
     </View>

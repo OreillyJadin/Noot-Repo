@@ -27,17 +27,33 @@ export function canNavigateDailyCall(origin: string, request: { url: string; isT
   return request.isTopFrame === false || request.url === 'about:blank' || request.url.startsWith(`${origin}/`);
 }
 
+function computerShareParagraphs(link: string, roomName?: string | null) {
+  return [
+    'Noot — Computer Screen-Share Access',
+    'Open this private link on your computer to join your Noot tutoring session and share your screen. Your mic and camera start off to avoid echo.',
+    link,
+    ...(roomName ? [`Meeting code: ${roomName.toUpperCase()}`] : []),
+    'This link is private to your Noot account and expires shortly after the session ends. Do not forward it.',
+    '— Noot (trynoot.com)',
+  ];
+}
+
 export function formatComputerSharePayload(url: string, roomName?: string | null) {
   return {
     title: 'Noot — Computer Screen-Share Link',
     subject: 'Your Noot computer screen-share link',
-    message: [
-      'Noot — Computer Screen-Share Access',
-      'Open this private link on your computer to join your Noot tutoring session and share your screen. Your mic and camera start off to avoid echo.',
-      url,
-      ...(roomName ? [`Meeting code: ${roomName.toUpperCase()}`] : []),
-      'This link is private to your Noot account and expires shortly after the session ends. Do not forward it.',
-      '— Noot (trynoot.com)',
-    ].join('\n\n'),
+    message: computerShareParagraphs(url, roomName).join('\n\n'),
   };
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+export function formatComputerEmailBody(url: string, bannerUrl: string, roomName?: string | null): string {
+  const href = escapeHtml(url);
+  const paragraphs = computerShareParagraphs('', roomName)
+    .map((text, index) => `<p>${index === 2 ? `<a href="${href}">Join your Noot video session</a>` : escapeHtml(text)}</p>`);
+  return `${paragraphs.join('')}<img src="${escapeHtml(bannerUrl)}" alt="Noot" width="600" height="200" style="display:block;width:100%;max-width:600px;height:auto;">`;
 }

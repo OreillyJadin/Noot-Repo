@@ -109,5 +109,8 @@ verify_jwt = false
 [functions.join-video-session]
 verify_jwt = true
 
+[functions.j]
+verify_jwt = false
+
 [functions.place-booking-holds]
 verify_jwt = false
