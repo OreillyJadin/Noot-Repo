@@ -5,6 +5,9 @@ create table public.video_share_links (
 );
 
 alter table public.video_share_links enable row level security;
+create policy video_share_links_deny_clients on public.video_share_links
+  as restrictive for all to anon, authenticated
+  using (false) with check (false);
 revoke all on public.video_share_links from public, anon, authenticated;
 grant select, insert, delete on public.video_share_links to service_role;
 
