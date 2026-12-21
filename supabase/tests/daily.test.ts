@@ -33,7 +33,7 @@ test('Daily rooms and tokens are private, scoped, bounded and omit recording/tra
     assert.deepEqual(requests[1].body, { properties: { ...bounds, ...ROOM_ACCESS } });
     const url = await videoJoinUrl('https://noot.daily.co/noot-abcd1234', 'noot-abcd1234', 'user', 'Sam', bounds.exp);
     assert.match(url, /\?t=participant-token$/);
-    assert.deepEqual(requests[2].body.properties, { room_name: 'noot-abcd1234', user_name: 'Sam', user_id: 'user', exp: bounds.exp, eject_at_token_exp: true, is_owner: false });
+    assert.deepEqual(requests[2].body.properties, { room_name: 'noot-abcd1234', user_name: 'Sam', user_id: 'user', exp: bounds.exp, eject_at_token_exp: false, is_owner: false });
     const computerUserId = '550e8400-e29b-41d4-a716-446655440000';
     const computerProperties = tokenProperties('noot-abcd1234', computerUserId, 'Sam', bounds.exp, 'computer');
     assert.equal(computerProperties.user_id, 'c-550e8400e29b41d4a716446655440000');

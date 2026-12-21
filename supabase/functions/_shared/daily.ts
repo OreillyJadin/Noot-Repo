@@ -134,7 +134,7 @@ export function tokenProperties(
     user_name: device === 'computer' ? `${firstName} (computer)` : firstName,
     user_id: device === 'computer' ? `c-${userId.replace(/-/g, '')}` : userId,
     exp,
-    eject_at_token_exp: true,
+    eject_at_token_exp: false,
     is_owner: false,
     ...(device === 'computer' ? { start_audio_off: true, start_video_off: true } : {}),
   };
