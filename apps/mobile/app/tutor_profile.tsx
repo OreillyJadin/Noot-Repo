@@ -24,6 +24,7 @@ import Constants from 'expo-constants';
 import { versionLabel } from '../lib/appVersion';
 import { forgetThisDevice } from '../lib/push';
 import { GraduatedCap } from '../lib/GraduatedCap';
+import { TutorShareModal } from '../lib/TutorShareModal';
 
 export default function TutorProfile() {
   const large = useLargeText();
@@ -33,6 +34,7 @@ export default function TutorProfile() {
   const { role, setRole } = useApp();
   const { me, loading, tutorStatus, gradesVerified, refresh } = useMe();
   const [deletingTutorProfile, setDeletingTutorProfile] = useState(false);
+  const [shareVisible, setShareVisible] = useState(false);
   const { dark, toggle: toggleDark, school, toggleSchool } = useThemePref();
 
   const meName = fullName(me, 'Tutor');
@@ -206,6 +208,9 @@ export default function TutorProfile() {
           <ListRow size="regular" icon={large ? undefined : 'cap'} title="Courses & rates" subtitle={coursesSub} onPress={() => router.push('/edit_rates')} />
           <ListRow size="regular" icon={large ? undefined : 'cal'} title="Availability" subtitle="Set your typical week" onPress={() => router.push('/edit_availability')} />
           <ListRow size="regular" icon={large ? undefined : 'edit'} title="Edit tutor profile" subtitle="Photo, bio — what students see" onPress={() => router.push('/edit_tutor')} />
+          {me?.id ? (
+            <ListRow size="regular" icon={large ? undefined : 'qr'} title="Share tutor profile" subtitle="Link & QR code for students" onPress={() => setShareVisible(true)} />
+          ) : null}
         </ListSection>
 
         <ListSection label="Standing">
@@ -241,6 +246,10 @@ export default function TutorProfile() {
         </Text>
       </Body>
       <TabBar active={active} onTab={onTab} role={role} />
+      {me?.id ? (
+        <TutorShareModal visible={shareVisible} onClose={() => setShareVisible(false)}
+          tutor={{ id: me.id, name: meName, subtitle: meYearMajor === '—' ? undefined : meYearMajor, avatarUrl }} />
+      ) : null}
     </Screen>
   );
 }

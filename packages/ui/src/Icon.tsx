@@ -32,6 +32,8 @@ export const ICONS = {
   doc: 'M6 3h8l4 4v14H6z|M14 3v4h4',
   sliders: 'M4 7h10M18 7h2M4 17h2M10 17h10|circle:16,7,2|circle:8,17,2',
   bookmark: 'M6 3h12v18l-6-4-6 4z',
+  share: 'M12 15V3M8 7l4-4 4 4M7 10H5v11h14V10h-2',
+  qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4v4h-4M14 18v3M20 14h1',
   msg: 'M4 5h16v11H9l-5 4z',
   pin: 'M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z|circle:12,10,2.5',
   cap: 'M2 8.5l10-4.5 10 4.5-10 4.5z|M6 10.5V16c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2v-5.5M20 9v5',

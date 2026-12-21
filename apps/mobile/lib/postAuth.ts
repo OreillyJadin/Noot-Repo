@@ -10,6 +10,7 @@ import { claimPendingInvite } from './pendingInvite';
 import { accountStateFrom, decidePostAuthRoute, lookupWithRetry } from './postAuthRoute';
 import type { Role } from './store';
 import { markAppReady } from './pushOpen';
+import { takeSharedTutor } from './tutorShareRoute';
 
 export interface RouteAfterAuthResult {
   /** False if the account couldn't be read — nothing was navigated; let the user retry. */
@@ -75,7 +76,9 @@ export async function routeAfterAuth(
   }
   if (route.kind === 'home') {
     setRole(route.role);
-    router.replace(route.route);
+    const tutorId = takeSharedTutor();
+    if (tutorId) router.replace({ pathname: '/tutor/[id]', params: { id: tutorId } });
+    else router.replace(route.route);
     markAppReady();
     return { ok: true, role: route.role, onboarding: false };
   }

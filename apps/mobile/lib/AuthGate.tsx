@@ -7,7 +7,7 @@
 //
 // It's an OVERLAY, not a route, so it can't race expo-router's initial render and
 // the public landing / /auth-callback screens stay reachable underneath.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet, Platform } from 'react-native';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
@@ -17,8 +17,14 @@ import { useApp } from './store';
 import { routeAfterAuth, ACCOUNT_UNAVAILABLE } from './postAuth';
 import { getBiometricCapability, isBiometricEnabled, unlockWithBiometric } from './biometrics';
 import { GraduationPrompt } from './GraduationPrompt';
+import { rememberSharedTutor, tutorIdFromInitialUrl } from './tutorShareRoute';
 
 type Phase = 'checking' | 'locked' | 'open';
+const AuthGateOpen = createContext(false);
+
+export function useAuthGateOpen() {
+  return useContext(AuthGateOpen);
+}
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const t = useTheme();
@@ -46,6 +52,8 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       ]);
       // Logged out → show the normal navigation (landing / sign-in).
       if (!userId) return setPhase('open');
+      const tutorId = initial ? tutorIdFromInitialUrl(initial) : undefined;
+      if (tutorId) rememberSharedTutor(tutorId);
       // Opted into biometric + hardware available → lock and prompt Face ID.
       if (enabled && cap.available) {
         setPhase('locked');
@@ -84,7 +92,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 
   return (
     <View style={styles.flex}>
-      {children}
+      <AuthGateOpen.Provider value={phase === 'open'}>{children}</AuthGateOpen.Provider>
       {phase === 'open' ? <GraduationPrompt /> : null}
       {phase !== 'open' ? (
         <View style={[StyleSheet.absoluteFill, styles.overlay, { backgroundColor: t.bg }]}>

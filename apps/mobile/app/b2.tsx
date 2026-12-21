@@ -13,6 +13,7 @@ import { NoSession } from '../lib/NoSession';
 import { VERIFIED_EXPLAINER } from '../lib/VerifiedBadge';
 import { GraduatedCap } from '../lib/GraduatedCap';
 import { reportReview } from '../lib/moderation';
+import { TutorShareModal } from '../lib/TutorShareModal';
 
 export default function B2() {
   const { booking } = useApp();
@@ -31,6 +32,7 @@ function B2Inner() {
   const isPreview = preview === '1';
   const tutor = booking.tutor!;
   const response = responseLabel(tutor.responseMinutes);
+  const [shareVisible, setShareVisible] = useState(false);
   const [reviewState, setReviewState] = useState<{ tutorId: string; rows: ReviewSummary[]; error: boolean } | null>(null);
   const reviewsLoading = reviewState?.tutorId !== tutor.id;
   const reviews = !reviewsLoading ? reviewState.rows : [];
@@ -71,13 +73,18 @@ function B2Inner() {
     <Screen>
       <NavTop
         title={isPreview ? 'Profile preview' : ''}
-        onBack={() => router.back()}
+        onBack={() => router.canGoBack() ? router.back() : router.replace('/home')}
         trailing={
-          isPreview ? undefined : (
-            <Pressable onPress={save} style={[styles.bookmarkBtn, { backgroundColor: t.surface, borderColor: t.border }]}>
-              <Ic name="bookmark" size={17} color={t.text2} strokeWidth={1.8} />
+          <View style={styles.profileActions}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share tutor profile" onPress={() => setShareVisible(true)} style={[styles.profileAction, { backgroundColor: t.surface, borderColor: t.border }]}>
+              <Ic name="share" size={17} color={t.text2} />
             </Pressable>
-          )
+            {!isPreview ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Save tutor" onPress={save} style={[styles.profileAction, { backgroundColor: t.surface, borderColor: t.border }]}>
+                <Ic name="bookmark" size={17} color={t.text2} strokeWidth={1.8} />
+              </Pressable>
+            ) : null}
+          </View>
         }
       />
 
@@ -224,6 +231,8 @@ function B2Inner() {
           </>
         )}
       </ActionBar>
+      <TutorShareModal visible={shareVisible} onClose={() => setShareVisible(false)}
+        tutor={{ id: tutor.id, name: tutor.name, avatarUrl: tutor.avatarUrl, subtitle: [tutor.year, tutor.major].filter(Boolean).join(' · ') }} />
     </Screen>
   );
 }
@@ -239,7 +248,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 const styles = StyleSheet.create({
-  bookmarkBtn: {
+  profileActions: { flexDirection: 'row', gap: 6 },
+  profileAction: {
     width: 34,
     height: 34,
     borderRadius: 17,
