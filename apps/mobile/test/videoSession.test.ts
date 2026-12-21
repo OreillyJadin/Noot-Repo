@@ -134,6 +134,9 @@ test('computer share uses the directive and passes branded content to the native
   assert.match(code, /Platform\.OS === 'web'/);
   assert.match(code, /isAvailableAsync\(\)/);
   assert.match(code, /isHtml: true/);
+  assert.match(code, /Platform\.OS === 'android'/);
+  assert.match(code, /Asset\.loadAsync\(require\('\.\.\/\.\.\/\.\.\/supabase\/assets\/noot-banner\.png'\)\)/);
+  assert.match(code, /body: message, attachments: \[banner\.localUri\]/);
   assert.match(code, /setWebShareMessage\(message\)/);
   assert.match(code, /<Text selectable[^>]*>\{webShareMessage\}/);
   assert.doesNotMatch(code, /AbortError/);

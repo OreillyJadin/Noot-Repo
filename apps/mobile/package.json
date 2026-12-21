@@ -28,6 +28,7 @@
     "@stripe/stripe-js": "9.17.0",
     "@stripe/stripe-react-native": "0.64.0",
     "expo": "~57.0.24",
+    "expo-asset": "~57.0.18",
     "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.19",
     "expo-dev-client": "~57.0.19",

@@ -6,14 +6,23 @@ import { Button, useTheme } from '@noot/ui';
 import { useSessionClock } from './useSessionClock';
 import { formatComputerEmailBody, formatComputerSharePayload, videoJoinState } from './videoSession';
 
-async function composeComputerEmail(subject: string, url: string, roomName?: string | null): Promise<boolean> {
-  const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
-  if (Platform.OS === 'web' || !base?.startsWith('https://')) return false;
+async function composeComputerEmail(subject: string, message: string, url: string, roomName?: string | null): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
   try {
     const mail = await import('expo-mail-composer');
     if (!await mail.isAvailableAsync()) return false;
-    const bannerUrl = new URL('/storage/v1/object/public/email-assets/noot-banner.png', base).href;
-    await mail.composeAsync({ subject, body: formatComputerEmailBody(url, bannerUrl, roomName), isHtml: true });
+    if (Platform.OS === 'android') {
+      const { Asset } = await import('expo-asset');
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const [banner] = await Asset.loadAsync(require('../../../supabase/assets/noot-banner.png'));
+      if (!banner?.localUri) return false;
+      await mail.composeAsync({ subject, body: message, attachments: [banner.localUri] });
+    } else {
+      const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
+      if (!base?.startsWith('https://')) return false;
+      const bannerUrl = new URL('/storage/v1/object/public/email-assets/noot-banner.png', base).href;
+      await mail.composeAsync({ subject, body: formatComputerEmailBody(url, bannerUrl, roomName), isHtml: true });
+    }
     return true;
   } catch {
     return false;
@@ -61,7 +70,7 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
     try {
       const { url } = await api.bookings.joinVideo(bookingId, { device: 'computer', shortLink: true });
       const { title, subject, message } = formatComputerSharePayload(url, booking?.dailyRoomName);
-      if (await composeComputerEmail(subject, url, booking?.dailyRoomName)) return;
+      if (await composeComputerEmail(subject, message, url, booking?.dailyRoomName)) return;
       try {
         await Share.share({ title, message }, { subject });
       } catch (error) {
