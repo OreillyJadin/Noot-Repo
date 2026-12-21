@@ -17,6 +17,7 @@ import { mapAdminCourseRequest, mapCourseRequest } from '../courseRequests';
 import { mapTutorDemand } from '../tutorDemand';
 import { mergeAvailabilityWindows } from '../availability';
 import { mapCashout } from '../cashout';
+import { isConversationCleared } from '../chatClear';
 import { callWhiteboard } from './callWhiteboard';
 import {
   friendlyStorageError,
@@ -2835,6 +2836,15 @@ export const api = {
       };
     },
 
+    async clearConversation(conversationId: string): Promise<void> {
+      const uid = await requireUid();
+      const { error } = await getSupabase().from('conversation_clears').upsert(
+        { conversation_id: conversationId, user_id: uid, cleared_at: new Date().toISOString() },
+        { onConflict: 'conversation_id,user_id' },
+      );
+      if (error) throw error;
+    },
+
     /** The signed-in user's conversations with counterpart + last message (chat list). */
     async listConversations(): Promise<ConversationSummary[]> {
       const uid = await requireUid();
@@ -2866,18 +2876,22 @@ export const api = {
 
       // last message per conversation (fetch recent, pick newest per convo)
       const convoIds = rows.map((c) => c.id);
-      const { data: msgs, error: mErr } = await sb
-        .from('messages')
-        .select('*')
-        .in('conversation_id', convoIds)
-        .order('created_at', { ascending: false });
+      const [{ data: msgs, error: mErr }, { data: clears, error: clearErr }] = await Promise.all([
+        sb.from('messages').select('*').in('conversation_id', convoIds).order('created_at', { ascending: false }),
+        sb.from('conversation_clears').select('conversation_id, cleared_at').eq('user_id', uid),
+      ]);
       if (mErr) throw mErr;
-      const lastByConvo = new Map<string, Record<string, unknown>>();
+      if (clearErr) throw clearErr;
+      const clearedByConvo = new Map<string, string>((clears ?? []).map((c) => [c.conversation_id, c.cleared_at]));
+      const lastByConvo = new Map<string, Message>();
       for (const m of msgs ?? []) {
-        if (!lastByConvo.has(m.conversation_id)) lastByConvo.set(m.conversation_id, m);
+        if (!lastByConvo.has(m.conversation_id)) lastByConvo.set(m.conversation_id, mapMessage(m));
       }
 
-      return rows.map((c): ConversationSummary => {
+      const visibleRows = rows.filter((c) =>
+        !isConversationCleared(clearedByConvo.get(c.id), lastByConvo.get(c.id)?.createdAt),
+      );
+      return visibleRows.map((c): ConversationSummary => {
         const otherId = c.student_id === uid ? c.tutor_id : c.student_id;
         const r = resolved?.[otherId];
         const u = byId.get(otherId);
@@ -2890,7 +2904,7 @@ export const api = {
             firstName: r?.firstName ?? u?.first_name ?? '',
             lastName: r?.lastName ?? u?.last_name ?? '',
           },
-          lastMessage: last ? mapMessage(last) : null,
+          lastMessage: last ?? null,
           createdAt: c.created_at,
         };
       });

@@ -1,7 +1,7 @@
 // Chats — the conversation list for both roles. A 1:1 thread is created when the tutor
 // accepts a request. Tapping an existing row opens the thread for either participant.
 import React, { useCallback, useRef, useState } from 'react';
-import { View, Text, Pressable, StyleSheet, type ScrollView } from 'react-native';
+import { Alert, View, Text, StyleSheet, type ScrollView } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Screen, Body, BandHeader, Avatar, Badge, TabBar, EmptyState, Skeleton, ListSection, useTheme, useLargeText } from '@noot/ui';
 import { api, auth } from '@noot/core';
@@ -11,6 +11,8 @@ import { usePullToRefresh } from '../lib/usePullToRefresh';
 import { useApp } from '../lib/store';
 import { toTutor, type Tutor } from '../lib/data';
 import { draftFromBooking, blankSessionFields } from '../lib/bookingDraft';
+import { errText } from '../lib/errText';
+import { SwipeableChatRow } from '../lib/SwipeableChatRow';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -56,6 +58,11 @@ function fallbackTutor(c: ConversationSummary): Tutor {
   };
 }
 
+function newestFirst(a: ConversationSummary, b: ConversationSummary): number {
+  return Date.parse(b.lastMessage?.createdAt ?? b.createdAt) -
+    Date.parse(a.lastMessage?.createdAt ?? a.createdAt);
+}
+
 export default function Chats() {
   const large = useLargeText();
   const { reloadKey, onRefresh } = usePullToRefresh();
@@ -70,12 +77,13 @@ export default function Chats() {
   const [bookingBy, setBookingBy] = useState<Record<string, Booking>>({});
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
+  const [clearRevision, setClearRevision] = useState(0);
+  const listRevision = useRef(0);
+  const clearing = useRef(new Set<string>());
 
   // Reload on every focus — a thread pushed on top can change the pair's state
   // (new messages, an accepted request) and the list must not come back stale.
   useFocusEffect(
-    // reloadKey retriggers the focus callback after pull-to-refresh.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     useCallback(() => {
       let active = true;
       Promise.all([
@@ -84,7 +92,7 @@ export default function Chats() {
         auth.getSessionUserId().catch(() => null),
       ])
         .then(([convos, bookings, me]) => {
-          if (!active) return;
+          if (!active || clearRevision !== listRevision.current) return;
           const byOther: Record<string, Booking> = {};
           for (const b of bookings) {
             const other = b.studentId === me ? b.tutorId : b.studentId;
@@ -94,11 +102,7 @@ export default function Chats() {
             const cur = byOther[other];
             if (!cur || (cur.status !== 'pending' && b.status === 'pending')) byOther[other] = b;
           }
-          const sorted = [...convos].sort(
-            (a, b) =>
-              new Date(b.lastMessage?.createdAt ?? b.createdAt).getTime() -
-              new Date(a.lastMessage?.createdAt ?? a.createdAt).getTime(),
-          );
+          const sorted = convos.filter((c) => !clearing.current.has(c.id)).sort(newestFirst);
           setUid(me);
           setBookingBy(byOther);
           setRows(sorted);
@@ -106,8 +110,26 @@ export default function Chats() {
         .catch(() => { /* no session / offline → empty state */ })
         .finally(() => { if (active) setLoading(false); });
       return () => { active = false; };
-    }, [reloadKey]),
+    // reloadKey retriggers the focus callback after pull-to-refresh.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [reloadKey, clearRevision]),
   );
+
+  const clear = async (c: ConversationSummary) => {
+    if (clearing.current.has(c.id)) return;
+    clearing.current.add(c.id);
+    setRows((current) => current.filter((row) => row.id !== c.id));
+    try {
+      await api.chat.clearConversation(c.id);
+    } catch (err) {
+      setRows((current) => current.some((row) => row.id === c.id) ? current : [...current, c].sort(newestFirst));
+      Alert.alert('Could not clear chat', errText(err, 'Please try again.'));
+    } finally {
+      clearing.current.delete(c.id);
+      listRevision.current += 1;
+      setClearRevision(listRevision.current);
+    }
+  };
 
   const open = async (c: ConversationSummary) => {
     if (opening) return;
@@ -179,10 +201,10 @@ export default function Chats() {
                 : '';
               const time = listTime(last?.createdAt ?? c.createdAt);
               return (
-                <Pressable
+                <SwipeableChatRow
                   key={c.id}
                   onPress={() => void open(c)}
-                  accessibilityRole="button"
+                  onClear={() => void clear(c)}
                   accessibilityLabel={`${name}, ${mine ? 'You: ' : ''}${preview}${badgeLabel ? `, ${badgeLabel}` : ''}, ${time}`}
                   style={({ pressed }) => [styles.row, { backgroundColor: pressed ? t.surface2 : 'transparent' }]}
                 >
@@ -201,7 +223,7 @@ export default function Chats() {
                       </View>
                     ) : null}
                   </View>
-                </Pressable>
+                </SwipeableChatRow>
               );
             })}
           </ListSection>
