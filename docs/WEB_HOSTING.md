@@ -38,6 +38,22 @@ Next.js marketing site) is separate and unaffected; trynoot.com itself is Jacob'
 5. **Save and Deploy.** Note the address it gives you, e.g. `https://noot-app.pages.dev`.
    Every push to `main` redeploys; other branches get preview URLs.
 
+### Tutor profile links
+
+Shared links and QR codes use `https://app.trynoot.com/tutor/<id>`. Before releasing sharing,
+connect that domain to the web app and verify that opening a tutor path directly serves the SPA.
+The Expo web export includes `/.well-known/apple-app-site-association` and sets its content
+type via Pages' `_headers`. Verify it is served directly over HTTPS with
+`Content-Type: application/json` and no redirect. A new iOS app build
+with the associated-domains entitlement is required for these links to open the installed app.
+
+For Android App Links, serve `/.well-known/assetlinks.json` on each configured host with
+`delegate_permission/common.handle_all_urls`, package `com.watchmenventures.noot` and the
+SHA-256 fingerprint of the installed release's signing certificate (the app-signing certificate
+if distributed through Google Play). The apex `trynoot.com` is hosted separately: to support
+that host too, publish both association files there and forward `/tutor/*` to the app subdomain
+for visitors who land in a browser.
+
 ## Supabase: let email links open the web app (Jadin, one time)
 
 Password-reset and sign-up emails link back to wherever the request came from

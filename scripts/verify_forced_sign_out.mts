@@ -9,7 +9,7 @@
 import { readdirSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import { initSupabase, getSupabase, auth } from '../packages/core/src/index.ts'
-import { needsSignedOutRedirect, SIGNED_OUT_ROUTES } from '../apps/mobile/lib/signedOutRoutes.ts'
+import { needsSignedOutRedirect, routeName, SIGNED_OUT_ROUTES } from '../apps/mobile/lib/signedOutRoutes.ts'
 
 const URL = 'http://127.0.0.1:54321'
 const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0'
@@ -77,15 +77,15 @@ try {
 }
 
 // ---- every app screen but the public ones needs a session ----
-const screens = readdirSync(new globalThis.URL('../apps/mobile/app', import.meta.url))
-  .filter((f) => f.endsWith('.tsx') && !f.startsWith('_') && !f.startsWith('+'))
-  .map((f) => f.replace(/\.tsx$/, ''))
-const pathFor = (s: string) => (s === 'index' ? '/' : `/${s}`)
-const open = screens.filter((s) => !needsSignedOutRedirect(pathFor(s), false))
-const expected = SIGNED_OUT_ROUTES.map((r) => (r === '' ? 'index' : r)).sort()
-step(JSON.stringify(open.sort()) === JSON.stringify(expected),
+const screens = readdirSync(new globalThis.URL('../apps/mobile/app', import.meta.url), { recursive: true })
+  .map((f) => f.replaceAll('\\', '/'))
+  .filter((f) => f.endsWith('.tsx') && !f.split('/').some((part) => part.startsWith('_') || part.startsWith('+')))
+  .map((f) => f === 'index.tsx' ? '/' : `/${f.replace(/\.tsx$/, '')}`)
+const open = screens.filter((path) => !needsSignedOutRedirect(path, false))
+const openRouteNames = [...new Set(open.map(routeName))].sort()
+step(JSON.stringify(openRouteNames) === JSON.stringify([...SIGNED_OUT_ROUTES].sort()),
   `of ${screens.length} screens only the public ones open without a session: ${open.join(', ')}`)
-step(screens.every((s) => !needsSignedOutRedirect(pathFor(s), true)), 'with a session no screen is redirected')
+step(screens.every((path) => !needsSignedOutRedirect(path, true)), 'with a session no screen is redirected')
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

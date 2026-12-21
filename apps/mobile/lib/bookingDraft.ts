@@ -2,7 +2,12 @@
 // The tutor screens used to open those with whatever draft happened to be in the store —
 // usually none — so session details and the chat had nothing to show (tracker B2).
 import type { Booking } from '@noot/core';
+import type { Tutor } from './data';
 import type { BookingDraft } from './store';
+
+export function tutorBookingCourse(course: string | undefined, courses: Tutor['courses']): string {
+  return (course || courses[0]?.[0]) ?? '';
+}
 
 export function awaitingCardHold(b: Pick<Booking, 'stripeSetupIntentId' | 'stripePaymentIntentId'>): boolean {
   return !!b.stripeSetupIntentId && !b.stripePaymentIntentId;

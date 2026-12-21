@@ -18,6 +18,11 @@ test('the landing and the sign-in / sign-up screens are public', () => {
   }
 });
 
+test('a shared tutor link is reachable without a session', () => {
+  assert.equal(needsSignedOutRedirect('/tutor/example', false), false);
+  assert.equal(needsSignedOutRedirect('/tutor_profile', false), true);
+});
+
 test("every role's signed-in screens redirect without a session", () => {
   const signedIn = [
     '/home', '/sessions', '/chats', '/profile', '/saved', '/b2', // student

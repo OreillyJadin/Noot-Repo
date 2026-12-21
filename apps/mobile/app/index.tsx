@@ -2,8 +2,9 @@
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Button, ListSection, ListRow, WordmarkImage, useTheme, useLargeText, TEXT_CAPS } from '@noot/ui';
+import { clearSharedTutor } from '../lib/tutorShareRoute';
 
 const COURSES = ['MGT 300', 'CH 101', 'MATH 125', 'BSC 114', 'EC 110'];
 
@@ -11,6 +12,7 @@ export default function Landing() {
   const t = useTheme();
   const router = useRouter();
   const large = useLargeText();
+  useFocusEffect(clearSharedTutor);
   // At large text the header scrolls with the page instead of pinning a third of the screen.
   const header = (
     <View style={[styles.header, large && styles.headerInline]}>

@@ -10,6 +10,7 @@ export const SIGNED_OUT_ROUTES: readonly string[] = [
   'signup',
   'forgot_password',
   'auth-callback',
+  'tutor',
 ];
 
 /** The top-level route name of an expo-router pathname: '/sessions?tab=past' → 'sessions'. */

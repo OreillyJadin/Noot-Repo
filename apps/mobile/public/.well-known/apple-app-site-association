@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["JGY7JSYT5D.com.watchmenventures.noot"],
+        "components": [{ "/": "/tutor/*" }]
+      }
+    ]
+  }
+}

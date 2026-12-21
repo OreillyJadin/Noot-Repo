@@ -7,30 +7,46 @@ import { View, Text, Pressable, Alert, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Screen, NavTop, Body, ActionBar, Button, Card, Avatar, H1, H2, Sub, Ic, ListSection, ListRow, useTheme } from '@noot/ui';
 import { api, responseLabel, type ReviewSummary } from '@noot/core';
+import { tutorBookingCourse } from '../lib/bookingDraft';
 import { useApp } from '../lib/store';
 import { useMe } from '../lib/useMe';
 import { NoSession } from '../lib/NoSession';
 import { VERIFIED_EXPLAINER } from '../lib/VerifiedBadge';
 import { GraduatedCap } from '../lib/GraduatedCap';
 import { reportReview } from '../lib/moderation';
+import { TutorShareModal } from '../lib/TutorShareModal';
+import type { Tutor } from '../lib/data';
 
 export default function B2() {
-  const { booking } = useApp();
+  const { booking, patchBooking } = useApp();
+  const { preview, source } = useLocalSearchParams<{ preview?: string; source?: string }>();
   if (!booking.tutor) return <NoSession />;
-  return <B2Inner />;
+  const { tutor } = booking;
+  return (
+    <TutorProfileView
+      tutor={tutor}
+      isPreview={preview === '1'}
+      source={source}
+      course={booking.course}
+      onBook={(course) => patchBooking({ tutor, course, message: undefined, messageEdited: undefined })}
+    />
+  );
 }
 
-function B2Inner() {
+type TutorProfileViewProps = {
+  tutor: Tutor;
+  isPreview: boolean;
+  source?: string;
+  course?: string;
+  onBook: (course: string) => void;
+};
+
+export function TutorProfileView({ tutor, isPreview, source, course, onBook }: TutorProfileViewProps) {
   const t = useTheme();
   const router = useRouter();
-  const { booking, patchBooking } = useApp();
   const { isAdmin } = useMe();
-  // preview=1 → the tutor is viewing their OWN public profile from "Edit tutor
-  // profile". Same layout students see, but the booking/save actions are hidden.
-  const { preview, source } = useLocalSearchParams<{ preview?: string; source?: string }>();
-  const isPreview = preview === '1';
-  const tutor = booking.tutor!;
   const response = responseLabel(tutor.responseMinutes);
+  const [shareVisible, setShareVisible] = useState(false);
   const [reviewState, setReviewState] = useState<{ tutorId: string; rows: ReviewSummary[]; error: boolean } | null>(null);
   const reviewsLoading = reviewState?.tutorId !== tutor.id;
   const reviews = !reviewsLoading ? reviewState.rows : [];
@@ -46,17 +62,19 @@ function B2Inner() {
     return () => { active = false; };
   }, [tutor.id, isAdmin]);
   const minRate = Math.min(...tutor.courses.map((c) => c[2]));
-  const activeCourse = booking.course ?? tutor.courses[0]?.[0] ?? '';
+  const activeCourse = tutorBookingCourse(course, tutor.courses);
   useEffect(() => {
     if (!isPreview) void api.analytics.track('tutor_profile_viewed', { tutorId: tutor.id, source: (source ?? 'direct').slice(0, 40) });
   }, [tutor.id, isPreview, source]);
 
-  const book = (courseCode?: string) => {
-    if (isPreview) return; // read-only self-preview — can't book yourself
-    patchBooking({ tutor, course: courseCode ?? activeCourse, message: undefined, messageEdited: undefined });
-    void api.analytics.track('booking_started', { tutorId: tutor.id, courseCode: courseCode ?? activeCourse });
+  const book = (courseCode = activeCourse) => {
+    if (isPreview || !courseCode) return;
+    onBook(courseCode);
+    void api.analytics.track('booking_started', { tutorId: tutor.id, courseCode });
     router.push('/b3');
   };
+
+  const goBack = () => router.canGoBack() ? router.back() : router.replace('/home');
 
   const save = async () => {
     try {
@@ -71,13 +89,18 @@ function B2Inner() {
     <Screen>
       <NavTop
         title={isPreview ? 'Profile preview' : ''}
-        onBack={() => router.back()}
+        onBack={goBack}
         trailing={
-          isPreview ? undefined : (
-            <Pressable onPress={save} style={[styles.bookmarkBtn, { backgroundColor: t.surface, borderColor: t.border }]}>
-              <Ic name="bookmark" size={17} color={t.text2} strokeWidth={1.8} />
+          <View style={styles.profileActions}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share tutor profile" onPress={() => setShareVisible(true)} style={[styles.profileAction, { backgroundColor: t.surface, borderColor: t.border }]}>
+              <Ic name="share" size={17} color={t.text2} />
             </Pressable>
-          )
+            {!isPreview ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Save tutor" onPress={save} style={[styles.profileAction, { backgroundColor: t.surface, borderColor: t.border }]}>
+                <Ic name="bookmark" size={17} color={t.text2} strokeWidth={1.8} />
+              </Pressable>
+            ) : null}
+          </View>
         }
       />
 
@@ -164,7 +187,7 @@ function B2Inner() {
                   subtitle={sub}
                   trailing={<Text style={{ fontSize: 15, fontWeight: '700', color: t.text }}>${rate}/hr</Text>}
                   accessibilityLabel={[code, sub, `$${rate} per hour`].filter(Boolean).join(', ')}
-                  onPress={() => book(code)}
+                  onPress={isPreview ? undefined : () => book(code)}
                 />
               );
             })}
@@ -210,8 +233,8 @@ function B2Inner() {
 
       <ActionBar>
         {isPreview ? (
-          <Button label="Done" kind="primary" full onPress={() => router.back()} />
-        ) : (
+          <Button label="Done" kind="primary" full onPress={goBack} />
+        ) : tutor.courses.length ? (
           <>
             <View style={{ flexShrink: 0 }}>
               <Text style={{ fontSize: 12, color: t.text3 }}>From</Text>
@@ -220,10 +243,12 @@ function B2Inner() {
                 <Text style={{ fontSize: 12, color: t.text3, fontWeight: '500' }}>/hr</Text>
               </Text>
             </View>
-            <Button label="Book a session" kind="primary" iconRight="chevron" style={{ flex: 1 }} onPress={() => book(activeCourse)} />
+            <Button label="Book a session" kind="primary" iconRight="chevron" style={{ flex: 1 }} onPress={() => book()} />
           </>
-        )}
+        ) : <Sub>No courses available to book.</Sub>}
       </ActionBar>
+      <TutorShareModal visible={shareVisible} onClose={() => setShareVisible(false)}
+        tutor={{ id: tutor.id, name: tutor.name, avatarUrl: tutor.avatarUrl, subtitle: [tutor.year, tutor.major].filter(Boolean).join(' · ') }} />
     </Screen>
   );
 }
@@ -239,7 +264,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 const styles = StyleSheet.create({
-  bookmarkBtn: {
+  profileActions: { flexDirection: 'row', gap: 6 },
+  profileAction: {
     width: 34,
     height: 34,
     borderRadius: 17,

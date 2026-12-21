@@ -10,6 +10,7 @@
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.watchmenventures.noot",
+      "associatedDomains": ["applinks:app.trynoot.com", "applinks:trynoot.com"],
       "buildNumber": "33",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "noot needs access to your photos so you can set a profile picture and send images in chat.",
@@ -51,6 +52,17 @@
     "android": {
       "package": "com.watchmenventures.noot",
       "versionCode": 1,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            { "scheme": "https", "host": "app.trynoot.com", "pathPrefix": "/tutor/" },
+            { "scheme": "https", "host": "trynoot.com", "pathPrefix": "/tutor/" }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#2E342D"
