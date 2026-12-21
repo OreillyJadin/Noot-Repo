@@ -2839,7 +2839,7 @@ export const api = {
     async clearConversation(conversationId: string): Promise<void> {
       const uid = await requireUid();
       const { error } = await getSupabase().from('conversation_clears').upsert(
-        { conversation_id: conversationId, user_id: uid, cleared_at: new Date().toISOString() },
+        { conversation_id: conversationId, user_id: uid },
         { onConflict: 'conversation_id,user_id' },
       );
       if (error) throw error;

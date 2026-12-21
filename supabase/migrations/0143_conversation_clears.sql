@@ -7,6 +7,21 @@ create table public.conversation_clears (
 
 create index conversation_clears_user_id_idx on public.conversation_clears (user_id);
 
+create function public.stamp_conversation_cleared_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.cleared_at := now();
+  return new;
+end;
+$$;
+
+create trigger stamp_conversation_cleared_at
+  before insert or update on public.conversation_clears
+  for each row execute function public.stamp_conversation_cleared_at();
+
 alter table public.conversation_clears enable row level security;
 
 create policy conversation_clears_select on public.conversation_clears
