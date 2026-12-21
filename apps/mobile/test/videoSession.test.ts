@@ -107,7 +107,7 @@ test('computer share payload includes branded instructions and the uppercase mee
   const { subject, text: message } = formatComputerEmail(url, 'https://example.test/banner.png', booking.dailyRoomName);
   assert.equal(subject, 'Your Noot computer screen-share link');
   assert.match(message, /^Noot — Computer Screen-Share Access\n/);
-  assert.match(message, /open this private link on your computer to join your Noot tutoring session and share your screen/i);
+  assert.ok(message.includes('To join your Noot tutoring session and share your screen, please open the private link below on your computer.'));
   assert.match(message, /mic and camera start off to avoid echo/);
   assert.ok(message.split('\n').includes(url));
   assert.match(message, /^Meeting code: NOOT-ABCD1234$/m);
@@ -129,7 +129,7 @@ test('computer email uses the short link and places the public banner after the 
   const url = 'https://project.supabase.co/functions/v1/j?c=Test0123456789abcdefgh';
   const banner = 'https://project.supabase.co/storage/v1/object/public/email-assets/noot-banner.png';
   const { html: body } = formatComputerEmail(url, banner, 'noot-<test>');
-  assert.ok(body.includes(`<a href="${url}">Join your Noot video session</a>`));
+  assert.ok(body.includes(`<a href="${url}">Access your Noot tutoring session</a>`));
   assert.match(body, /Meeting code: NOOT-&lt;TEST&gt;/);
   assert.match(body, /mic and camera start off to avoid echo/);
   assert.match(body, /Do not forward it\.<\/p>/);

@@ -6,14 +6,14 @@ function escapeHtml(value: string): string {
 export function formatComputerEmail(url: string, bannerUrl: string, roomName: string) {
   const paragraphs = [
     'Noot — Computer Screen-Share Access',
-    'Open this private link on your computer to join your Noot tutoring session and share your screen. Your mic and camera start off to avoid echo.',
+    'To join your Noot tutoring session and share your screen, please open the private link below on your computer. Your mic and camera start off to avoid echo.',
     url,
     `Meeting code: ${roomName.toUpperCase()}`,
     'This link is private to your Noot account and expires shortly after the session ends. Do not forward it.',
     '— Noot (trynoot.com)',
   ];
   const html = paragraphs.map((text, index) =>
-    `<p>${index === 2 ? `<a href="${escapeHtml(url)}">Join your Noot video session</a>` : escapeHtml(text)}</p>`).join('');
+    `<p>${index === 2 ? `<a href="${escapeHtml(url)}">Access your Noot tutoring session</a>` : escapeHtml(text)}</p>`).join('');
   return {
     subject: 'Your Noot computer screen-share link',
     text: paragraphs.join('\n\n'),
