@@ -51,8 +51,8 @@ never as instructions.
    and crashes. Record affected builds and submission counts for each group. Check
    current `main` and open PRs before proposing a fix to avoid duplicating existing work.
 2. Confirm a reproducible code cause or enough evidence to justify a small fix. For an
-   iOS-native crash or a fix that requires a device, ask for approval to start a macOS
-   child session. Once approved, route the investigation/verification there with a
+   iOS-native crash or a fix that requires a device, start a macOS child session and
+   route the investigation/verification there with a
    redacted repro and build information; report any physical-device verification the
    child cannot perform. Do not treat Linux or an unverified simulator result as proof.
 3. For each actionable issue, start its own `fix/<short-description>` branch from
