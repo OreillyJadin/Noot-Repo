@@ -25,8 +25,11 @@ Every function is wrapped with `_shared/observability.ts` for optional Sentry er
 After migration `0142_video_share_links.sql` is applied, upload
 `supabase/assets/noot-banner.png` to the public `email-assets` Storage bucket as
 `noot-banner.png` (content type `image/png`). Only administrators can upload it.
-Deploy `j` (JWT verification off, as configured in `supabase/config.toml`) and
-`join-video-session` before releasing a mobile build with the composer.
+Set `RESEND_API_KEY` as an Edge Function secret with sending access for the verified
+`support@trynoot.com` sender. Supabase Auth's SMTP settings do not provide this
+secret to Edge Functions. Deploy `j` (JWT verification off, as configured in
+`supabase/config.toml`) and `join-video-session` before releasing a client with
+the email button.
 
 The default link uses the project's public Supabase URL. If `SUPABASE_URL` is an
 internal address (e.g. local functions), set `VIDEO_SHARE_PUBLIC_BASE_URL` to

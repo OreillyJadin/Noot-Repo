@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { canNavigateDailyCall, formatComputerEmailBody, formatComputerSharePayload, parseDailyCall, videoJoinState } from '../lib/videoSession.ts';
+import { canNavigateDailyCall, parseDailyCall, videoJoinState } from '../lib/videoSession.ts';
+import { formatComputerEmail } from '../../../supabase/functions/_shared/video-email.ts';
 import { tutorSessionDrafts } from '../lib/sessionDrafts.ts';
 import { openDailyInBrowser } from '../lib/DailyCallPanel.web.tsx';
 
@@ -56,7 +57,7 @@ test('embedded join uses core, preserves a browser fallback, and refreshes readi
   assert.match(screen, /openDailyInBrowser\(call\.url\)/);
   assert.match(code, /pathname: '\/video_call', params: \{ bookingId \}/);
   assert.match(code, /Alert\.alert\('Video session'/);
-  assert.match(code, /disabled=\{busy \|\| \(!loadFailed && !state\.enabled\)\}/);
+  assert.match(code, /disabled=\{busy \|\| !loadFailed\}/);
   assert.match(code, /setInterval\(refresh, 30_000\)/);
   assert.doesNotMatch(code, /@supabase/);
 });
@@ -103,8 +104,7 @@ test('Daily browser fallback throws if popup was blocked and clears opener befor
 
 test('computer share payload includes branded instructions and the uppercase meeting code', () => {
   const url = 'https://noot.daily.co/noot-abcd1234?t=test-token';
-  const { title, subject, message } = formatComputerSharePayload(url, booking.dailyRoomName);
-  assert.equal(title, 'Noot — Computer Screen-Share Link');
+  const { subject, text: message } = formatComputerEmail(url, 'https://example.test/banner.png', booking.dailyRoomName);
   assert.equal(subject, 'Your Noot computer screen-share link');
   assert.match(message, /^Noot — Computer Screen-Share Access\n/);
   assert.match(message, /open this private link on your computer to join your Noot tutoring session and share your screen/i);
@@ -115,37 +115,20 @@ test('computer share payload includes branded instructions and the uppercase mee
   assert.match(message, /— Noot \(trynoot\.com\)$/);
 });
 
-test('computer share payload omits the meeting code when the room name is missing', () => {
-  const url = 'https://noot.daily.co/noot-abcd1234?t=test-token';
-  for (const roomName of [undefined, null, '']) {
-    const { message } = formatComputerSharePayload(url, roomName);
-    assert.ok(message.split('\n').includes(url));
-    assert.doesNotMatch(message, /Meeting code:/);
-  }
-});
-
-test('computer share uses the directive and passes branded content to the native share sheet', () => {
+test('virtual sessions email a computer link from the primary button and keep phone join separate', () => {
   const code = readFileSync(new URL('../lib/JoinVideoButton.tsx', import.meta.url), 'utf8');
-  assert.ok(code.includes('label="Want to share your screen? Click here to forward a computer access link."'));
-  assert.match(code, /formatComputerSharePayload\(url, booking\?\.dailyRoomName\)/);
-  assert.match(code, /Share\.share\(\{ title, message \}, \{ subject \}\)/);
-  assert.match(code, /expires shortly after the session ends/);
-  assert.match(code, /device: 'computer', shortLink: true/);
-  assert.match(code, /Platform\.OS === 'web'/);
-  assert.match(code, /isAvailableAsync\(\)/);
-  assert.match(code, /isHtml: true/);
-  assert.match(code, /Platform\.OS === 'android'/);
-  assert.match(code, /Asset\.loadAsync\(require\('\.\.\/\.\.\/\.\.\/supabase\/assets\/noot-banner\.png'\)\)/);
-  assert.match(code, /body: message, attachments: \[banner\.localUri\]/);
-  assert.match(code, /setWebShareMessage\(message\)/);
-  assert.match(code, /<Text selectable[^>]*>\{webShareMessage\}/);
+  assert.match(code, /await api\.bookings\.emailVideoLink\(bookingId\)/);
+  assert.match(code, /kind="primary"[^>]*onPress=\{emailComputerLink\}/);
+  assert.match(code, /label="Join quickly from your phone"[^>]*onPress=\{join\}/);
+  assert.match(code, /Alert\.alert\('Link sent', 'Link sent to your Noot email/);
+  assert.doesNotMatch(code, /composeAsync|Share\.share/);
   assert.doesNotMatch(code, /AbortError/);
 });
 
 test('computer email uses the short link and places the public banner after the existing copy', () => {
   const url = 'https://project.supabase.co/functions/v1/j?c=Test0123456789abcdefgh';
   const banner = 'https://project.supabase.co/storage/v1/object/public/email-assets/noot-banner.png';
-  const body = formatComputerEmailBody(url, banner, 'noot-<test>');
+  const { html: body } = formatComputerEmail(url, banner, 'noot-<test>');
   assert.ok(body.includes(`<a href="${url}">Join your Noot video session</a>`));
   assert.match(body, /Meeting code: NOOT-&lt;TEST&gt;/);
   assert.match(body, /mic and camera start off to avoid echo/);

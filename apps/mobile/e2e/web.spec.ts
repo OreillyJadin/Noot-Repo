@@ -135,6 +135,41 @@ test('search finds a tutor and opens the profile', async ({ page }) => {
   await expect(page.getByText('MGT 300').filter({ visible: true }).first()).toBeVisible();
 });
 
+test('a virtual session emails the computer link and can still be joined immediately', async ({ page }) => {
+  const bookingId = '11111111-1111-4111-8111-111111111111';
+  const room = 'noot-abcd1234';
+  const booking = {
+    id: bookingId, tutor_id: bookingId, student_id: bookingId, subject: 'Virtual session QA',
+    scheduled_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+    duration_minutes: 60, status: 'confirmed', session_type: 'video',
+    daily_room_name: room, video_link_sent_at: new Date().toISOString(),
+  };
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.has('student_id')
+      && url.searchParams.get('status') === 'in.(pending,confirmed)',
+    (route) => route.fulfill({ json: [booking] }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/rest/v1/bookings') && url.searchParams.get('id') === `eq.${bookingId}`,
+    (route) => route.fulfill({ json: booking }),
+  );
+  const requests: unknown[] = [];
+  await page.route('**/functions/v1/join-video-session', (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    return route.fulfill({ json: body.action ? { sent: true } : { url: `https://noot-sim.daily.co/${room}?t=sim` } });
+  });
+  await signIn(page, STUDENT);
+  await page.getByRole('link', { name: 'Sessions' }).click();
+  await page.getByRole('button', { name: 'Join video session', exact: true }).click();
+  await onScreen(page, 'Link sent to your Noot email. Open it on your computer.');
+  await expect(page).toHaveURL(/\/sessions/);
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
+  await page.getByRole('button', { name: 'Join quickly from your phone' }).click();
+  await onScreen(page, 'Simulated call · video and audio unavailable');
+  expect(requests).toEqual([{ bookingId, action: 'email-computer-link' }, { bookingId }]);
+});
+
 test('live sessions show the extension reminder, request, and tutor decision', async ({ browser, page }) => {
   await page.clock.install();
   const bookingId = '11111111-1111-4111-8111-111111111111';

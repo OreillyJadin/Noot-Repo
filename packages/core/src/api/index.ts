@@ -2424,6 +2424,11 @@ export const api = {
       return invokeFn('join-video-session', { bookingId, ...(opts ?? {}) });
     },
 
+    async emailVideoLink(bookingId: string): Promise<void> {
+      const result = await invokeFn<{ sent: true }>('join-video-session', { bookingId, action: 'email-computer-link' });
+      if (result?.sent !== true) throw new Error('Unable to send your computer link. Please try again.');
+    },
+
     createPaymentUpdate(bookingId: string): Promise<{
       paymentIntentId: string;
       paymentIntentClientSecret: string | null;

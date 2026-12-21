@@ -183,6 +183,10 @@ try {
   }
   if (functions) {
     check('non-participant join returns 403', (await call('join-video-session', other.token, { bookingId: id })).status === 403);
+    const emailJoin = { bookingId: id, action: 'email-computer-link' };
+    check('non-participant cannot request an email', (await call('join-video-session', other.token, emailJoin)).status === 403);
+    check('participant cannot specify a different email recipient', (await call('join-video-session', s.token,
+      { ...emailJoin, recipient: 'other@example.com' })).status === 400);
     for (const [label, token] of [['student', s.token], ['tutor', t.token]]) {
       const join = await call('join-video-session', token, { bookingId: id });
       check(`${label} can join with a simulated participant token`, join.status === 200 && join.body.url === `${b.meeting_link}?t=sim`);
@@ -214,6 +218,7 @@ try {
     check('unsupported join device is rejected', unsupportedDevice.status === 400);
     await db.from('users').update({ status: 'suspended' }).eq('id', s.id).throwOnError();
     check('inactive participant cannot join', (await call('join-video-session', s.token, { bookingId: id })).status === 403);
+    check('inactive participant cannot request an email', (await call('join-video-session', s.token, emailJoin)).status === 403);
     await checkBoardDenied('suspended participant', s.client);
     await db.from('users').update({ status: 'active' }).eq('id', s.id).throwOnError();
   }
@@ -229,7 +234,11 @@ try {
   await change(id, { scheduled_at: hoursFromNow(24) });
   b = await load(id);
   check('reschedule clears publication but retains session type and room', b.video_link_sent_at === null && b.daily_room_name === name && b.session_type === 'video');
-  if (functions) check('join before opening returns 409', (await call('join-video-session', s.token, { bookingId: id })).status === 409);
+  if (functions) {
+    check('join before opening returns 409', (await call('join-video-session', s.token, { bookingId: id })).status === 409);
+    check('email before opening returns 409', (await call('join-video-session', s.token,
+      { bookingId: id, action: 'email-computer-link' })).status === 409);
+  }
   await change(id, { scheduled_at: hoursFromNow(0.5) });
   await run(id);
   b = await load(id);
