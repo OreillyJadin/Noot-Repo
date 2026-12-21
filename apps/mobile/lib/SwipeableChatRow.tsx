@@ -72,19 +72,7 @@ export function SwipeableChatRow({ children, accessibilityLabel, style, onPress,
 
   return (
     <View style={[styles.container, Platform.OS === 'web' && webTouchStyle]} {...swipe.panHandlers}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Clear conversation"
-        aria-hidden={Platform.OS === 'web' ? undefined : !open}
-        tabIndex={Platform.OS === 'web' || open ? 0 : -1}
-        onFocus={Platform.OS === 'web' ? () => swipe.snap(true) : undefined}
-        pointerEvents={open ? 'auto' : 'none'}
-        onPress={onClear}
-        style={[styles.action, { backgroundColor: t.danger }]}
-      >
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.actionLabel, { color: t.statusDark ? '#000' : '#fff' }]}>Clear</Text>
-      </Pressable>
-      <Animated.View style={{ backgroundColor: t.surface, transform: [{ translateX: swipe.translateX }] }}>
+      <Animated.View style={[styles.foreground, { backgroundColor: t.surface, transform: [{ translateX: swipe.translateX }] }]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={accessibilityLabel}
@@ -99,14 +87,29 @@ export function SwipeableChatRow({ children, accessibilityLabel, style, onPress,
           {children}
         </Pressable>
       </Animated.View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Clear conversation"
+        aria-hidden={Platform.OS === 'web' ? undefined : !open}
+        tabIndex={Platform.OS === 'web' || open ? 0 : -1}
+        onFocus={Platform.OS === 'web' ? () => swipe.snap(true) : undefined}
+        onBlur={Platform.OS === 'web' ? () => swipe.snap(false) : undefined}
+        pointerEvents={open ? 'auto' : 'none'}
+        onPress={onClear}
+        style={[styles.action, { backgroundColor: t.danger }]}
+      >
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.actionLabel, { color: t.statusDark ? '#000' : '#fff' }]}>Clear</Text>
+      </Pressable>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { overflow: 'hidden' },
+  foreground: { zIndex: 1 },
   action: {
     position: 'absolute',
+    zIndex: 0,
     top: 0,
     bottom: 0,
     right: 0,

@@ -27,3 +27,8 @@ test('keyboard focus reveals the clear action on the web', () => {
   assert.match(row, /tabIndex=\{Platform\.OS === 'web' \|\| open \? 0 : -1\}/);
   assert.match(row, /onFocus=\{Platform\.OS === 'web' \? \(\) => swipe\.snap\(true\) : undefined\}/);
 });
+
+test('web tab order reaches the chat row before Clear and blur closes the row', () => {
+  assert.match(row, /accessibilityLabel=\{accessibilityLabel\}[\s\S]*?accessibilityLabel="Clear conversation"/);
+  assert.match(row, /onBlur=\{Platform\.OS === 'web' \? \(\) => swipe\.snap\(false\) : undefined\}/);
+});
