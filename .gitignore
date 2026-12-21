@@ -54,3 +54,4 @@ Thumbs.db
 
 # local dev credentials (never commit)
 .noot-secrets.local.env
+/testflight-feedback/
