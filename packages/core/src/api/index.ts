@@ -2420,7 +2420,7 @@ export const api = {
       return !!data?.length;
     },
 
-    joinVideo(bookingId: string, opts?: { device?: 'phone' | 'computer' }): Promise<{ url: string }> {
+    joinVideo(bookingId: string, opts?: { device?: 'phone' | 'computer'; shortLink?: true }): Promise<{ url: string }> {
       return invokeFn('join-video-session', { bookingId, ...(opts ?? {}) });
     },
 
