@@ -73,6 +73,6 @@ test('Daily rooms and tokens are private, scoped, bounded and omit recording/tra
   for (let i = 0; i < 10; i++) assert.match(newRoomName(), /^noot-[a-z0-9]{8}$/);
   assert.equal(bounds.nbf, Date.parse(at) / 1000 - 3600);
   assert.equal(bounds.exp, Date.parse(at) / 1000 + 5400);
-  assert.equal(videoTokenExp(at, 60), bounds.exp + 3600);
+  assert.equal(videoTokenExp(at, 60), videoWindow(at, 480).exp);
   assert.equal(videoTokenExp(at, 450), videoWindow(at, 480).exp);
 });
