@@ -55,6 +55,7 @@ function createSwipe(setOpen: (open: boolean) => void) {
   return {
     translateX,
     panHandlers,
+    snap,
     onPressIn: () => { swiped = false; },
     onRowPress: (onPress: () => void) => {
       if (swiped) return;
@@ -74,8 +75,9 @@ export function SwipeableChatRow({ children, accessibilityLabel, style, onPress,
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Clear conversation"
-        aria-hidden={!open}
-        tabIndex={open ? 0 : -1}
+        aria-hidden={Platform.OS === 'web' ? undefined : !open}
+        tabIndex={Platform.OS === 'web' || open ? 0 : -1}
+        onFocus={Platform.OS === 'web' ? () => swipe.snap(true) : undefined}
         pointerEvents={open ? 'auto' : 'none'}
         onPress={onClear}
         style={[styles.action, { backgroundColor: t.danger }]}

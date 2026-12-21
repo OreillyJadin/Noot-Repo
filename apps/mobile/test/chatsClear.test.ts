@@ -21,3 +21,9 @@ test('the revealed button and accessibility delete action both clear the row', (
   assert.match(row, /accessibilityActions=\{\[\{ name: 'delete', label: 'Clear conversation' \}\]\}/);
   assert.match(row, /if \(e\.nativeEvent\.actionName === 'delete'\) onClear\(\)/);
 });
+
+test('keyboard focus reveals the clear action on the web', () => {
+  assert.match(row, /aria-hidden=\{Platform\.OS === 'web' \? undefined : !open\}/);
+  assert.match(row, /tabIndex=\{Platform\.OS === 'web' \|\| open \? 0 : -1\}/);
+  assert.match(row, /onFocus=\{Platform\.OS === 'web' \? \(\) => swipe\.snap\(true\) : undefined\}/);
+});
