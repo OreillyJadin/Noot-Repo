@@ -161,3 +161,27 @@ end
 $$;
 revoke all on function public.session_extension_action(uuid, uuid, text, int, uuid) from public, anon, authenticated;
 grant execute on function public.session_extension_action(uuid, uuid, text, int, uuid) to service_role;
+
+create or replace function public.due_session_extensions() returns setof public.session_extensions
+language sql set search_path = public, pg_temp
+as $$
+  select e.* from public.session_extensions e join public.bookings b on b.id = e.booking_id
+  where (
+      e.stripe_payment_intent_id is not null
+      and (
+        (e.status = 'approved' and e.settled_at is null and b.status in ('completed', 'cancelled', 'no_show'))
+        or (e.status <> 'approved' and e.hold_released_at is null and
+            (e.status in ('denied', 'expired') or e.original_end <= now()
+             or b.status <> 'confirmed' or b.scheduled_end <> e.original_end))
+      )
+    )
+    or (
+      e.stripe_payment_intent_id is null
+      and e.status in ('authorizing', 'pending')
+      and (e.original_end <= now() or b.status <> 'confirmed' or b.scheduled_end <> e.original_end)
+    )
+  order by coalesce(e.last_attempt_at, e.created_at), e.id
+  limit 25
+$$;
+revoke all on function public.due_session_extensions() from public, anon, authenticated;
+grant execute on function public.due_session_extensions() to service_role;
