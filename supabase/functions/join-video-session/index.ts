@@ -82,7 +82,7 @@ serveWithErrorReporting('join-video-session', async (req: Request) => {
       const publicBase = (Deno.env.get('VIDEO_SHARE_PUBLIC_BASE_URL') ?? url).replace(/\/+$/, '');
       const shareUrl = `${publicBase}/functions/v1/j?c=${code}`;
       if (emailComputerLink && recipient && resendKey) {
-        const bannerUrl = `${publicBase}/storage/v1/object/public/email-assets/noot-banner.png`;
+        const bannerUrl = new URL('/storage/v1/object/public/email-assets/noot-banner.png', url).href;
         await sendComputerEmail(resendKey, recipient, shareUrl, bannerUrl, b.daily_room_name);
         return Response.json({ sent: true }, { headers: cors });
       }
