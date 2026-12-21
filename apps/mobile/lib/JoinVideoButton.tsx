@@ -66,7 +66,7 @@ export function JoinVideoButton({ bookingId }: { bookingId: string }) {
         await Share.share({ title, message }, { subject });
       } catch (error) {
         if (Platform.OS !== 'web') throw error;
-        if (!(error instanceof Error && error.name === 'AbortError')) setWebShareMessage(message);
+        setWebShareMessage(message);
       }
     } catch (error) {
       Alert.alert('Video session', error instanceof Error ? error.message : 'Unable to open your video session. Please try again.');

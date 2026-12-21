@@ -136,6 +136,7 @@ test('computer share uses the directive and passes branded content to the native
   assert.match(code, /isHtml: true/);
   assert.match(code, /setWebShareMessage\(message\)/);
   assert.match(code, /<Text selectable[^>]*>\{webShareMessage\}/);
+  assert.doesNotMatch(code, /AbortError/);
 });
 
 test('computer email uses the short link and places the public banner after the existing copy', () => {
