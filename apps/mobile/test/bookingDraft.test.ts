@@ -1,7 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Booking } from '@noot/core';
-import { blankSessionFields, draftFromBooking } from '../lib/bookingDraft.ts';
+import { blankSessionFields, draftFromBooking, tutorBookingCourse } from '../lib/bookingDraft.ts';
+
+test('profile booking prefers the selected course, then defaults to the tutor’s first course', () => {
+  const courses: Parameters<typeof tutorBookingCourse>[1] = [['MATH 125', 'A', 40, 0, false]];
+  assert.equal(tutorBookingCourse('CH 101', courses), 'CH 101');
+  assert.equal(tutorBookingCourse('', courses), 'MATH 125');
+  assert.equal(tutorBookingCourse(undefined, courses), 'MATH 125');
+  assert.equal(tutorBookingCourse('', []), '');
+});
 
 const fixture: Booking = {
   id: 'booking-1',

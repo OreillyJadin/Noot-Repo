@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { create } from 'qrcode';
 import { qrSvgPath, tutorDeepLinkUrl, tutorProfileUrl, tutorShareMessage } from '../lib/tutorShare.ts';
 import { decidePostAuthRoute, type AccountState } from '../lib/postAuthRoute.ts';
-import { loadSharedTutor, rememberSharedTutor, takeSharedTutor, tutorIdFromInitialUrl } from '../lib/tutorShareRoute.ts';
+import { clearSharedTutor, loadSharedTutor, rememberSharedTutor, takeSharedTutor, tutorIdFromInitialUrl } from '../lib/tutorShareRoute.ts';
 
 test('share links encode the tutor id in a single path segment', () => {
   assert.equal(tutorProfileUrl('tutor-123'), 'https://app.trynoot.com/tutor/tutor-123');
@@ -52,6 +52,9 @@ test('after auth, the latest shared tutor destination is consumed once', () => {
 });
 
 test('pending links are written to browser storage and consumed after a reload', (t) => {
+  const now = 1_800_000_000_000;
+  const ttl = 15 * 60 * 1000;
+  const clock = t.mock.method(Date, 'now', () => now);
   const items = new Map<string, string>();
   const browser = Object.getOwnPropertyDescriptor(globalThis, 'window');
   Object.defineProperty(globalThis, 'window', {
@@ -69,12 +72,28 @@ test('pending links are written to browser storage and consumed after a reload',
   rememberSharedTutor('tutor-123');
   const persisted = [...items];
   assert.equal(persisted.length, 1);
-  assert.equal(persisted[0]?.[1], 'tutor-123');
+  assert.deepEqual(JSON.parse(persisted[0]![1]), { id: 'tutor-123', expiresAt: now + ttl });
   assert.equal(takeSharedTutor(), 'tutor-123');
   assert.equal(items.size, 0);
   // Start with storage populated but no pending intent in memory, as on a page reload.
   for (const [key, value] of persisted) items.set(key, value);
+  clock.mock.mockImplementation(() => now + ttl - 1);
   assert.equal(takeSharedTutor(), 'tutor-123');
+  assert.equal(takeSharedTutor(), undefined);
+
+  const [key, value] = persisted[0]!;
+  items.set(key, value);
+  clock.mock.mockImplementation(() => now + ttl);
+  assert.equal(takeSharedTutor(), undefined);
+  assert.equal(items.size, 0);
+
+  items.set(key, 'legacy-tutor-id');
+  assert.equal(takeSharedTutor(), undefined);
+  assert.equal(items.size, 0);
+
+  rememberSharedTutor('abandoned');
+  clearSharedTutor();
+  assert.equal(items.size, 0);
   assert.equal(takeSharedTutor(), undefined);
 });
 
@@ -90,6 +109,9 @@ test('pending link stays usable when accessing browser storage throws', (t) => {
   });
   rememberSharedTutor('tutor-123');
   assert.equal(takeSharedTutor(), 'tutor-123');
+  assert.equal(takeSharedTutor(), undefined);
+  rememberSharedTutor('abandoned');
+  clearSharedTutor();
   assert.equal(takeSharedTutor(), undefined);
 });
 

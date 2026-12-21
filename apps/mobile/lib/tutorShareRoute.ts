@@ -1,7 +1,9 @@
 import { POST_AUTH_GATES, type PostAuthRoute } from './postAuthRoute';
 
 const STORAGE_KEY = 'noot.pendingSharedTutor';
-let pendingTutorId: string | undefined;
+const INTENT_TTL_MS = 15 * 60 * 1000;
+type SharedTutorIntent = { id: string; expiresAt: number };
+let pendingTutor: SharedTutorIntent | undefined;
 
 export function tutorIdFromInitialUrl(url: string): string | undefined {
   const match = /^(?:noot:\/{2,3}|https:\/\/(?:app\.)?trynoot\.com\/|exps?:\/\/[^/?#]+\/--\/)tutor\/([^/?#]+)\/?(?:[?#]|$)/i.exec(url);
@@ -14,23 +16,35 @@ export function tutorIdFromInitialUrl(url: string): string | undefined {
 }
 
 export function rememberSharedTutor(id: string) {
-  pendingTutorId = id;
+  pendingTutor = { id, expiresAt: Date.now() + INTENT_TTL_MS };
   try {
-    if (typeof window !== 'undefined') window.localStorage?.setItem(STORAGE_KEY, id);
+    if (typeof window !== 'undefined') window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(pendingTutor));
+  } catch { /* storage may be disabled */ }
+}
+
+export function clearSharedTutor() {
+  pendingTutor = undefined;
+  try {
+    if (typeof window !== 'undefined') window.localStorage?.removeItem(STORAGE_KEY);
   } catch { /* storage may be disabled */ }
 }
 
 export function takeSharedTutor(): string | undefined {
-  let id = pendingTutorId;
-  pendingTutorId = undefined;
+  let intent: unknown = pendingTutor;
   try {
-    if (typeof window !== 'undefined') {
-      const storage = window.localStorage;
-      id ??= storage?.getItem(STORAGE_KEY) ?? undefined;
-      storage?.removeItem(STORAGE_KEY);
+    if (!intent && typeof window !== 'undefined') {
+      const stored = window.localStorage?.getItem(STORAGE_KEY);
+      if (stored) intent = JSON.parse(stored);
     }
-  } catch { /* fall back to memory */ }
-  return id;
+  } catch { /* ignore unavailable or malformed storage */ }
+  finally {
+    clearSharedTutor();
+  }
+  if (intent && typeof intent === 'object'
+    && 'id' in intent && typeof intent.id === 'string' && intent.id
+    && 'expiresAt' in intent && typeof intent.expiresAt === 'number'
+    && Number.isFinite(intent.expiresAt) && intent.expiresAt > Date.now()) return intent.id;
+  return undefined;
 }
 
 export async function loadSharedTutor<T>(

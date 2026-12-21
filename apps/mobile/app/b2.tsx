@@ -7,6 +7,7 @@ import { View, Text, Pressable, Alert, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Screen, NavTop, Body, ActionBar, Button, Card, Avatar, H1, H2, Sub, Ic, ListSection, ListRow, useTheme } from '@noot/ui';
 import { api, responseLabel, type ReviewSummary } from '@noot/core';
+import { tutorBookingCourse } from '../lib/bookingDraft';
 import { useApp } from '../lib/store';
 import { useMe } from '../lib/useMe';
 import { NoSession } from '../lib/NoSession';
@@ -61,7 +62,7 @@ export function TutorProfileView({ tutor, isPreview, source, course, onBook }: T
     return () => { active = false; };
   }, [tutor.id, isAdmin]);
   const minRate = Math.min(...tutor.courses.map((c) => c[2]));
-  const activeCourse = course ?? tutor.courses[0]?.[0];
+  const activeCourse = tutorBookingCourse(course, tutor.courses);
   useEffect(() => {
     if (!isPreview) void api.analytics.track('tutor_profile_viewed', { tutorId: tutor.id, source: (source ?? 'direct').slice(0, 40) });
   }, [tutor.id, isPreview, source]);
