@@ -59,6 +59,12 @@ export function videoWindow(scheduledAt: string, durationMinutes: number) {
   return { nbf: Math.floor((start - 3_600_000) / 1000), exp: Math.floor((start + (durationMinutes + 30) * 60_000) / 1000) };
 }
 
+// Participant tokens carry 60 minutes of extension headroom so an approved 30/60-min
+// extension does not eject active participants; unextended rooms still evict at room exp.
+export function videoTokenExp(scheduledAt: string, durationMinutes: number) {
+  return videoWindow(scheduledAt, Math.min(durationMinutes + 60, 480)).exp;
+}
+
 export function newRoomName(): string {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
   return 'noot-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => alphabet[n % alphabet.length]).join('');

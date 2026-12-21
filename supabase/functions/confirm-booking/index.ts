@@ -19,7 +19,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { isAdmin, requireActiveUser } from '../_shared/auth.ts';
 import { BookingAgeError, requireBookingAge } from '../_shared/age.ts';
-import { CHECKOUT_GRACE_MINUTES, MIN_BOOKING_LEAD_HOURS, acceptDeadline } from '../_shared/acceptance.ts';
+import { acceptDeadline } from '../_shared/acceptance.ts';
 import { BookingError, freeBookingFor, IMMEDIATE_HOLD_DAYS, resolveBooking, SLOT_TAKEN_NOT_CHARGED, type ResolvedBooking } from '../_shared/booking.ts';
 import { cancellationDeadlineFor } from '../_shared/cancellation.ts';
 import { creditToApply, parseCreditCents } from '../_shared/credits.ts';
@@ -101,7 +101,6 @@ serveWithErrorReporting('confirm-booking', async (req) => {
         courseCode,
         durationMinutes: body?.durationMinutes,
         scheduledAt: body?.scheduledAt,
-        minLeadMs: MIN_BOOKING_LEAD_HOURS * 60 * 60 * 1000 - CHECKOUT_GRACE_MINUTES * 60 * 1000,
       });
     } catch (e) {
       // An early validation failure can leave an authorized hold unused. Release it

@@ -7,8 +7,8 @@ import { Button, useTheme } from '@noot/ui';
 
 type Options = Awaited<ReturnType<typeof api.bookings.extensionOptions>>;
 
-function dollars(cents: number) {
-  return `$${(cents / 100).toFixed(2)}`;
+function priceLabel(cents: number) {
+  return cents === 0 ? 'Free' : `$${(cents / 100).toFixed(2)}`;
 }
 
 export function LiveSessionActions({
@@ -24,6 +24,7 @@ export function LiveSessionActions({
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [now, setNow] = useState(() => Date.now());
   const [options, setOptions] = useState<Options | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +32,7 @@ export function LiveSessionActions({
 
   const applyOptions = useCallback((next: Options) => {
     setOptions(next);
+    setLoadFailed(false);
     if (next.durationMinutes != null) onDuration(id, next.durationMinutes);
   }, [id, onDuration]);
 
@@ -40,7 +42,7 @@ export function LiveSessionActions({
     const fetchOptions = () => {
       void api.bookings.extensionOptions(id)
         .then((next) => { if (active) applyOptions(next); })
-        .catch(() => { /* Retry while the live card is open. */ });
+        .catch(() => { if (active) setLoadFailed(true); });
     };
     tick();
     fetchOptions();
@@ -59,6 +61,7 @@ export function LiveSessionActions({
   const ended = seconds === 0;
   const student = role === 'student';
   const hasChoice = choices.length > 0 || awaiting?.status === 'authorizing';
+  const isPaidExtension = awaiting ? awaiting.amountCents > 0 : choices.some((c) => c.amountCents > 0);
   const hint = { fontSize: 13, lineHeight: 19, color: t.text2 };
 
   async function run(action: () => Promise<void>) {
@@ -75,9 +78,9 @@ export function LiveSessionActions({
     }
   }
 
-  async function request(minutes: 15 | 30) {
+  async function request(minutes: 30 | 60) {
     const hold = await api.bookings.startExtension(id, minutes);
-    if (!hold.authorized) {
+    if (!hold.authorized && hold.clientSecret) {
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: 'Noot',
         paymentIntentClientSecret: hold.clientSecret,
@@ -112,21 +115,27 @@ export function LiveSessionActions({
             onPress={() => setExpanded((open) => !open)} />
           {awaiting?.status === 'pending' ? (
             <Text style={hint}>Waiting for your tutor to approve {awaiting.minutes} extra minutes.</Text>
+          ) : !options && loadFailed && !ended ? (
+            <Text style={hint}>Couldn’t check extra time right now. Retrying…</Text>
           ) : options && !hasChoice && !ended ? (
             <Text style={hint}>No extra time is available for this session.</Text>
           ) : null}
           {expanded && !ended && hasChoice ? (
             <>
-              <Text style={hint}>We’ll hold the extra amount on your card. You’re charged only if the tutor approves and the session is completed.</Text>
+              <Text style={hint}>
+                {isPaidExtension
+                  ? 'We’ll hold the extra amount on your card. You’re charged only if the tutor approves and the session is completed.'
+                  : 'Your tutor will be asked to approve the extra time.'}
+              </Text>
               {awaiting?.status === 'authorizing' ? (
                 <>
-                  <Button label={`Continue · ${awaiting.minutes} min · ${dollars(awaiting.amountCents)}`}
+                  <Button label={`Continue · ${awaiting.minutes} min · ${priceLabel(awaiting.amountCents)}`}
                     kind="tint" size="sm" full disabled={busy} onPress={() => void run(() => request(awaiting.minutes))} />
                   <Button label="Cancel extension request" kind="secondary" size="sm" full disabled={busy}
                     onPress={() => void run(async () => { await api.bookings.updateExtension(id, awaiting.id, 'abandon'); })} />
                 </>
               ) : choices.map((choice) => (
-                <Button key={choice.minutes} label={`Add ${choice.minutes} min · ${dollars(choice.amountCents)}`}
+                <Button key={choice.minutes} label={`Add ${choice.minutes} min · ${priceLabel(choice.amountCents)}`}
                   kind="tint" size="sm" full disabled={busy} onPress={() => void run(() => request(choice.minutes))} />
               ))}
             </>

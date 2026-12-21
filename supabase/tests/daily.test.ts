@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyRoomAccess, deleteVideoRoom, ensureVideoRoom, newRoomName, ROOM_ACCESS, tokenProperties, videoJoinUrl, videoWindow } from '../functions/_shared/daily.ts';
+import { applyRoomAccess, deleteVideoRoom, ensureVideoRoom, newRoomName, ROOM_ACCESS, tokenProperties, videoJoinUrl, videoTokenExp, videoWindow } from '../functions/_shared/daily.ts';
 
 test('Daily rooms and tokens are private, scoped, bounded and omit recording/transcription', async () => {
   const originalDeno = (globalThis as any).Deno;
@@ -73,4 +73,6 @@ test('Daily rooms and tokens are private, scoped, bounded and omit recording/tra
   for (let i = 0; i < 10; i++) assert.match(newRoomName(), /^noot-[a-z0-9]{8}$/);
   assert.equal(bounds.nbf, Date.parse(at) / 1000 - 3600);
   assert.equal(bounds.exp, Date.parse(at) / 1000 + 5400);
+  assert.equal(videoTokenExp(at, 60), bounds.exp + 3600);
+  assert.equal(videoTokenExp(at, 450), videoWindow(at, 480).exp);
 });

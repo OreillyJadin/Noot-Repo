@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@16?target=deno';
 import { requireActiveUser } from '../_shared/auth.ts';
+import { ensureVideoRoom } from '../_shared/daily.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
 import { releaseExtensionHold } from '../_shared/sessionExtensions.ts';
 
@@ -28,24 +29,32 @@ serveWithErrorReporting('session-extension', async (req) => {
     if (inactive) return inactive;
     const { action, bookingId, extensionId, minutes } = (await req.json().catch(() => null)) ?? {};
     if (!uuid(bookingId) || !['options', 'start', 'submit', 'approve', 'deny', 'abandon'].includes(action) ||
-        (action === 'start' && ![15, 30].includes(minutes)) ||
+        (action === 'start' && ![30, 60].includes(minutes)) ||
         (!['options', 'start'].includes(action) && !uuid(extensionId))) {
       return json({ error: 'Invalid extension request' }, 400);
     }
+
+    const { data: booking, error: bookingError } = await db.from('bookings')
+      .select('student_id, tutor_id, price, student_fee, stripe_payment_intent_id, session_type, scheduled_at, duration_minutes, daily_room_name, meeting_link, daily_room_deleted_at')
+      .eq('id', bookingId).maybeSingle();
+    if (bookingError) throw bookingError;
+    if (!booking || (booking.student_id !== user.id && booking.tutor_id !== user.id)) {
+      return json({ error: 'Session not found' }, 404);
+    }
+    if ((['start', 'submit', 'abandon'].includes(action) && booking.student_id !== user.id) ||
+        (['approve', 'deny'].includes(action) && booking.tutor_id !== user.id)) {
+      return json({ error: 'Action not permitted' }, 403);
+    }
+
+    const isFree = Number(booking.price) === 0 && Number(booking.student_fee) === 0 && !booking.stripe_payment_intent_id;
     const key = Deno.env.get('STRIPE_SECRET_KEY');
-    if (!key) {
-      return action === 'options' ? json({ options: [], request: null }) :
+    if (!isFree && !key) {
+      return action === 'options' ? json({ options: [], request: null, durationMinutes: booking.duration_minutes }) :
         json({ error: 'Extra time is not available for this session.' }, 409);
     }
-    const stripe = new Stripe(key, { apiVersion: '2024-06-20' });
+    const stripe = !isFree && key ? new Stripe(key, { apiVersion: '2024-06-20' }) : null;
 
-    if (action === 'start' || action === 'submit' || action === 'approve') {
-      const { data: booking, error: bookingError } = await db.from('bookings')
-        .select('student_id, tutor_id, stripe_payment_intent_id').eq('id', bookingId).maybeSingle();
-      if (bookingError) throw bookingError;
-      if (!booking || (action === 'approve' ? booking.tutor_id : booking.student_id) !== user.id) {
-        return json({ error: 'Session not found' }, 404);
-      }
+    if (!isFree && stripe && (action === 'start' || action === 'submit' || action === 'approve')) {
       if (action === 'start') {
         const pi = booking.stripe_payment_intent_id;
         if (!pi?.startsWith('pi_') || (await stripe.paymentIntents.retrieve(pi)).status !== 'requires_capture') {
@@ -87,10 +96,22 @@ serveWithErrorReporting('session-extension', async (req) => {
       }
       throw error;
     }
-    if (action === 'deny' || action === 'abandon') {
+    if (action === 'approve' && booking.session_type === 'video' &&
+        booking.daily_room_name && booking.meeting_link && !booking.daily_room_deleted_at) {
+      const nextDuration = Number(data?.durationMinutes ?? (booking.duration_minutes + Number(data?.minutes ?? 0)));
+      try {
+        await ensureVideoRoom(booking.daily_room_name, booking.scheduled_at, nextDuration, true);
+      } catch (videoErr) {
+        console.error('session-extension: could not extend video room', bookingId, String(videoErr));
+      }
+    }
+    if ((action === 'deny' || action === 'abandon') && stripe) {
       await releaseExtensionHold(db, stripe, data.id);
     }
     if (action !== 'start') return json(data);
+    if (isFree || !stripe) {
+      return json({ id: data.id, amountCents: 0, clientSecret: null, authorized: true });
+    }
 
     const { data: extension, error: readError } = await db.from('session_extensions')
       .select('amount_cents, stripe_payment_intent_id').eq('id', data.id).single();

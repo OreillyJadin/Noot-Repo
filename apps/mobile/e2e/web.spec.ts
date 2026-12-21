@@ -155,25 +155,27 @@ test('live sessions show the extension reminder, request, and tutor decision', a
     await target.route('**/functions/v1/session-extension', async (route) => {
       const body = route.request().postDataJSON();
       expect(body.bookingId).toBe(bookingId);
-      const request = { id: extensionId, status: 'pending', minutes: 15, amountCents: 585 };
+      const request = { id: extensionId, status: 'pending', minutes: 30, amountCents: 1170 };
       switch (body.action) {
         case 'options':
           optionsRead += 1;
           return route.fulfill({ json: {
             durationMinutes: booking.duration_minutes,
-            options: role === 'student' && !pending && booking.duration_minutes === 60 ? [{ minutes: 15, amountCents: 585 }] : [],
+            options: role === 'student' && !pending && booking.duration_minutes === 60
+              ? [{ minutes: 30, amountCents: 1170 }, { minutes: 60, amountCents: 2340 }]
+              : [],
             request: pending ? request : null,
           } });
         case 'start':
-          expect(body.minutes).toBe(15);
-          return route.fulfill({ json: { id: extensionId, amountCents: 585, authorized: true } });
+          expect(body.minutes).toBe(30);
+          return route.fulfill({ json: { id: extensionId, amountCents: 1170, clientSecret: null, authorized: true } });
         case 'submit':
           pending = true;
           return route.fulfill({ json: request });
         case 'approve':
           pending = false;
-          booking.duration_minutes = 75;
-          return route.fulfill({ json: { ...request, status: 'approved' } });
+          booking.duration_minutes = 90;
+          return route.fulfill({ json: { ...request, status: 'approved', durationMinutes: 90 } });
         default:
           throw new Error(`Unexpected action: ${body.action}`);
       }
@@ -188,8 +190,9 @@ test('live sessions show the extension reminder, request, and tutor decision', a
   await expect(page.getByRole('button', { name: 'Report no-show' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Message' }).filter({ visible: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Extend time' }).click();
-  await page.getByRole('button', { name: 'Add 15 min · $5.85' }).click();
-  await onScreen(page, 'Waiting for your tutor to approve 15 extra minutes.');
+  await expect(page.getByRole('button', { name: 'Add 60 min · $23.40' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add 30 min · $11.70' }).click();
+  await onScreen(page, 'Waiting for your tutor to approve 30 extra minutes.');
 
   const tutor = await browser.newPage({ baseURL: new URL(page.url()).origin });
   try {
@@ -202,7 +205,7 @@ test('live sessions show the extension reminder, request, and tutor decision', a
     await tutor.getByRole('button', { name: 'Approve extra time' }).click();
     await expect(tutor.getByRole('button', { name: 'Deny extra time' })).toHaveCount(0);
     await page.clock.fastForward(5_000);
-    await expect(page.getByText(/^(2[5-9]|30):\d\d remaining$/)).toBeVisible();
+    await expect(page.getByText(/^(4[0-5]):\d\d remaining$/)).toBeVisible();
     expect(optionsRead).toBeGreaterThan(1);
   } finally {
     await tutor.close();

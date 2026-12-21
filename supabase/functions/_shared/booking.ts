@@ -196,10 +196,10 @@ export async function resolveBooking(
   const scheduled = new Date(scheduledAtRaw);
   if (Number.isNaN(scheduled.getTime())) throw new BookingError('scheduledAt is not a valid date');
   const now = Date.now();
-  if (scheduled.getTime() <= now) throw new BookingError('That time is in the past');
+  if (scheduled.getTime() <= now) throw new BookingError('That time is in the past', 400, 'too_soon');
   const minLeadMs = input.minLeadMs ?? MIN_BOOKING_LEAD_HOURS * 60 * 60 * 1000;
-  if (scheduled.getTime() < now + minLeadMs) {
-    throw new BookingError('Sessions need to be booked at least 2 hours ahead', 400, 'too_soon');
+  if (minLeadMs > 0 && scheduled.getTime() < now + minLeadMs) {
+    throw new BookingError('That time is too soon to book', 400, 'too_soon');
   }
   if (scheduled.getTime() > now + BOOKING_HORIZON_DAYS * 24 * 60 * 60 * 1000) {
     throw new BookingError(`Sessions can only be booked up to ${BOOKING_HORIZON_DAYS} days ahead`);
