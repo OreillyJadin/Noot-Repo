@@ -30,7 +30,7 @@ export function canNavigateDailyCall(origin: string, request: { url: string; isT
 function computerShareParagraphs(link: string, roomName?: string | null) {
   return [
     'Noot — Computer Screen-Share Access',
-    'Open this private link on your computer to join your Noot tutoring session and share your screen. Your mic and camera start off to avoid echo.',
+    'To join your Noot tutoring session and share your screen, please open the private link below on your computer. Your mic and camera start off to avoid echo.',
     link,
     ...(roomName ? [`Meeting code: ${roomName.toUpperCase()}`] : []),
     'This link is private to your Noot account and expires shortly after the session ends. Do not forward it.',
@@ -54,6 +54,6 @@ function escapeHtml(value: string): string {
 export function formatComputerEmailBody(url: string, bannerUrl: string, roomName?: string | null): string {
   const href = escapeHtml(url);
   const paragraphs = computerShareParagraphs('', roomName)
-    .map((text, index) => `<p>${index === 2 ? `<a href="${href}">Join your Noot video session</a>` : escapeHtml(text)}</p>`);
+    .map((text, index) => `<p>${index === 2 ? `<a href="${href}">Access your Noot tutoring session</a>` : escapeHtml(text)}</p>`);
   return `${paragraphs.join('')}<img src="${escapeHtml(bannerUrl)}" alt="Noot" width="600" height="200" style="display:block;width:100%;max-width:600px;height:auto;">`;
 }
