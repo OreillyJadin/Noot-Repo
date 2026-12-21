@@ -2,12 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { Body, Button, EmptyState, H1, Screen, Sub, WordmarkImage, useTheme } from '@noot/ui';
-import { api, auth } from '@noot/core';
+import { api, auth, type TutorSummary } from '@noot/core';
+import { TutorProfileView } from '../b2';
 import { useAuthGateOpen } from '../../lib/AuthGate';
 import { toTutor } from '../../lib/data';
+import { readPostAuthRoute } from '../../lib/postAuth';
 import { useApp } from '../../lib/store';
 import { tutorDeepLinkUrl } from '../../lib/tutorShare';
-import { rememberSharedTutor } from '../../lib/tutorShareRoute';
+import { loadSharedTutor, rememberSharedTutor } from '../../lib/tutorShareRoute';
+
+type TutorResult = Awaited<ReturnType<typeof loadSharedTutor<TutorSummary>>>;
 
 export default function SharedTutorProfile() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -15,38 +19,55 @@ export default function SharedTutorProfile() {
   const t = useTheme();
   const open = useAuthGateOpen();
   const { setBooking } = useApp();
-  const [result, setResult] = useState<{ id: string; status: 'signed-out' | 'missing' | 'error' }>();
+  const [result, setResult] = useState<{ id: string; data: TutorResult }>();
 
   useEffect(() => {
     if (!id || !open) return;
     let active = true;
-    const loadTutor = async () => {
-      const userId = await auth.getSessionUserId();
-      if (!active) return;
-      if (!userId) {
-        setResult({ id, status: 'signed-out' });
-        return;
-      }
-      const row = await api.tutors.getById(id);
-      if (!active) return;
-      if (!row) {
-        setResult({ id, status: 'missing' });
-        return;
-      }
-      setBooking({ tutor: toTutor(row), course: row.courses[0]?.courseCode });
-      router.replace(id === userId ? '/b2?preview=1&source=share' : '/b2?source=share');
-    };
-    void loadTutor().catch(() => {
-      if (active) setResult({ id, status: 'error' });
+    const unsubscribe = auth.onAuthChange((change) => {
+      if (change !== 'signed_out') return;
+      active = false;
+      setResult({ id, data: { status: 'signed-out' } });
     });
-    return () => { active = false; };
-  }, [id, open, router, setBooking]);
+    void loadSharedTutor(
+      id,
+      auth.getSessionUserId,
+      () => readPostAuthRoute({ requireActiveAccount: true }),
+      api.tutors.getById,
+    ).then((data) => {
+      if (!active) return;
+      if (data.status === 'gate') {
+        rememberSharedTutor(id);
+        router.replace(data.route);
+        return;
+      }
+      setResult({ id, data });
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [id, open, router]);
 
   const startAuth = (route: '/signin' | '/signup') => {
     if (id) rememberSharedTutor(id);
     router.replace(route);
   };
-  const status = !id ? 'missing' : result?.id === id ? result?.status : undefined;
+  const data = result?.id === id ? result?.data : undefined;
+  const status = !id ? 'missing' : data?.status;
+
+  if (data?.status === 'profile') {
+    const tutor = toTutor(data.tutor);
+    return (
+      <TutorProfileView
+        key={tutor.id}
+        tutor={tutor}
+        isPreview={data.isPreview}
+        source="share"
+        onBook={(course) => setBooking({ tutor, course })}
+      />
+    );
+  }
 
   return (
     <Screen>

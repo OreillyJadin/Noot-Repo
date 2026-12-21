@@ -7,7 +7,7 @@
 import type { ImperativeRouter } from 'expo-router';
 import { api } from '@noot/core';
 import { claimPendingInvite } from './pendingInvite';
-import { accountStateFrom, decidePostAuthRoute, lookupWithRetry } from './postAuthRoute';
+import { accountStateFrom, decidePostAuthRoute, lookupWithRetry, POST_AUTH_GATES } from './postAuthRoute';
 import type { Role } from './store';
 import { markAppReady } from './pushOpen';
 import { takeSharedTutor } from './tutorShareRoute';
@@ -33,6 +33,20 @@ export const ACCOUNT_UNAVAILABLE = "Couldn't load your account. Check your conne
  */
 let provenPasswordFor: string | null = null;
 
+export async function readPostAuthRoute({ provenPassword = false, requireActiveAccount = false } = {}) {
+  const read = await lookupWithRetry(() => api.getMe());
+  if (!read.ok) return decidePostAuthRoute({ ok: false });
+  const me = read.value;
+  if (requireActiveAccount && me && me.status !== 'active') {
+    return decidePostAuthRoute({ ok: false });
+  }
+  if (me && provenPassword) provenPasswordFor = me.id;
+  return decidePostAuthRoute({
+    ok: true,
+    account: me ? accountStateFrom(me, provenPassword || provenPasswordFor === me.id) : null,
+  });
+}
+
 /**
  * Read the signed-in account and navigate. One that has created its password lands on its
  * role's home; a new one starts onboarding at /verified. If the account can't be read (after
@@ -50,30 +64,8 @@ export async function routeAfterAuth(
   // A friend's code from the sign-up screen, if this is the account it was typed for. Not
   // awaited: it must never hold up or fail a sign-in.
   void claimPendingInvite();
-  const read = await lookupWithRetry(async () => {
-    const me = await api.getMe();
-    if (me && provenPassword) provenPasswordFor = me.id;
-    return me ? accountStateFrom(me, provenPassword || provenPasswordFor === me.id) : null;
-  });
-  const route = decidePostAuthRoute(read.ok ? { ok: true, account: read.value } : { ok: false });
+  const route = await readPostAuthRoute({ provenPassword });
   if (route.kind === 'unavailable') return { ok: false, role: 'student', onboarding: false };
-  if (route.kind === 'age') {
-    router.replace('/age_gate');
-    return { ok: true, role: 'student', onboarding: false };
-  }
-  if (route.kind === 'under_age') {
-    router.replace('/under_age');
-    return { ok: true, role: 'student', onboarding: false };
-  }
-  if (route.kind === 'terms') {
-    // Not onboarding (they have a password) and not home: one screen, then back through here.
-    router.replace('/accept_terms');
-    return { ok: true, role: 'student', onboarding: false };
-  }
-  if (route.kind === 'guidelines') {
-    router.replace('/guidelines');
-    return { ok: true, role: 'student', onboarding: false };
-  }
   if (route.kind === 'home') {
     setRole(route.role);
     const tutorId = takeSharedTutor();
@@ -82,6 +74,6 @@ export async function routeAfterAuth(
     markAppReady();
     return { ok: true, role: route.role, onboarding: false };
   }
-  router.replace('/verified');
-  return { ok: true, role: 'student', onboarding: true };
+  router.replace(POST_AUTH_GATES[route.kind]);
+  return { ok: true, role: 'student', onboarding: route.kind === 'onboarding' };
 }

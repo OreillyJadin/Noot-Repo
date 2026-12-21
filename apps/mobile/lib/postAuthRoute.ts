@@ -44,6 +44,14 @@ export type PostAuthRoute =
   | { kind: 'guidelines' }
   | { kind: 'unavailable' };
 
+export const POST_AUTH_GATES = {
+  onboarding: '/verified',
+  age: '/age_gate',
+  under_age: '/under_age',
+  terms: '/accept_terms',
+  guidelines: '/guidelines',
+} as const;
+
 export function decidePostAuthRoute(lookup: AccountLookup): PostAuthRoute {
   if (!lookup.ok) return { kind: 'unavailable' };
   const account = lookup.account;
