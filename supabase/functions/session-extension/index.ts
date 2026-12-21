@@ -83,6 +83,7 @@ serveWithErrorReporting('session-extension', async (req) => {
       }
     }
 
+    let extendedVideoRoom = false;
     if (action === 'approve' && booking.session_type === 'video' &&
         booking.daily_room_name && booking.meeting_link && !booking.daily_room_deleted_at) {
       const { data: pendingExt, error: extErr } = await db.from('session_extensions')
@@ -91,6 +92,7 @@ serveWithErrorReporting('session-extension', async (req) => {
       if (pendingExt?.status === 'pending') {
         const nextDuration = Math.min(booking.duration_minutes + Number(pendingExt.minutes ?? 0), 480);
         await ensureVideoRoom(booking.daily_room_name, booking.scheduled_at, nextDuration, true);
+        extendedVideoRoom = true;
       }
     }
 
@@ -100,6 +102,10 @@ serveWithErrorReporting('session-extension', async (req) => {
       ...(uuid(extensionId) ? { p_extension: extensionId } : {}),
     });
     if (error) {
+      if (extendedVideoRoom && booking.daily_room_name) {
+        await ensureVideoRoom(booking.daily_room_name, booking.scheduled_at, booking.duration_minutes, true)
+          .catch((e) => console.error('session-extension: rollback Daily room exp failed', bookingId, String(e)));
+      }
       if (error.code === 'P0002') return json({ error: 'Session not found' }, 404);
       if (error.code === '42501') return json({ error: 'Action not permitted' }, 403);
       if (error.code === 'P0001' || error.code === '23P01') {
