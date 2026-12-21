@@ -83,6 +83,17 @@ serveWithErrorReporting('session-extension', async (req) => {
       }
     }
 
+    if (action === 'approve' && booking.session_type === 'video' &&
+        booking.daily_room_name && booking.meeting_link && !booking.daily_room_deleted_at) {
+      const { data: pendingExt, error: extErr } = await db.from('session_extensions')
+        .select('minutes, status').eq('id', extensionId).eq('booking_id', bookingId).maybeSingle();
+      if (extErr) throw extErr;
+      if (pendingExt?.status === 'pending') {
+        const nextDuration = Math.min(booking.duration_minutes + Number(pendingExt.minutes ?? 0), 480);
+        await ensureVideoRoom(booking.daily_room_name, booking.scheduled_at, nextDuration, true);
+      }
+    }
+
     const { data, error } = await db.rpc('session_extension_action', {
       p_actor: user.id, p_booking: bookingId, p_action: action,
       ...(action === 'start' ? { p_minutes: minutes } : {}),
@@ -95,15 +106,6 @@ serveWithErrorReporting('session-extension', async (req) => {
         return json({ error: 'That request is no longer open or the time is no longer available.' }, 409);
       }
       throw error;
-    }
-    if (action === 'approve' && booking.session_type === 'video' &&
-        booking.daily_room_name && booking.meeting_link && !booking.daily_room_deleted_at) {
-      const nextDuration = Number(data?.durationMinutes ?? (booking.duration_minutes + Number(data?.minutes ?? 0)));
-      try {
-        await ensureVideoRoom(booking.daily_room_name, booking.scheduled_at, nextDuration, true);
-      } catch (videoErr) {
-        console.error('session-extension: could not extend video room', bookingId, String(videoErr));
-      }
     }
     if ((action === 'deny' || action === 'abandon') && stripe) {
       await releaseExtensionHold(db, stripe, data.id);
