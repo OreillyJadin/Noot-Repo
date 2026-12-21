@@ -168,6 +168,19 @@ try {
   await change(id, { scheduled_at: b.scheduled_at });
   await change(id, { video_link_sent_at: b.video_link_sent_at });
 
+  const videoShareLinks = (client: typeof s.client) => client.from('video_share_links');
+  const expiredShare = {
+    code: 'Expired' + crypto.randomUUID().replaceAll('-', '').slice(0, 15),
+    join_url: `${b.meeting_link}?t=sim`,
+    expires_at: new Date(Date.now() - 60_000).toISOString(),
+  };
+  await videoShareLinks(db).insert(expiredShare).throwOnError();
+  const anonymous = createClient(URL, ANON, { auth: { persistSession: false } });
+  for (const [label, client] of [['anonymous', anonymous], ['participant', s.client], ['outsider', other.client]] as const) {
+    const read = await videoShareLinks(client).select('join_url').eq('code', expiredShare.code);
+    const write = await videoShareLinks(client).insert({ ...expiredShare, code: 'a'.repeat(22) });
+    check(`${label} cannot read or insert share links directly`, read.error?.code === '42501' && write.error?.code === '42501');
+  }
   if (functions) {
     check('non-participant join returns 403', (await call('join-video-session', other.token, { bookingId: id })).status === 403);
     for (const [label, token] of [['student', s.token], ['tutor', t.token]]) {
@@ -176,6 +189,27 @@ try {
     }
     const computerJoin = await call('join-video-session', s.token, { bookingId: id, device: 'computer' });
     check('computer join creates a simulated participant token', computerJoin.status === 200 && computerJoin.body.url === `${b.meeting_link}?t=sim`);
+    const shortJoin = { bookingId: id, device: 'computer', shortLink: true };
+    check('outsider cannot mint a computer share link', (await call('join-video-session', other.token, shortJoin)).status === 403);
+    const shared = await call('join-video-session', s.token, shortJoin);
+    const code = typeof shared.body.url === 'string' ? new globalThis.URL(shared.body.url).searchParams.get('c') : null;
+    check('computer sharing returns an opaque link, not a Daily token', shared.status === 200 &&
+      typeof code === 'string' && /^[A-Za-z0-9]{22}$/.test(code) && !shared.body.url.includes('daily.co') && !shared.body.url.includes('t='));
+    const resolve = (code: string) => fetch(`${URL}/functions/v1/j?c=${code}`, { redirect: 'manual' });
+    if (code) {
+      const redirect = await resolve(code);
+      check('valid link redirects without login or caching', redirect.status === 302 &&
+        redirect.headers.get('location') === computerJoin.body.url && redirect.headers.get('cache-control') === 'no-store' &&
+        redirect.headers.get('referrer-policy') === 'no-referrer');
+      const { data: saved } = await videoShareLinks(db).select('expires_at').eq('code', code).single().throwOnError();
+      const exp = Math.floor((Date.parse(b.scheduled_at) + (b.duration_minutes + 30) * 60_000) / 1000) * 1000;
+      check('share link expires with its Daily token', !!saved && Date.parse(saved.expires_at) === exp);
+      await videoShareLinks(db).delete().eq('code', code).throwOnError();
+    }
+    for (const code of [expiredShare.code, crypto.randomUUID().replaceAll('-', '').slice(0, 22), 'invalid']) {
+      const response = await resolve(code);
+      check('unavailable link cannot redirect', response.status === 404 && !response.headers.has('location'));
+    }
     const unsupportedDevice = await call('join-video-session', s.token, { bookingId: id, device: 'tablet' });
     check('unsupported join device is rejected', unsupportedDevice.status === 400);
     await db.from('users').update({ status: 'suspended' }).eq('id', s.id).throwOnError();
@@ -183,6 +217,7 @@ try {
     await checkBoardDenied('suspended participant', s.client);
     await db.from('users').update({ status: 'active' }).eq('id', s.id).throwOnError();
   }
+  await videoShareLinks(db).delete().eq('code', expiredShare.code).throwOnError();
   const name = b.daily_room_name;
   if (functions) {
     const proposal = await call('reschedule-booking', t.token, { bookingId: id, action: 'propose', newScheduledAt: hoursFromNow(0.5) });

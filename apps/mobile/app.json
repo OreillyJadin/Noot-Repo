@@ -107,7 +107,8 @@
       "expo-notifications",
       "@sentry/react-native/expo",
       "@react-native-community/datetimepicker",
-      "expo-font"
+      "expo-font",
+      "expo-mail-composer"
     ],
     "experiments": {
       "typedRoutes": false
