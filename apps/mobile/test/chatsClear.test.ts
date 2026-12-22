@@ -72,3 +72,9 @@ test('only a full swipe or a deep, fast flick clears the chat', () => {
   assert.equal(resolveSwipeEnd(-120, -0.59, false, 84, 350), 'open');
   assert.equal(resolveSwipeEnd(-117, -0.8, false, 84, 350), 'open');
 });
+
+test('a rightward flick cancels even beyond the full-swipe clear threshold', () => {
+  assert.equal(resolveSwipeEnd(-220, 0.25, false, 84, 350), 'closed');
+  assert.equal(resolveSwipeEnd(-220, 0.25, true, 84, 350), 'closed');
+  assert.equal(resolveSwipeEnd(-220, 0.24, false, 84, 350), 'clear');
+});
