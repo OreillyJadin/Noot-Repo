@@ -249,89 +249,66 @@ try {
     Number(pending?.student_fee) === expectedStudentFee,
     `stored $${pending?.price} session + $${pending?.student_fee} fee`);
 
-  stage = 'verify minimum booking lead time and short-notice deadline';
-  const ninetyMinuteAt = hoursFromNow(1.5);
-  const tooSoonIntent = await call('create-payment-intent', {
-    tutorId, courseCode, durationMinutes: 60, scheduledAt: ninetyMinuteAt,
-  }, studentToken);
-  step('create-payment-intent rejects a booking 90 minutes out',
-    tooSoonIntent.status === 400 && /at least 2 hours ahead/i.test(String(tooSoonIntent.body.error)),
-    `HTTP ${tooSoonIntent.status}: ${tooSoonIntent.body.error ?? ''}`);
-  const tooSoonConfirm = await call('confirm-booking', {
-    tutorId, courseCode, durationMinutes: 60, scheduledAt: ninetyMinuteAt,
-    sessionType: 'in_person', paymentIntentId: `sim_pi_lead_time_${crypto.randomUUID()}`,
-  }, studentToken);
-  step('confirm-booking rejects a booking 90 minutes out',
-    tooSoonConfirm.status === 400 && /at least 2 hours ahead/i.test(String(tooSoonConfirm.body.error)),
-    `HTTP ${tooSoonConfirm.status}: ${tooSoonConfirm.body.error ?? ''}`);
-
-  const graceAt = await addAvailabilityAtLead(112, 30, 106);
-  let gracePaymentIntentId = `sim_pi_checkout_grace_${crypto.randomUUID()}`;
-  if (stripeTestMode()) {
-    const graceIntentAt = await addAvailabilityAtLead(180, 30, 120);
-    const graceIntent = await api.createPaymentIntent({
-      tutorId, courseCode, durationMinutes: 30, scheduledAt: graceIntentAt,
-    });
-    intents.push(graceIntent.paymentIntentId);
-    const metadata = await setPaymentIntentMetadata(graceIntent.paymentIntentId, {
-      scheduled_at: graceAt,
-      duration_minutes: '30',
-    });
-    if (metadata.error) throw new Error(metadata.error.message ?? 'Could not bind grace PaymentIntent');
-    await authorizeHold(graceIntent.paymentIntentId);
-    gracePaymentIntentId = graceIntent.paymentIntentId;
-  }
-  const graceConfirm = await call('confirm-booking', {
-    tutorId, courseCode, durationMinutes: 30, scheduledAt: graceAt,
-    sessionType: 'in_person', paymentIntentId: gracePaymentIntentId,
-  }, studentToken);
-  if (typeof graceConfirm.body.bookingId === 'string') bookings.push(graceConfirm.body.bookingId);
-  step('confirm-booking accepts a booking about 1h52 out',
-    graceConfirm.status === 200 && typeof graceConfirm.body.bookingId === 'string',
-    `HTTP ${graceConfirm.status}: ${graceConfirm.body.error ?? ''}`);
-
-  const belowGraceAt = hoursFromNow(1 + 40 / 60);
-  const belowGraceConfirm = await call('confirm-booking', {
-    tutorId, courseCode, durationMinutes: 30, scheduledAt: belowGraceAt,
-    sessionType: 'in_person', paymentIntentId: `sim_pi_checkout_expired_${crypto.randomUUID()}`,
-  }, studentToken);
-  step('confirm-booking rejects a booking about 1h40 out',
-    belowGraceConfirm.status === 400 && /at least 2 hours ahead/i.test(String(belowGraceConfirm.body.error)),
-    `HTTP ${belowGraceConfirm.status}: ${belowGraceConfirm.body.error ?? ''}`);
-
-  const shortNoticeAt = await addAvailabilityAtLead(150, 30, 120);
-  const shortNoticePi = await api.createPaymentIntent({
-    tutorId, courseCode, durationMinutes: 30, scheduledAt: shortNoticeAt,
+  stage = 'verify no minimum booking lead time and updated accept deadlines';
+  const ninetyMinuteAt = await addAvailabilityAtLead(90, 30, 80);
+  const ninetyPi = await api.createPaymentIntent({
+    tutorId, courseCode, durationMinutes: 30, scheduledAt: ninetyMinuteAt,
   });
-  intents.push(shortNoticePi.paymentIntentId);
-  if (shortNoticePi.paymentIntentId.startsWith('pi_')) await authorizeHold(shortNoticePi.paymentIntentId);
-  const shortNoticeBooking = await api.bookings.confirm({
-    tutorId, courseCode, scheduledAt: shortNoticeAt, durationMinutes: 30, sessionType: 'in_person',
-    paymentIntentId: shortNoticePi.paymentIntentId,
+  intents.push(ninetyPi.paymentIntentId);
+  if (ninetyPi.paymentIntentId.startsWith('pi_')) await authorizeHold(ninetyPi.paymentIntentId);
+  const ninetyBooking = await api.bookings.confirm({
+    tutorId, courseCode, scheduledAt: ninetyMinuteAt, durationMinutes: 30, sessionType: 'in_person',
+    paymentIntentId: ninetyPi.paymentIntentId,
   });
-  bookings.push(shortNoticeBooking.bookingId);
-  const { data: shortNoticeRow, error: shortNoticeError } = await admin.from('bookings')
-    .select('scheduled_at,accept_by').eq('id', shortNoticeBooking.bookingId).single();
-  if (shortNoticeError) throw shortNoticeError;
-  const shortNoticeStart = new Date(shortNoticeAt).getTime();
-  const shortNoticeLead = shortNoticeStart - Date.now();
-  step('a booking about two and a half hours out has a deadline one hour before start',
-    shortNoticeLead >= 2 * 3_600_000 && shortNoticeLead < 3 * 3_600_000 &&
+  bookings.push(ninetyBooking.bookingId);
+  const { data: ninetyRow, error: ninetyError } = await admin.from('bookings')
+    .select('scheduled_at,accept_by').eq('id', ninetyBooking.bookingId).single();
+  if (ninetyError) throw ninetyError;
+  step('a booking 90 minutes out is accepted and has a deadline 30 minutes before start',
     Math.abs(
-      new Date(shortNoticeRow.accept_by).getTime() - (new Date(shortNoticeRow.scheduled_at).getTime() - 3_600_000),
+      new Date(ninetyRow.accept_by).getTime() - (new Date(ninetyRow.scheduled_at).getTime() - 30 * 60_000),
     ) <= 60_000,
-    `lead=${Math.round(shortNoticeLead / 60_000)} minutes, accept_by=${shortNoticeRow.accept_by}`);
-  const { error: shortNoticeRescheduleError } = await admin.from('bookings')
-    .update({ scheduled_at: hoursFromNow(50 / 60) }).eq('id', shortNoticeBooking.bookingId);
-  if (shortNoticeRescheduleError) throw shortNoticeRescheduleError;
-  const tooCloseAccept = await call(
+    `accept_by=${ninetyRow.accept_by}`);
+
+  const immediateAt = await addAvailabilityAtLead(20, 30, 15);
+  const immediatePi = await api.createPaymentIntent({
+    tutorId, courseCode, durationMinutes: 30, scheduledAt: immediateAt,
+  });
+  intents.push(immediatePi.paymentIntentId);
+  if (immediatePi.paymentIntentId.startsWith('pi_')) await authorizeHold(immediatePi.paymentIntentId);
+  const immediateBooking = await api.bookings.confirm({
+    tutorId, courseCode, scheduledAt: immediateAt, durationMinutes: 30, sessionType: 'in_person',
+    paymentIntentId: immediatePi.paymentIntentId,
+  });
+  bookings.push(immediateBooking.bookingId);
+  const { data: immediateRow, error: immediateError } = await admin.from('bookings')
+    .select('scheduled_at,accept_by').eq('id', immediateBooking.bookingId).single();
+  if (immediateError) throw immediateError;
+  step('a booking right before start gives the tutor until the session starts to accept',
+    Math.abs(
+      new Date(immediateRow.accept_by).getTime() - new Date(immediateRow.scheduled_at).getTime(),
+    ) <= 60_000,
+    `scheduled_at=${immediateRow.scheduled_at}, accept_by=${immediateRow.accept_by}`);
+  const immediateAccept = await call(
     'respond-booking-request',
-    { bookingId: shortNoticeBooking.bookingId, action: 'accept' },
+    { bookingId: immediateBooking.bookingId, action: 'accept' },
     tutorToken,
   );
-  step('tutor cannot accept a request 50 minutes before start',
-    tooCloseAccept.status === 409 && /too close to the start time to accept/i.test(String(tooCloseAccept.body.error)),
-    `HTTP ${tooCloseAccept.status}: ${tooCloseAccept.body.error ?? ''}`);
+  step('tutor can accept a short-notice booking right before start',
+    immediateAccept.status === 200,
+    `HTTP ${immediateAccept.status}: ${immediateAccept.body.error ?? ''}`);
+
+  const { error: pastStartError } = await admin.from('bookings')
+    .update({ scheduled_at: hoursFromNow(-5 / 60), accept_by: hoursFromNow(10 / 60) }).eq('id', ninetyBooking.bookingId);
+  if (pastStartError) throw pastStartError;
+  const tooLateAccept = await call(
+    'respond-booking-request',
+    { bookingId: ninetyBooking.bookingId, action: 'accept' },
+    tutorToken,
+  );
+  step('tutor cannot accept a request after the session start time',
+    tooLateAccept.status === 409 && /already started/i.test(String(tooLateAccept.body.error)),
+    `HTTP ${tooLateAccept.status}: ${tooLateAccept.body.error ?? ''}`);
 
   stage = 'verify overlapping slot and response authorization';
   await auth.signInWithPassword(otherEmail, PASSWORD);

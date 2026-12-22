@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser } from '../_shared/auth.ts';
-import { applyRoomAccess, videoJoinUrl, videoWindow } from '../_shared/daily.ts';
+import { applyRoomAccess, videoJoinUrl, videoTokenExp, videoWindow } from '../_shared/daily.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
 import { newVideoShareCode } from '../_shared/video-share.ts';
 
@@ -51,18 +51,19 @@ serveWithErrorReporting('join-video-session', async (req: Request) => {
     } catch (error) {
       console.error('join-video-session: could not apply room access', String(error));
     }
+    const tokenExp = videoTokenExp(b.scheduled_at, b.duration_minutes);
     const joinUrl = await videoJoinUrl(
       b.meeting_link,
       b.daily_room_name,
       user.id,
       profile.first_name || 'Noot participant',
-      window.exp,
+      tokenExp,
       device,
     );
     if (shortLink) {
       const code = newVideoShareCode();
       const { error } = await db.from('video_share_links').insert({
-        code, join_url: joinUrl, expires_at: new Date(window.exp * 1000).toISOString(),
+        code, join_url: joinUrl, expires_at: new Date(tokenExp * 1000).toISOString(),
       });
       if (error) throw error;
       const publicBase = (Deno.env.get('VIDEO_SHARE_PUBLIC_BASE_URL') ?? url).replace(/\/+$/, '');

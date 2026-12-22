@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyRoomAccess, deleteVideoRoom, ensureVideoRoom, newRoomName, ROOM_ACCESS, tokenProperties, videoJoinUrl, videoWindow } from '../functions/_shared/daily.ts';
+import { applyRoomAccess, deleteVideoRoom, ensureVideoRoom, newRoomName, ROOM_ACCESS, tokenProperties, videoJoinUrl, videoTokenExp, videoWindow } from '../functions/_shared/daily.ts';
 
 test('Daily rooms and tokens are private, scoped, bounded and omit recording/transcription', async () => {
   const originalDeno = (globalThis as any).Deno;
@@ -33,7 +33,7 @@ test('Daily rooms and tokens are private, scoped, bounded and omit recording/tra
     assert.deepEqual(requests[1].body, { properties: { ...bounds, ...ROOM_ACCESS } });
     const url = await videoJoinUrl('https://noot.daily.co/noot-abcd1234', 'noot-abcd1234', 'user', 'Sam', bounds.exp);
     assert.match(url, /\?t=participant-token$/);
-    assert.deepEqual(requests[2].body.properties, { room_name: 'noot-abcd1234', user_name: 'Sam', user_id: 'user', exp: bounds.exp, eject_at_token_exp: true, is_owner: false });
+    assert.deepEqual(requests[2].body.properties, { room_name: 'noot-abcd1234', user_name: 'Sam', user_id: 'user', exp: bounds.exp, eject_at_token_exp: false, is_owner: false });
     const computerUserId = '550e8400-e29b-41d4-a716-446655440000';
     const computerProperties = tokenProperties('noot-abcd1234', computerUserId, 'Sam', bounds.exp, 'computer');
     assert.equal(computerProperties.user_id, 'c-550e8400e29b41d4a716446655440000');
@@ -73,4 +73,6 @@ test('Daily rooms and tokens are private, scoped, bounded and omit recording/tra
   for (let i = 0; i < 10; i++) assert.match(newRoomName(), /^noot-[a-z0-9]{8}$/);
   assert.equal(bounds.nbf, Date.parse(at) / 1000 - 3600);
   assert.equal(bounds.exp, Date.parse(at) / 1000 + 5400);
+  assert.equal(videoTokenExp(at, 60), videoWindow(at, 480).exp);
+  assert.equal(videoTokenExp(at, 450), videoWindow(at, 480).exp);
 });

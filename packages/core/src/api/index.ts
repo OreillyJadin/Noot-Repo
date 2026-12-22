@@ -2556,20 +2556,20 @@ export const api = {
 
     extensionOptions(bookingId: string): Promise<{
       durationMinutes?: number;
-      options: { minutes: 15 | 30; amountCents: number }[];
-      request: { id: string; status: 'authorizing' | 'pending'; minutes: 15 | 30; amountCents: number } | null;
+      options: { minutes: 30 | 60; amountCents: number }[];
+      request: { id: string; status: 'authorizing' | 'pending'; minutes: 30 | 60; amountCents: number } | null;
     }> {
       return invokeFn('session-extension', { bookingId, action: 'options' });
     },
 
-    startExtension(bookingId: string, minutes: 15 | 30): Promise<{
-      id: string; clientSecret: string; amountCents: number; authorized: boolean;
+    startExtension(bookingId: string, minutes: 30 | 60): Promise<{
+      id: string; clientSecret: string | null; amountCents: number; authorized: boolean;
     }> {
       return invokeFn('session-extension', { bookingId, minutes, action: 'start' });
     },
 
     updateExtension(bookingId: string, extensionId: string, action: 'submit' | 'approve' | 'deny' | 'abandon'): Promise<{
-      id: string; status: 'pending' | 'approved' | 'denied'; minutes: 15 | 30;
+      id: string; status: 'pending' | 'approved' | 'denied'; minutes: 30 | 60; durationMinutes?: number;
     }> {
       return invokeFn('session-extension', { bookingId, extensionId, action });
     },
