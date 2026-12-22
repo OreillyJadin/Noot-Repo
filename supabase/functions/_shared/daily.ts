@@ -59,6 +59,12 @@ export function videoWindow(scheduledAt: string, durationMinutes: number) {
   return { nbf: Math.floor((start - 3_600_000) / 1000), exp: Math.floor((start + (durationMinutes + 30) * 60_000) / 1000) };
 }
 
+// Participant tokens carry the max possible session window (480 min) so repeated
+// 30/60-min extensions never eject active participants; unextended rooms still evict at room exp.
+export function videoTokenExp(scheduledAt: string, _durationMinutes?: number) {
+  return videoWindow(scheduledAt, 480).exp;
+}
+
 export function newRoomName(): string {
   const alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789';
   return 'noot-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => alphabet[n % alphabet.length]).join('');
@@ -128,7 +134,7 @@ export function tokenProperties(
     user_name: device === 'computer' ? `${firstName} (computer)` : firstName,
     user_id: device === 'computer' ? `c-${userId.replace(/-/g, '')}` : userId,
     exp,
-    eject_at_token_exp: true,
+    eject_at_token_exp: false,
     is_owner: false,
     ...(device === 'computer' ? { start_audio_off: true, start_video_off: true } : {}),
   };

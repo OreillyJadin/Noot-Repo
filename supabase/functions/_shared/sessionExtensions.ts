@@ -22,7 +22,7 @@ export async function releaseExtensionHold(db: SupabaseClient, stripe: Stripe, i
 type Extension = {
   id: string;
   booking_id: string;
-  stripe_payment_intent_id: string;
+  stripe_payment_intent_id: string | null;
   amount_cents: number;
   payout_cents: number;
   status: string;
@@ -34,6 +34,16 @@ async function settleApproved(db: SupabaseClient, stripe: Stripe, extension: Ext
     .eq('id', bookingId).single();
   if (error) throw error;
   if (!['completed', 'cancelled', 'no_show'].includes(booking.status)) return;
+  if (extension.amount_cents === 0 && !extension.stripe_payment_intent_id) {
+    const { error: updateError } = await db.from('session_extensions').update({
+      settled_at: new Date().toISOString(),
+    }).eq('id', id).is('settled_at', null);
+    if (updateError) throw updateError;
+    return;
+  }
+  if (!extension.stripe_payment_intent_id) {
+    throw new Error('Paid extension is missing a Stripe payment intent');
+  }
   // Extra time is only owed for a completed session. The original booking keeps its own
   // cancellation/no-show terms and credits; those do not apply to time never delivered.
   const shouldCapture = booking.status === 'completed';

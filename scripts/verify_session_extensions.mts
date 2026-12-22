@@ -31,11 +31,13 @@ async function makeUser(label: string) {
   return { id: user.id, client };
 }
 
-async function makeBooking(student: string, tutor: string, startAt: number, paymentId: string) {
+async function makeBooking(student: string, tutor: string, startAt: number, paymentId: string | null) {
+  const isFree = paymentId === null;
   const booking = checked(await admin.from('bookings').insert({
     student_id: student, tutor_id: tutor, subject: 'MGT 300', status: 'confirmed', session_type: 'in_person',
     scheduled_at: new Date(startAt).toISOString(), cancellation_deadline: new Date(startAt).toISOString(),
-    duration_minutes: 30, price: 10, student_fee: 1.70, platform_fee: 3.25, tutor_payout_amount: 6.75,
+    duration_minutes: 30, price: isFree ? 0 : 10, student_fee: isFree ? 0 : 1.70,
+    platform_fee: isFree ? 0 : 3.25, tutor_payout_amount: isFree ? 0 : 6.75,
     stripe_payment_intent_id: paymentId,
   }).select('id').single());
   bookings.push(booking.id);
@@ -53,29 +55,30 @@ try {
   const outsider = await makeUser('outsider');
   const base = await makeBooking(student.id, tutor.id, start, `pi_fixture_${crypto.randomUUID()}`);
   assert.ok((await student.client.from('session_extensions').insert({
-    booking_id: base, minutes: 15, amount_cents: 50, payout_cents: 50, original_end: new Date(originalEnd).toISOString(),
+    booking_id: base, minutes: 30, amount_cents: 50, payout_cents: 50, original_end: new Date(originalEnd).toISOString(),
   })).error);
   assert.ok((await student.client.rpc('session_extension_action', {
-    p_actor: student.id, p_booking: base, p_action: 'start', p_minutes: 15,
+    p_actor: student.id, p_booking: base, p_action: 'start', p_minutes: 30,
   })).error);
   assert.equal((await action(outsider.id, base, 'options')).error?.code, 'P0002');
-  assert.equal((await action(tutor.id, base, 'start', undefined, 15)).error?.code, '42501');
+  assert.equal((await action(tutor.id, base, 'start', undefined, 30)).error?.code, '42501');
   console.log('PASS client writes, forged actors, and nonparticipant reads are blocked');
 
-  assert.deepEqual(checked(await action(student.id, base, 'options')).options, []);
-  checked(await admin.from('tutor_availability').insert(Array.from({ length: 7 }, (_, day_of_week) => ({
-    tutor_id: tutor.id, day_of_week, start_time: '00:00', end_time: '24:00',
-  }))));
-  const { id } = checked(await action(student.id, base, 'start', undefined, 15));
+  // 30 and 60 min options are available even without tutor_availability rows.
+  assert.deepEqual(checked(await action(student.id, base, 'options')).options, [
+    { minutes: 30, amountCents: 1170 },
+    { minutes: 60, amountCents: 2340 },
+  ]);
+  const { id } = checked(await action(student.id, base, 'start', undefined, 30));
   assert.ok((await student.client.from('session_extensions').select('stripe_payment_intent_id').eq('booking_id', base)).error);
   assert.ok((await student.client.from('session_extensions').update({ status: 'approved' }).eq('booking_id', base)).error);
-  assert.equal(checked(await action(student.id, base, 'start', undefined, 15)).id, id);
-  assert.equal(checked(await action(student.id, base, 'options')).request.amountCents, 585);
+  assert.equal(checked(await action(student.id, base, 'start', undefined, 30)).id, id);
+  assert.equal(checked(await action(student.id, base, 'options')).request.amountCents, 1170);
   assert.ok((await action(student.id, base, 'submit', id)).error);
   checked(await admin.from('session_extensions').update({ stripe_payment_intent_id: `pi_fixture_${id}` }).eq('id', id));
   checked(await action(student.id, base, 'submit', id));
   assert.ok((await action(student.id, base, 'approve', id)).error);
-  console.log('PASS only available time is quoted at the original rate and only the tutor may approve');
+  console.log('PASS 30/60 min extensions quote at the original rate without requiring extra availability and only the tutor may approve');
 
   const conflict = await makeBooking(outsider.id, tutor.id, originalEnd, `pi_fixture_${crypto.randomUUID()}`);
   assert.ok((await action(tutor.id, base, 'approve', id)).error);
@@ -84,24 +87,38 @@ try {
   checked(await action(tutor.id, base, 'approve', id));
   const after = checked(await admin.from('bookings').select('scheduled_end,duration_minutes,price')
     .eq('id', base).single());
-  assert.equal(after.duration_minutes, 45);
+  assert.equal(after.duration_minutes, 60);
   const own = checked(await student.client.from('bookings').select('duration_minutes,session_extensions(minutes)')
     .eq('id', base).single());
-  assert.deepEqual(own.session_extensions, [{ minutes: 15 }]);
+  assert.deepEqual(own.session_extensions, [{ minutes: 30 }]);
   assert.equal(own.duration_minutes - own.session_extensions[0].minutes, 30);
   assert.deepEqual(checked(await outsider.client.from('session_extensions').select('minutes').eq('booking_id', base)), []);
-  assert.equal(Date.parse(after.scheduled_end), originalEnd + 15 * 60_000);
+  assert.equal(Date.parse(after.scheduled_end), originalEnd + 30 * 60_000);
   assert.equal(Number(after.price), 10);
   assert.equal(checked(await admin.rpc('expire_session_extension', { p_extension: id })), false);
   console.log('PASS late conflicts block approval; retry does not extend or charge twice');
 
+  // Free/admin bookings ($0, no Stripe PI) can also be extended.
+  checked(await admin.from('bookings').update({ status: 'cancelled' }).eq('id', base));
+  const freeBooking = await makeBooking(student.id, tutor.id, start, null);
+  assert.deepEqual(checked(await action(student.id, freeBooking, 'options')).options, [
+    { minutes: 30, amountCents: 0 },
+    { minutes: 60, amountCents: 0 },
+  ]);
+  const freeStart = checked(await action(student.id, freeBooking, 'start', undefined, 60));
+  checked(await action(student.id, freeBooking, 'submit', freeStart.id));
+  checked(await action(tutor.id, freeBooking, 'approve', freeStart.id));
+  const freeAfter = checked(await admin.from('bookings').select('duration_minutes').eq('id', freeBooking).single());
+  assert.equal(freeAfter.duration_minutes, 90);
+  console.log('PASS free/admin bookings can be extended for 30 or 60 min without Stripe');
+
   if (stripeTestMode()) {
-    checked(await admin.from('bookings').update({ status: 'cancelled' }).eq('id', base));
+    checked(await admin.from('bookings').update({ status: 'cancelled' }).eq('id', freeBooking));
     const original = await createManualCaptureIntent(1170);
     holds.push(original.id);
     const paid = await makeBooking(student.id, tutor.id, start, original.id);
     const hold = checked(await student.client.functions.invoke('session-extension', {
-      body: { action: 'start', bookingId: paid, minutes: 15 },
+      body: { action: 'start', bookingId: paid, minutes: 30 },
     }));
     const extension = checked(await admin.from('session_extensions').select('stripe_payment_intent_id')
       .eq('id', hold.id).single());
