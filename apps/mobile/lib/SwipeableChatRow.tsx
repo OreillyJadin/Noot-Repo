@@ -28,6 +28,7 @@ interface Drag {
   captureDx: number;
   dx: number;
   vx: number;
+  lastMoveAt: number;
   end: 'released' | 'terminated' | null;
 }
 
@@ -94,7 +95,7 @@ function createSwipe() {
     onPanResponderGrant: (_, { vx }) => {
       swiped = true;
       // PanResponder resets dx on grant; subsequent moves are relative to this point.
-      const gesture: Drag = { startOffset: null, captureDx, dx: 0, vx, end: null };
+      const gesture: Drag = { startOffset: null, captureDx, dx: 0, vx, lastMoveAt: Date.now(), end: null };
       drag = gesture;
       callbacks?.onSwipeStateChange(true);
       translateX.stopAnimation((offset) => {
@@ -106,13 +107,13 @@ function createSwipe() {
     onPanResponderMove: (_, { dx, vx }) => {
       if (!drag) return;
       drag.dx = dx;
-      drag.vx = vx;
+      drag.lastMoveAt = Date.now();
       updateDrag(drag);
     },
     onPanResponderRelease: (_, { dx, vx }) => {
       if (!drag) return;
       drag.dx = dx;
-      drag.vx = vx;
+      drag.vx = Date.now() - drag.lastMoveAt > 80 ? 0 : vx;
       drag.end = 'released';
       updateDrag(drag);
     },
