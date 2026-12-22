@@ -101,6 +101,8 @@ export interface BodyProps {
   refreshTint?: string;
   /** Enables pull-to-refresh. The spinner shows until the returned promise settles. */
   onRefresh?: () => Promise<unknown> | void;
+  scrollEnabled?: React.ComponentProps<typeof ScrollView>['scrollEnabled'];
+  onScroll?: React.ComponentProps<typeof ScrollView>['onScroll'];
 }
 
 // forwardRef exposes the inner ScrollView so callers (e.g. the tab bar's
@@ -108,7 +110,7 @@ export interface BodyProps {
 // KeyboardAwareScrollView keeps the focused field, and the caret of a growing multiline
 // field, above the keyboard on iOS and Android.
 export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
-  { children, pad = 20, contentStyle, header, refreshTint, onRefresh },
+  { children, pad = 20, contentStyle, header, refreshTint, onRefresh, scrollEnabled, onScroll },
   ref,
 ) {
   const t = useTheme();
@@ -134,6 +136,9 @@ export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
           ) : undefined
         }
         style={styles.bodyScroll}
+        scrollEnabled={scrollEnabled}
+        onScroll={onScroll}
+        scrollEventThrottle={onScroll ? 16 : undefined}
         contentContainerStyle={[{ padding: pad, paddingTop: 4, gap: 14 }, contentStyle]}
         // persistTaps: a control under the keyboard responds on the FIRST tap instead of the
         // tap being swallowed to dismiss. dismissMode: scrolling the page puts the keyboard
