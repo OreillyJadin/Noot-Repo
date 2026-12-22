@@ -1,4 +1,4 @@
-import React, { useEffect, useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, type PanResponderGestureState, type PressableProps, type ViewStyle } from 'react-native';
 import { useTheme } from '@noot/ui';
 import { computeSwipeOffset, resolveSwipeEnd, shouldCaptureHorizontalSwipe } from './swipeChatGesture';
@@ -104,7 +104,7 @@ function createSwipe() {
         updateDrag(gesture);
       });
     },
-    onPanResponderMove: (_, { dx, vx }) => {
+    onPanResponderMove: (_, { dx }) => {
       if (!drag) return;
       drag.dx = dx;
       drag.lastMoveAt = Date.now();
@@ -162,10 +162,16 @@ export function SwipeableChatRow({
 }: Props) {
   const t = useTheme();
   const [swipe] = useState(createSwipe);
+  const clearRef = useRef<View>(null);
   useEffect(() => {
     swipe.setCallbacks({ onOpenChange, onSwipeStateChange, onClear });
   }, [swipe, onOpenChange, onSwipeStateChange, onClear]);
   useEffect(() => swipe.syncOpen(open), [swipe, open]);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || open) return;
+    const button = clearRef.current as unknown as HTMLElement | null;
+    if (button && button.ownerDocument.activeElement === button) button.blur();
+  }, [open]);
   useEffect(() => swipe.dispose, [swipe]);
 
   return (
@@ -190,6 +196,7 @@ export function SwipeableChatRow({
         </Pressable>
       </Animated.View>
       <Pressable
+        ref={clearRef}
         accessibilityRole="button"
         accessibilityLabel="Clear conversation"
         aria-hidden={Platform.OS === 'web' ? undefined : !open}
