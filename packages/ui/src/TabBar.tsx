@@ -160,7 +160,7 @@ export function WideShell({ children, layout = 'focused' }: { children: React.Re
         <View testID="desktop-content" style={[styles.columnInner, layout === 'workspace' || layout === 'landing' ? styles.workspace : null, layout === 'auth' ? styles.authColumn : null]}>{children}</View>
       </View>
       {layout === 'auth' ? <ScrollView style={{ flex: 1, backgroundColor: t.band }} contentContainerStyle={styles.authStory}>
-        <View style={styles.authBrand}><GeckoMark size={64} /><WordmarkImage size={48} color={t.onBand} /></View>
+        <View style={styles.authBrand}><GeckoMark size={64} style={{ tintColor: t.onBand }} /><WordmarkImage size={48} color={t.onBand} /></View>
         <Text style={[styles.authEyebrow, { color: t.onBand }]}>YOUR CAMPUS. YOUR PEOPLE.</Text>
         <Text style={[styles.authTitle, { color: t.onBand, fontFamily: t.headingFont }]}>A little help.{'\n'}A lot more possible.</Text>
         <Text style={[styles.authSubtitle, { color: t.onBand }]}>Connect with peer tutors who know your classes, your professors, and campus life.</Text>

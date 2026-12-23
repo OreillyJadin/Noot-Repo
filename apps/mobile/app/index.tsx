@@ -36,7 +36,7 @@ export default function Landing() {
           <Text style={[styles.heroSub, { color: t.onAccent }, wide && styles.heroSubWide]}>
             Same classes, same professors, same syllabus — from students who already aced them.
           </Text>
-          {wide ? <View style={styles.heroSignature}><GeckoMark size={100} /><Text style={{ color: t.onAccent, fontSize: 14 }}>Your next breakthrough starts here.</Text></View> : null}
+          {wide ? <View style={styles.heroSignature}><GeckoMark size={100} style={{ tintColor: t.onAccent }} /><Text style={{ color: t.onAccent, fontSize: 14 }}>Your next breakthrough starts here.</Text></View> : null}
         </View>
 
         <View style={[styles.getStarted, wide && styles.getStartedWide]}>
