@@ -328,7 +328,7 @@ serveWithErrorReporting('confirm-booking', async (req) => {
     }
 
     const cancellationDeadline = cancellationDeadlineFor(new Date(resolved.scheduledAt)).toISOString();
-    const acceptBy = acceptDeadline(confirmNowMs, scheduledAtMs).toISOString();
+    const acceptBy = acceptDeadline(scheduledAtMs).toISOString();
     let seriesId: string | null = null;
 
     if (repeatWeeks !== undefined) {
