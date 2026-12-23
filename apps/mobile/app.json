@@ -3,7 +3,7 @@
     "name": "noot",
     "slug": "noot",
     "scheme": "noot",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
@@ -11,7 +11,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.watchmenventures.noot",
       "associatedDomains": ["applinks:app.trynoot.com", "applinks:trynoot.com"],
-      "buildNumber": "33",
+      "buildNumber": "34",
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "noot needs access to your photos so you can set a profile picture and send images in chat.",
         "NSFaceIDUsageDescription": "Use Face ID to unlock noot.",
