@@ -4,6 +4,7 @@ import { useTheme } from './ThemeProvider';
 import { Ic, type IconName } from './Icon';
 import { TEXT_CAPS, useLargeText } from './textScale';
 import { parseRadius } from './_util';
+import { useDesktopLayout } from './responsive';
 
 export interface LargeHeaderProps {
   title: string;
@@ -29,10 +30,14 @@ export interface ListSectionProps {
   label?: string;
   action?: { label: string; onPress: () => void };
   children: React.ReactNode;
+  /** Turn list items into independent cards on desktop; mobile retains the list. */
+  grid?: boolean;
 }
 
-export function ListSection({ label, action, children }: ListSectionProps) {
+export function ListSection({ label, action, children, grid = false }: ListSectionProps) {
   const t = useTheme();
+  const desktop = useDesktopLayout();
+  const tiles = grid && desktop;
   const rows = React.Children.toArray(children);
   return (
     <View style={styles.section}>
@@ -51,7 +56,9 @@ export function ListSection({ label, action, children }: ListSectionProps) {
           ) : null}
         </View>
       ) : null}
-      <View style={[styles.sectionSurface, { backgroundColor: t.surface, borderRadius: parseRadius(t.cardRadius, 16) }]}>
+      {tiles ? <View testID="desktop-card-grid" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+        {rows.map((child, index) => <View key={React.isValidElement(child) && child.key != null ? child.key : index} style={{ flexBasis: '47%', flexGrow: 1, minWidth: 0, backgroundColor: t.surface, borderColor: t.border, borderWidth: 1, borderRadius: parseRadius(t.cardRadius, 16), overflow: 'hidden' }}>{child}</View>)}
+      </View> : <View style={[styles.sectionSurface, { backgroundColor: t.surface, borderRadius: parseRadius(t.cardRadius, 16) }]}>
         {rows.map((child, index) => (
           <React.Fragment key={index}>
             {index > 0 ? (
@@ -60,7 +67,7 @@ export function ListSection({ label, action, children }: ListSectionProps) {
             {child}
           </React.Fragment>
         ))}
-      </View>
+      </View>}
     </View>
   );
 }

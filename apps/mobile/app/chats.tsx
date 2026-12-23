@@ -77,6 +77,8 @@ export default function Chats() {
   const [bookingBy, setBookingBy] = useState<Record<string, Booking>>({});
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
+  const [openRowId, setOpenRowId] = useState<string | null>(null);
+  const [swipingRowId, setSwipingRowId] = useState<string | null>(null);
   const [clearRevision, setClearRevision] = useState(0);
   const listRevision = useRef(0);
   const clearing = useRef(new Set<string>());
@@ -118,6 +120,7 @@ export default function Chats() {
   const clear = async (c: ConversationSummary) => {
     if (clearing.current.has(c.id)) return;
     clearing.current.add(c.id);
+    setOpenRowId((id) => id === c.id ? null : id);
     setRows((current) => current.filter((row) => row.id !== c.id));
     try {
       await api.chat.clearConversation(c.id);
@@ -164,7 +167,15 @@ export default function Chats() {
 
   return (
     <Screen>
-      <Body ref={scrollRef} onRefresh={onRefresh} refreshTint={t.onBand} pad={20} header={<BandHeader title="Chats" />}>
+      <Body
+        ref={scrollRef}
+        onRefresh={onRefresh}
+        refreshTint={t.onBand}
+        pad={20}
+        header={<BandHeader title="Chats" />}
+        scrollEnabled={swipingRowId === null}
+        onScroll={() => { if (swipingRowId === null) setOpenRowId(null); }}
+      >
         {loading ? (
           <View style={{ gap: 10 }}>
             <Skeleton height={72} radius={16} />
@@ -205,6 +216,12 @@ export default function Chats() {
                   key={c.id}
                   onPress={() => void open(c)}
                   onClear={() => void clear(c)}
+                  isOpen={openRowId === c.id}
+                  onOpenChange={(open) => setOpenRowId((id) => open ? c.id : id === c.id ? null : id)}
+                  onSwipeStateChange={(swiping) => {
+                    setSwipingRowId((id) => swiping ? c.id : id === c.id ? null : id);
+                    if (swiping) setOpenRowId((id) => id === c.id ? id : null);
+                  }}
                   accessibilityLabel={`${name}, ${mine ? 'You: ' : ''}${preview}${badgeLabel ? `, ${badgeLabel}` : ''}, ${time}`}
                   style={({ pressed }) => [styles.row, { backgroundColor: pressed ? t.surface2 : 'transparent' }]}
                 >

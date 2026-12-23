@@ -8,10 +8,21 @@ import { useTheme } from './ThemeProvider';
 import { GeckoWatermark } from './GeckoWatermark';
 import { Ic } from './Icon';
 import { TEXT_CAPS, useLargeText } from './textScale';
+import { useDesktopLayout } from './responsive';
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const t = useTheme();
   return <View style={[styles.screen, { backgroundColor: t.bg }, style]}>{children}</View>;
+}
+
+/** Desktop dashboards keep related sections together; native and small web stay linear. */
+export function DesktopColumns({ children, aside }: { children: React.ReactNode; aside: React.ReactNode }) {
+  const desktop = useDesktopLayout();
+  if (!desktop) return <>{children}{aside}</>;
+  return <View testID="desktop-columns" style={styles.desktopColumns}>
+    <View style={styles.desktopMain}>{children}</View>
+    <View style={styles.desktopAside}>{aside}</View>
+  </View>;
 }
 
 export interface NavTopProps {
@@ -101,6 +112,8 @@ export interface BodyProps {
   refreshTint?: string;
   /** Enables pull-to-refresh. The spinner shows until the returned promise settles. */
   onRefresh?: () => Promise<unknown> | void;
+  scrollEnabled?: React.ComponentProps<typeof ScrollView>['scrollEnabled'];
+  onScroll?: React.ComponentProps<typeof ScrollView>['onScroll'];
 }
 
 // forwardRef exposes the inner ScrollView so callers (e.g. the tab bar's
@@ -108,7 +121,7 @@ export interface BodyProps {
 // KeyboardAwareScrollView keeps the focused field, and the caret of a growing multiline
 // field, above the keyboard on iOS and Android.
 export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
-  { children, pad = 20, contentStyle, header, refreshTint, onRefresh },
+  { children, pad = 20, contentStyle, header, refreshTint, onRefresh, scrollEnabled, onScroll },
   ref,
 ) {
   const t = useTheme();
@@ -134,6 +147,9 @@ export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
           ) : undefined
         }
         style={styles.bodyScroll}
+        scrollEnabled={scrollEnabled}
+        onScroll={onScroll}
+        scrollEventThrottle={onScroll ? 16 : undefined}
         contentContainerStyle={[{ padding: pad, paddingTop: 4, gap: 14 }, contentStyle]}
         // persistTaps: a control under the keyboard responds on the FIRST tap instead of the
         // tap being swallowed to dismiss. dismissMode: scrolling the page puts the keyboard
@@ -199,6 +215,9 @@ export function ActionBar({ children, style }: { children: React.ReactNode; styl
 }
 
 const styles = StyleSheet.create({
+  desktopColumns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
+  desktopMain: { flex: 1.6, minWidth: 0, gap: 20 },
+  desktopAside: { flex: 1, minWidth: 0, gap: 20 },
   screen: { flex: 1 },
   navWrap: { zIndex: 4 },
   navRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 8, gap: 4 },
