@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
   heroSignature: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12 },
   getStarted: { gap: 10 },
   getStartedWide: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 18, paddingVertical: 20 },
-  eyebrow: { fontSize: 11, fontWeight: '700', letterSpacing: 1.8 },
+  eyebrow: { fontSize: 11, fontWeight: '700', letterSpacing: 0.2 },
   startTitle: { fontSize: 30, lineHeight: 40 },
   startSub: { fontSize: 16, lineHeight: 25 },
   steps: { gap: 12, marginTop: 8 },
