@@ -243,8 +243,9 @@ try {
   const bookingId = createdBooking.bookingId;
   bookings.push(bookingId);
   const { data: pending } = await admin.from('bookings').select('status,accept_by,accepted_at,price,student_fee').eq('id', bookingId).single();
-  const deadlineDelta = pending?.accept_by ? new Date(pending.accept_by).getTime() - Date.now() : 0;
-  step('booking starts pending with a 12-hour deadline', pending?.status === 'pending' && deadlineDelta > 11.9 * 3_600_000 && deadlineDelta <= 12 * 3_600_000);
+  step('booking starts pending with a deadline at the session start', pending?.status === 'pending' &&
+    Date.parse(pending.accept_by) === Date.parse(scheduledAt) &&
+    Date.parse(createdBooking.acceptBy) === Date.parse(scheduledAt));
   step('booking stores the session price and service fee', Number(pending?.price) === sessionPrice &&
     Number(pending?.student_fee) === expectedStudentFee,
     `stored $${pending?.price} session + $${pending?.student_fee} fee`);
@@ -264,10 +265,8 @@ try {
   const { data: ninetyRow, error: ninetyError } = await admin.from('bookings')
     .select('scheduled_at,accept_by').eq('id', ninetyBooking.bookingId).single();
   if (ninetyError) throw ninetyError;
-  step('a booking 90 minutes out is accepted and has a deadline 30 minutes before start',
-    Math.abs(
-      new Date(ninetyRow.accept_by).getTime() - (new Date(ninetyRow.scheduled_at).getTime() - 30 * 60_000),
-    ) <= 60_000,
+  step('a booking 90 minutes out is allowed and has a deadline at the session start',
+    Date.parse(ninetyRow.accept_by) === Date.parse(ninetyRow.scheduled_at),
     `accept_by=${ninetyRow.accept_by}`);
 
   const immediateAt = await addAvailabilityAtLead(20, 30, 15);
@@ -299,7 +298,7 @@ try {
     `HTTP ${immediateAccept.status}: ${immediateAccept.body.error ?? ''}`);
 
   const { error: pastStartError } = await admin.from('bookings')
-    .update({ scheduled_at: hoursFromNow(-5 / 60), accept_by: hoursFromNow(10 / 60) }).eq('id', ninetyBooking.bookingId);
+    .update({ scheduled_at: hoursFromNow(-35 / 60), accept_by: hoursFromNow(10 / 60) }).eq('id', ninetyBooking.bookingId);
   if (pastStartError) throw pastStartError;
   const tooLateAccept = await call(
     'respond-booking-request',
