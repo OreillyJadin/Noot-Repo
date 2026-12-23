@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, Alert, StyleSheet, type ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { resetToSignedOut } from '../lib/resetToSignedOut';
-import { Screen, Body, BandHeader, ListSection, ListRow, Avatar, Toggle, Ic, TabBar, RoleSwitcher, Skeleton, useTheme, useLargeText } from '@noot/ui';
+import { Screen, DesktopColumns, Body, BandHeader, ListSection, ListRow, Avatar, Toggle, Ic, TabBar, RoleSwitcher, Skeleton, useTheme, useLargeText } from '@noot/ui';
 import { api, auth, attentionTotal } from '@noot/core';
 import { useApp } from '../lib/store';
 import { useMe, fullName, firstName } from '../lib/useMe';
@@ -197,6 +197,26 @@ export default function TutorProfile() {
           <RoleSwitcher roles={roles} previewRoles={previewRoles} showAdmin={isAdmin} adminAttention={counts ? attentionTotal(counts) : 0} active={role} onSelect={select} />
         ) : null}
 
+        <DesktopColumns aside={<>
+        <ListSection label="Preferences">
+          <ListRow size="regular" icon={large ? undefined : 'bell'} title="Notifications" subtitle="Reminders, messages, offers" onPress={() => router.push('/notifications')} />
+          <ListRow size="regular" icon={large ? undefined : 'gear'} title="Dark mode" trailing={<Toggle on={dark} onPress={toggleDark} />} chevron={false} />
+          {/* Names the colour, not the university; this preserves the T22 App Review wording. */}
+          <ListRow size="regular" icon={large ? undefined : 'flame'} title="School colors" subtitle="Crimson accent" trailing={<Toggle on={school} onPress={toggleSchool} />} chevron={false} />
+        </ListSection>
+
+        <ListSection label="Support">
+          <ListRow size="regular" icon={large ? undefined : 'help'} title="Help & support" onPress={() => router.push('/help')} />
+          <ListRow size="regular" icon={large ? undefined : 'lock'} title="Blocked users" onPress={() => router.push('/blocked_users')} />
+          <ListRow size="regular" icon={large ? undefined : 'shield'} title="Privacy Policy" onPress={() => openLegal('privacy')} />
+          <ListRow size="regular" icon={large ? undefined : 'doc'} title="Terms of Service" onPress={() => openLegal('terms')} />
+        </ListSection>
+
+        <ListSection>
+          <ListRow size="regular" title="Sign out" titleStyle={{ color: t.danger }} onPress={signOutNow} chevron={false} />
+          <ListRow size="regular" title={deletingTutorProfile ? 'Deleting…' : 'Delete tutor profile'} titleStyle={{ color: t.danger }} onPress={deletingTutorProfile ? undefined : confirmLeaveTutorRole} chevron={false} />
+        </ListSection>
+        </>}>
         <ListSection label="Earnings">
           <ListRow size="regular" icon={large ? undefined : 'doc'} title="Earnings & payment history" titleLines={0} subtitle={stats ? `$${stats.earnedTotal.toFixed(2)} earned` : undefined} onPress={() => router.push('/history')} />
           <ListRow size="regular" icon={large ? undefined : 'dollar'} title="Payout account" subtitle={payoutSub} subtitleLines={0}
@@ -223,24 +243,7 @@ export default function TutorProfile() {
           </ListSection>
         ) : null}
 
-        <ListSection label="Preferences">
-          <ListRow size="regular" icon={large ? undefined : 'bell'} title="Notifications" subtitle="Reminders, messages, offers" onPress={() => router.push('/notifications')} />
-          <ListRow size="regular" icon={large ? undefined : 'gear'} title="Dark mode" trailing={<Toggle on={dark} onPress={toggleDark} />} chevron={false} />
-          {/* Names the colour, not the university; this preserves the T22 App Review wording. */}
-          <ListRow size="regular" icon={large ? undefined : 'flame'} title="School colors" subtitle="Crimson accent" trailing={<Toggle on={school} onPress={toggleSchool} />} chevron={false} />
-        </ListSection>
-
-        <ListSection label="Support">
-          <ListRow size="regular" icon={large ? undefined : 'help'} title="Help & support" onPress={() => router.push('/help')} />
-          <ListRow size="regular" icon={large ? undefined : 'lock'} title="Blocked users" onPress={() => router.push('/blocked_users')} />
-          <ListRow size="regular" icon={large ? undefined : 'shield'} title="Privacy Policy" onPress={() => openLegal('privacy')} />
-          <ListRow size="regular" icon={large ? undefined : 'doc'} title="Terms of Service" onPress={() => openLegal('terms')} />
-        </ListSection>
-
-        <ListSection>
-          <ListRow size="regular" title="Sign out" titleStyle={{ color: t.danger }} onPress={signOutNow} chevron={false} />
-          <ListRow size="regular" title={deletingTutorProfile ? 'Deleting…' : 'Delete tutor profile'} titleStyle={{ color: t.danger }} onPress={deletingTutorProfile ? undefined : confirmLeaveTutorRole} chevron={false} />
-        </ListSection>
+        </DesktopColumns>
         <Text style={[styles.footer, { color: t.text3 }]}>
           noot {versionLabel(Constants.expoConfig?.version, Constants.platform?.ios?.buildNumber)}
         </Text>

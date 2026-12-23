@@ -25,6 +25,7 @@ function load(file: string): Record<string, any> {
       if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 24 }) };
       if (name === './ThemeProvider') return { useTheme: () => ({}) };
       if (name === './textScale') return { useLargeText: () => false, TEXT_CAPS: {} };
+      if (name === './responsive') return { useDesktopLayout: () => false };
       if (name === './GeckoWatermark') return { GeckoWatermark: 'GeckoWatermark' };
       if (name === './Gecko') return { GeckoMark: 'GeckoMark' };
       if (name === './Icon') return { Ic: 'Ic' };

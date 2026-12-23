@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, View, Text, Pressable, StyleSheet, type ScrollView } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Body, BandHeader, TabBar, Card, Avatar, Ic, ViewingAs, useTheme, useLargeText, AdaptiveRow, ListSection, TEXT_CAPS } from '@noot/ui';
+import { DesktopColumns, Body, BandHeader, TabBar, Card, Avatar, Ic, ViewingAs, useTheme, useLargeText, AdaptiveRow, ListSection, TEXT_CAPS } from '@noot/ui';
 import { formatCampusDate, formatCampusSession, api, type YourTutor } from '@noot/core';
 import { useApp } from '../lib/store';
 import { toTutor, type Tutor } from '../lib/data';
@@ -204,6 +204,46 @@ export default function Home() {
         }
       >
         {multiRole ? <ViewingAs role="student" /> : null}
+        <DesktopColumns aside={<>
+        {/* Momentum — real counts from the student's bookings */}
+        <ListSection label="Your momentum">
+          <AdaptiveRow style={large ? [styles.statsRow, styles.statsRowLarge] : styles.statsRow}>
+            <Pressable
+              onPress={() => router.push('/sessions?tab=past')}
+              accessibilityRole="button"
+              accessibilityLabel={`Sessions completed: ${stats ? stats.sessionsCompleted : '—'}. View sessions`}
+              style={[styles.statCell, !large && styles.statCellDivider, large && styles.statCellLarge, { borderColor: t.border }]}
+            >
+              <Text style={[styles.statBig, { color: t.text }]}>{stats ? String(stats.sessionsCompleted) : '—'}</Text>
+              <Text style={[styles.statLabel, { color: t.text2 }]}>Sessions completed</Text>
+            </Pressable>
+            <View style={[styles.statCell, !large && styles.statCellDivider, large && styles.statCellLarge, { borderColor: t.border }]}>
+              <Text style={[styles.statBig, { color: t.text }]}>{stats ? String(stats.upcomingCount) : '—'}</Text>
+              <Text style={[styles.statLabel, { color: t.text2 }]}>Upcoming booked</Text>
+            </View>
+            <View style={[styles.statCell, large && styles.statCellLarge, { borderColor: t.border }]}>
+              <Text style={[styles.statBig, { color: t.text }]}>{stats ? `${Math.round(stats.hoursLearned)}h` : '—'}</Text>
+              <Text style={[styles.statLabel, { color: t.text2 }]}>Hours learned</Text>
+            </View>
+          </AdaptiveRow>
+        </ListSection>
+
+        {/* Continue / popular */}
+        <ListSection label="Pick up where you left off" action={{ label: 'Browse', onPress: () => router.replace('/student_home') }}>
+          {popular.map((tt) => {
+            const course = tt.courses[0]?.[0] ?? '';
+            return (
+              <TutorRow
+                key={tt.id}
+                onPress={() => openTutor(tt, course)}
+                tutor={tt}
+                course={course}
+              />
+            );
+          })}
+          {popular.length === 0 ? <Text style={[styles.emptyTutors, { color: t.text3 }]}>Finding tutors for your courses…</Text> : null}
+        </ListSection>
+        </>}>
         {/* Next session countdown — real upcoming booking, or a CTA when there's none */}
         {next ? (
           <Card raised style={[styles.nextCard, { marginTop: multiRole ? 0 : -56, backgroundColor: t.surface, borderColor: t.border }]}>
@@ -320,44 +360,7 @@ export default function Home() {
           </ListSection>
         ) : null}
 
-        {/* Momentum — real counts from the student's bookings */}
-        <ListSection label="Your momentum">
-          <AdaptiveRow style={large ? [styles.statsRow, styles.statsRowLarge] : styles.statsRow}>
-            <Pressable
-              onPress={() => router.push('/sessions?tab=past')}
-              accessibilityRole="button"
-              accessibilityLabel={`Sessions completed: ${stats ? stats.sessionsCompleted : '—'}. View sessions`}
-              style={[styles.statCell, !large && styles.statCellDivider, large && styles.statCellLarge, { borderColor: t.border }]}
-            >
-              <Text style={[styles.statBig, { color: t.text }]}>{stats ? String(stats.sessionsCompleted) : '—'}</Text>
-              <Text style={[styles.statLabel, { color: t.text2 }]}>Sessions completed</Text>
-            </Pressable>
-            <View style={[styles.statCell, !large && styles.statCellDivider, large && styles.statCellLarge, { borderColor: t.border }]}>
-              <Text style={[styles.statBig, { color: t.text }]}>{stats ? String(stats.upcomingCount) : '—'}</Text>
-              <Text style={[styles.statLabel, { color: t.text2 }]}>Upcoming booked</Text>
-            </View>
-            <View style={[styles.statCell, large && styles.statCellLarge, { borderColor: t.border }]}>
-              <Text style={[styles.statBig, { color: t.text }]}>{stats ? `${Math.round(stats.hoursLearned)}h` : '—'}</Text>
-              <Text style={[styles.statLabel, { color: t.text2 }]}>Hours learned</Text>
-            </View>
-          </AdaptiveRow>
-        </ListSection>
-
-        {/* Continue / popular */}
-        <ListSection label="Pick up where you left off" action={{ label: 'Browse', onPress: () => router.replace('/student_home') }}>
-          {popular.map((tt) => {
-            const course = tt.courses[0]?.[0] ?? '';
-            return (
-              <TutorRow
-                key={tt.id}
-                onPress={() => openTutor(tt, course)}
-                tutor={tt}
-                course={course}
-              />
-            );
-          })}
-          {popular.length === 0 ? <Text style={[styles.emptyTutors, { color: t.text3 }]}>Finding tutors for your courses…</Text> : null}
-        </ListSection>
+        </DesktopColumns>
       </Body>
 
       <TabBar active={active} onTab={onTab} role={role} />

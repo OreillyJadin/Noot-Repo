@@ -45,7 +45,7 @@ for (const path of screens) {
   if (!textCapsScreens.has(path)) assert.doesNotMatch(source, /\bTEXT_CAPS\b/, `${path} still uses TEXT_CAPS`);
   assert.doesNotMatch(source, /<SafeAreaView[^>]*edges=\{\[\s*['"]top['"]\s*\]\}/s, `${path} still wraps its header in a top SafeAreaView`);
   assert.doesNotMatch(source, /paddingTop\s*:\s*insets\.top/, `${path} still adds top inset header padding`);
-  assert.doesNotMatch(source, /<ListSection\s+label=["']["']/, `${path} has a blank section label`);
+  assert.doesNotMatch(source, /<ListSection\b[^>]*\blabel=["']["']/, `${path} has a blank section label`);
   if (listScreens.has(path)) assert.match(source, /\bListSection\b/, `${path} must use grouped list sections`);
   for (const [, value] of source.matchAll(/letterSpacing\s*:\s*(-?\d+(?:\.\d+)?)/g)) {
     assert.ok(Number(value) < 0.5, `${path} has small-label letter spacing ${value}`);
@@ -74,7 +74,7 @@ for (const [path, source] of [
 }
 const homeTutorRow = studentTabHome.slice(studentTabHome.indexOf('function TutorRow('), studentTabHome.indexOf('export default function Home'));
 assert.doesNotMatch(homeTutorRow, /<Badge\b|<VerifiedBadge\b/, 'Home TutorRow must not stack badges');
-const sessionsSavedRows = sessionTab.match(/<ListSection label="Saved tutors">([\s\S]*?)<\/ListSection>/)?.[1];
+const sessionsSavedRows = sessionTab.match(/<ListSection\b[^>]*\blabel="Saved tutors"[^>]*>([\s\S]*?)<\/ListSection>/)?.[1];
 assert.ok(sessionsSavedRows, 'Sessions Saved tab must contain its grouped tutor rows');
 assert.doesNotMatch(sessionsSavedRows, /<Badge\b|<VerifiedBadge\b/, 'Sessions Saved rows must not stack badges');
 assert.doesNotMatch(savedTab, /<Badge\b|<VerifiedBadge\b/, 'Saved screen rows must not stack badges');

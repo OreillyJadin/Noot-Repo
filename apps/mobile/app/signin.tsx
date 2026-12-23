@@ -3,10 +3,10 @@
 // "Use {Face ID}" button as a fallback to the launch-time AuthGate (e.g. if the
 // auto-prompt was dismissed). Links out to Forgot password and Sign up.
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { Button, Field, useTheme } from '@noot/ui';
 import { auth } from '@noot/core';
 import { useApp } from '../lib/store';
@@ -109,9 +109,11 @@ export default function SignIn() {
           secureTextEntry
         />
 
-        <Text onPress={() => router.push('/forgot_password')} style={[styles.link, { color: t.accent }]}>
-          Forgot password?
-        </Text>
+        <Link href="/forgot_password" asChild>
+          <Pressable style={styles.linkTarget}>
+            <Text style={[styles.link, { color: t.accent }]}>Forgot password?</Text>
+          </Pressable>
+        </Link>
 
         {error ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: t.danger, fontSize: 14 }}>{error}</Text> : null}
 
@@ -131,9 +133,11 @@ export default function SignIn() {
           </>
         ) : null}
 
-        <Text onPress={() => router.replace('/signup')} style={[styles.link, { color: t.text2, marginTop: 6 }]}>
-          New here? <Text style={{ color: t.accent, fontWeight: '700' }}>Create account</Text>
-        </Text>
+        <Link href="/signup" replace asChild>
+          <Pressable style={styles.linkTarget}>
+            <Text style={[styles.link, { color: t.text2 }]}>New here? <Text style={{ color: t.accent, fontWeight: '700' }}>Create account</Text></Text>
+          </Pressable>
+        </Link>
       </KeyboardAwareScrollView>
     </SafeAreaView>
   );
@@ -144,6 +148,7 @@ const styles = StyleSheet.create({
   body: { padding: 20, gap: 16 },
   h1: { fontSize: 26 },
   link: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  linkTarget: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   divider: { borderBottomWidth: 1, alignItems: 'center', marginVertical: 2 },
   dividerText: { fontSize: 12, fontWeight: '600', transform: [{ translateY: 8 }], paddingHorizontal: 10 },
 });

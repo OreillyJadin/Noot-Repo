@@ -46,7 +46,7 @@ assert.match(studentPending, /Cancel request/);
 assert.doesNotMatch(studentPending, /Message/);
 assert.match(studentPending, /full/);
 
-const tutorUpcomingStart = tutorSessions.indexOf("<ListSection label={tab === 'live' ? 'Live sessions' : 'Upcoming sessions'}>");
+const tutorUpcomingStart = tutorSessions.search(/<ListSection\b[^>]*\blabel=\{tab === 'live' \? 'Live sessions' : 'Upcoming sessions'\}[^>]*>/);
 assert.ok(tutorUpcomingStart >= 0, 'tutor sessions groups upcoming rows');
 const tutorUpcomingEnd = tutorSessions.indexOf('</ListSection>', tutorUpcomingStart);
 assert.ok(tutorUpcomingEnd > tutorUpcomingStart, 'tutor upcoming rows are grouped');
