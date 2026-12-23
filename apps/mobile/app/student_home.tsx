@@ -8,7 +8,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Alert, View, Text, ScrollView, Pressable, TextInput, StyleSheet, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Screen, Body, BandHeader, ListSection, Avatar, Ic, H2, TabBar, Skeleton, EmptyState, useTheme, useLargeText, LARGE_TEXT_SCALE } from '@noot/ui';
+import { Screen, Body, BandHeader, ListSection, Avatar, Ic, H2, TabBar, Skeleton, EmptyState, useTheme, useLargeText, useDesktopLayout, LARGE_TEXT_SCALE } from '@noot/ui';
 import { api, type CatalogCourse } from '@noot/core';
 import { useApp } from '../lib/store';
 import { toTutor, type Tutor } from '../lib/data';
@@ -47,12 +47,13 @@ function TutorRow({ tutor, onPress, course }: { tutor: Tutor; onPress: () => voi
   const t = useTheme();
   const meta = tutorMeta(tutor, course);
   const large = useLargeText();
+  const wide = useDesktopLayout();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${tutor.name}${tutor.year === 'Post Grad' ? ', Graduated' : ''}${tutor.verified ? ', verified tutor' : ''}${meta.course ? `, ${meta.course}` : ''}, $${tutor.rate} per hour`}
-      style={({ pressed }) => [styles.rowInner, pressed && { backgroundColor: t.surface2 }]}
+      style={({ pressed }) => [styles.rowInner, wide && styles.desktopTutor, pressed && { backgroundColor: t.surface2 }]}
     >
         {large ? null : <Avatar size={44} uri={tutor.avatarUrl} />}
         <View style={styles.rowBody}>
@@ -81,6 +82,8 @@ function TutorRow({ tutor, onPress, course }: { tutor: Tutor; onPress: () => voi
             {meta.course && meta.details.length > 0 ? <Text style={{ color: t.text2 }}> · </Text> : null}
             {meta.details.length > 0 ? <Text style={[styles.rowMeta, { color: t.text2 }]}>{meta.details.join(' · ')}</Text> : null}
           </View>
+          {wide ? <Text numberOfLines={2} style={[styles.tutorBio, { color: t.text2 }]}>{tutor.bio || 'Get to know your peer tutor and find a time that works.'}</Text> : null}
+          {wide ? <Text style={[styles.tutorLink, { color: t.accent }]}>View profile →</Text> : null}
         </View>
     </Pressable>
   );
@@ -230,7 +233,7 @@ export default function StudentHome() {
             ) : results.length === 0 ? (
               <EmptyState icon="search" title="No tutors found" subtitle={`No tutors match “${trimmed}”. Try a course code or name.`} />
             ) : (
-              <ListSection>
+              <ListSection grid>
                 {results.map((tutor) => (
                   <TutorRow
                     key={tutor.id}
@@ -311,7 +314,7 @@ export default function StudentHome() {
                 ) : rows.length === 0 ? (
                   <EmptyState icon="search" title="No tutors yet" subtitle="Tutors for your courses will show up here soon." />
                 ) : (
-                  <ListSection>
+                  <ListSection grid>
                     {rows.map(({ tutor, course }) => (
                       <TutorRow key={tutor.id} tutor={tutor} course={course} onPress={() => openTutor(tutor, course)} />
                     ))}
@@ -356,6 +359,9 @@ const styles = StyleSheet.create({
   popularSection: { gap: 0 },
   skeletons: { gap: 10 },
   rowInner: { minHeight: 72, flexDirection: 'row', gap: 12, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10 },
+  desktopTutor: { minHeight: 160, padding: 24, alignItems: 'flex-start', gap: 16 },
+  tutorBio: { fontSize: 14, lineHeight: 21, marginTop: 12 },
+  tutorLink: { fontSize: 13, fontWeight: '700', marginTop: 14 },
   rowBody: { flex: 1, minWidth: 0 },
   rowTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
   rowNameWrap: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },

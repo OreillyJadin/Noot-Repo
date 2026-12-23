@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, Pressable, Alert, StyleSheet, useWindowDimensions, type ScrollView } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Body, BandHeader, TabBar, Card, Avatar, Ic, H2, Button, ViewingAs, Skeleton, useTheme, useLargeText, AdaptiveRow, ListSection, ListRow, CountPill, type IconName } from '@noot/ui';
+import { DesktopColumns, Body, BandHeader, TabBar, Card, Avatar, Ic, H2, Button, ViewingAs, Skeleton, useTheme, useLargeText, AdaptiveRow, ListSection, ListRow, CountPill, type IconName } from '@noot/ui';
 import { api, formatCampusDate, type Booking, type TutorSummary, type TutorDemand } from '@noot/core';
 import { useApp } from '../lib/store';
 import { draftFromBooking } from '../lib/bookingDraft';
@@ -156,6 +156,73 @@ export default function TutorHome() {
           />
         }
       >
+        <DesktopColumns aside={<>
+        <View style={styles.section}>
+          <View style={styles.sectionHeading}>
+            <H2 style={styles.sectionTitle}>This week</H2>
+            <Pressable onPress={openEarnings} accessibilityRole="button" style={styles.earningsTouch}>
+              <Text style={[styles.earningsLink, { color: t.accent }]}>Earnings</Text>
+            </Pressable>
+          </View>
+          <ListSection>
+            <AdaptiveRow style={styles.weekStats}>
+              <View style={styles.weekStat}>
+                <Text style={[styles.weekNumber, { color: t.text }]}>{stats ? `$${Math.round(stats.earnedThisWeek)}` : '—'}</Text>
+                <Text style={[styles.weekLabel, { color: t.text2 }]}>earned</Text>
+              </View>
+              <View style={[styles.weekStat, large ? { borderTopWidth: 1, borderTopColor: t.border } : { borderLeftWidth: 1, borderLeftColor: t.border }]}>
+                <Text style={[styles.weekNumber, { color: t.text }]}>{stats ? String(stats.sessionsTaught) : '—'}</Text>
+                <Text style={[styles.weekLabel, { color: t.text2 }]}>sessions taught</Text>
+              </View>
+            </AdaptiveRow>
+          </ListSection>
+        </View>
+
+        {!previewing && demand ? (
+          <View style={styles.section}>
+            <H2 style={styles.sectionTitle}>Demand this week</H2>
+            <ListSection>
+              <View style={[styles.demandProfile, { borderBottomColor: t.border }]}>
+                <Text style={[styles.demandViewCount, { color: t.text }]}>{demand.profileViews}</Text>
+                <Text style={[styles.demandViewLabel, { color: t.text2 }]}>
+                  {demand.profileViews === 1 ? 'profile view' : 'profile views'}
+                </Text>
+                <Text style={[styles.demandViewerLabel, { color: t.text2 }]}>
+                  {demand.uniqueViewers} {demand.uniqueViewers === 1 ? 'student viewed' : 'students viewed'} your profile
+                </Text>
+              </View>
+              {demand.openRequests.length === 0 ? (
+                <Text style={[styles.demandEmpty, { color: t.text3 }]}>No new requests for your courses</Text>
+              ) : demand.openRequests.map((request, index) => (
+                <Pressable
+                  key={request.courseCode}
+                  accessibilityRole="button"
+                  onPress={() => router.push('/edit_availability')}
+                  style={[
+                    styles.demandCourse,
+                    { borderBottomColor: t.border },
+                    index === demand.openRequests.length - 1 ? { borderBottomWidth: 0 } : null,
+                  ]}
+                >
+                  <Text style={[styles.demandCourseTitle, { color: t.text }]}>
+                    {request.requests} {request.requests === 1 ? 'student wants' : 'students want'} help with {request.courseCode}
+                  </Text>
+                  <Text style={[styles.demandCourseSubtitle, { color: t.text2 }]}>Add availability so they can book</Text>
+                </Pressable>
+              ))}
+            </ListSection>
+          </View>
+        ) : null}
+
+        <View style={styles.section}>
+          <H2 style={styles.sectionTitle}>Manage</H2>
+          <ListSection>
+            {ACTIONS.map(([icon, label, key]) => (
+              <ListRow key={label} size="regular" icon={icon} title={label} onPress={() => router.push(`/${key}`)} />
+            ))}
+          </ListSection>
+        </View>
+        </>}>
         {previewing ? <TutorStatusBanner status={tutorStatus} onApply={() => router.push('/t1')} /> : null}
 
         {next ? (
@@ -289,71 +356,7 @@ export default function TutorHome() {
           </View>
         ) : null}
 
-        <View style={styles.section}>
-          <View style={styles.sectionHeading}>
-            <H2 style={styles.sectionTitle}>This week</H2>
-            <Pressable onPress={openEarnings} accessibilityRole="button" style={styles.earningsTouch}>
-              <Text style={[styles.earningsLink, { color: t.accent }]}>Earnings</Text>
-            </Pressable>
-          </View>
-          <ListSection>
-            <AdaptiveRow style={styles.weekStats}>
-              <View style={styles.weekStat}>
-                <Text style={[styles.weekNumber, { color: t.text }]}>{stats ? `$${Math.round(stats.earnedThisWeek)}` : '—'}</Text>
-                <Text style={[styles.weekLabel, { color: t.text2 }]}>earned</Text>
-              </View>
-              <View style={[styles.weekStat, large ? { borderTopWidth: 1, borderTopColor: t.border } : { borderLeftWidth: 1, borderLeftColor: t.border }]}>
-                <Text style={[styles.weekNumber, { color: t.text }]}>{stats ? String(stats.sessionsTaught) : '—'}</Text>
-                <Text style={[styles.weekLabel, { color: t.text2 }]}>sessions taught</Text>
-              </View>
-            </AdaptiveRow>
-          </ListSection>
-        </View>
-
-        {!previewing && demand ? (
-          <View style={styles.section}>
-            <H2 style={styles.sectionTitle}>Demand this week</H2>
-            <ListSection>
-              <View style={[styles.demandProfile, { borderBottomColor: t.border }]}>
-                <Text style={[styles.demandViewCount, { color: t.text }]}>{demand.profileViews}</Text>
-                <Text style={[styles.demandViewLabel, { color: t.text2 }]}>
-                  {demand.profileViews === 1 ? 'profile view' : 'profile views'}
-                </Text>
-                <Text style={[styles.demandViewerLabel, { color: t.text2 }]}>
-                  {demand.uniqueViewers} {demand.uniqueViewers === 1 ? 'student viewed' : 'students viewed'} your profile
-                </Text>
-              </View>
-              {demand.openRequests.length === 0 ? (
-                <Text style={[styles.demandEmpty, { color: t.text3 }]}>No new requests for your courses</Text>
-              ) : demand.openRequests.map((request, index) => (
-                <Pressable
-                  key={request.courseCode}
-                  accessibilityRole="button"
-                  onPress={() => router.push('/edit_availability')}
-                  style={[
-                    styles.demandCourse,
-                    { borderBottomColor: t.border },
-                    index === demand.openRequests.length - 1 ? { borderBottomWidth: 0 } : null,
-                  ]}
-                >
-                  <Text style={[styles.demandCourseTitle, { color: t.text }]}>
-                    {request.requests} {request.requests === 1 ? 'student wants' : 'students want'} help with {request.courseCode}
-                  </Text>
-                  <Text style={[styles.demandCourseSubtitle, { color: t.text2 }]}>Add availability so they can book</Text>
-                </Pressable>
-              ))}
-            </ListSection>
-          </View>
-        ) : null}
-
-        <View style={styles.section}>
-          <H2 style={styles.sectionTitle}>Manage</H2>
-          <ListSection>
-            {ACTIONS.map(([icon, label, key]) => (
-              <ListRow key={label} size="regular" icon={icon} title={label} onPress={() => router.push(`/${key}`)} />
-            ))}
-          </ListSection>
-        </View>
+        </DesktopColumns>
       </Body>
 
       <TabBar active={active} onTab={onTab} role={role} />

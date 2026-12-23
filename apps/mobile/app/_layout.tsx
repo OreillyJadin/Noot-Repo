@@ -3,7 +3,7 @@
 // (tabs-as-roots, onboarding locked after completion — ARCHITECTURE.md §12).
 import React, { useEffect } from 'react';
 import { Platform } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -49,6 +49,11 @@ if (url && anonKey) {
 // a university mark.
 function ThemedApp() {
   const { dark, school } = useThemePref();
+  const pathname = usePathname();
+  // Give dashboards room to breathe, without stretching booking/payment forms or chat.
+  const workspace = ['/home', '/student_home', '/sessions', '/tutor_home', '/tutor_sessions', '/profile', '/tutor_profile', '/tutor_calendar', '/admin_calendar'].includes(pathname);
+  const authScreen = ['/signin', '/signup', '/forgot_password', '/set_password'].includes(pathname);
+  const desktopLayout = pathname === '/' ? 'landing' : authScreen ? 'auth' : workspace ? 'workspace' : 'focused';
   // @stripe/stripe-react-native's native module isn't in Expo Go, so mounting
   // StripeProvider there would crash the whole app. Only mount it in a real build
   // (dev-client / standalone); Expo Go keeps working for everything except PaymentSheet.
@@ -64,7 +69,7 @@ function ThemedApp() {
           <BookingConfirmedHost />
           {/* Tab roots switch instantly; tab bars provide press-scale feedback.
               Drill-down screens (booking, edit, etc.) keep the default push slide. */}
-          <WideShell>
+          <WideShell layout={desktopLayout}>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="guidelines" options={{ gestureEnabled: false }} />
             <Stack.Screen name="age_gate" options={{ gestureEnabled: false }} />

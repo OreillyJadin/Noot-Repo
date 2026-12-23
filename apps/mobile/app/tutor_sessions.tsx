@@ -263,7 +263,7 @@ export default function TutorSessions() {
           ) : shownRows.length === 0 ? (
             <EmptyState icon="cal" title="No upcoming sessions" subtitle="Sessions students book with you will show up here." />
           ) : (
-            <ListSection label={tab === 'live' ? 'Live sessions' : 'Upcoming sessions'}>
+            <ListSection grid label={tab === 'live' ? 'Live sessions' : 'Upcoming sessions'}>
               {shownRows.map((r) => (
                 <View key={r.id} style={styles.sessionRow}>
                   <Pressable
@@ -341,7 +341,7 @@ export default function TutorSessions() {
         ) : past.length === 0 ? (
           <EmptyState icon="list" title="No past sessions yet" subtitle="Your completed sessions will appear here." />
         ) : (
-          <ListSection label="Past sessions">
+          <ListSection grid label="Past sessions">
             {past.map((r) => {
               const done = r.status === 'completed';
               const needsComplete = r.status === 'confirmed'
