@@ -319,7 +319,7 @@ export default function Sessions() {
               <Text style={[styles.count, { color: t.text3 }]}>
                 {saved.length} tutor{saved.length === 1 ? '' : 's'} saved for later
               </Text>
-              <ListSection label="Saved tutors">
+              <ListSection grid label="Saved tutors">
                 {saved.map((tutor) => {
                   const meta = tutorMeta(tutor);
                   const nameDetails = [tutor.year, tutor.major].filter(Boolean).join(' · ');
@@ -393,7 +393,7 @@ export default function Sessions() {
               onAction={() => router.replace('/student_home')}
             />
           ) : (
-          <ListSection label={tab === 'live' ? 'Live sessions' : 'Upcoming sessions'}>
+          <ListSection grid label={tab === 'live' ? 'Live sessions' : 'Upcoming sessions'}>
             {shownItems.map(({ booking: b, tutor }) => {
               const tutorName = tutor?.name ?? 'Your tutor';
               const when = formatSessionTime(b.scheduledAt);
@@ -487,7 +487,7 @@ export default function Sessions() {
         ) : past.length === 0 ? (
           <EmptyState icon="list" title="No past sessions yet" subtitle="Your completed sessions will appear here." />
         ) : (
-          <ListSection label="Past sessions">
+          <ListSection grid label="Past sessions">
             {past.map(({ booking: b, tutor }) => {
               const canRate = canRateBooking(b, ratedLookup);
               const action = pastSessionAction(b, !!tutor, now);

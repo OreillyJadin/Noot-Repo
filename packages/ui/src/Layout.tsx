@@ -8,10 +8,21 @@ import { useTheme } from './ThemeProvider';
 import { GeckoWatermark } from './GeckoWatermark';
 import { Ic } from './Icon';
 import { TEXT_CAPS, useLargeText } from './textScale';
+import { useDesktopLayout } from './responsive';
 
 export function Screen({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const t = useTheme();
   return <View style={[styles.screen, { backgroundColor: t.bg }, style]}>{children}</View>;
+}
+
+/** Desktop dashboards keep related sections together; native and small web stay linear. */
+export function DesktopColumns({ children, aside }: { children: React.ReactNode; aside: React.ReactNode }) {
+  const desktop = useDesktopLayout();
+  if (!desktop) return <>{children}{aside}</>;
+  return <View testID="desktop-columns" style={styles.desktopColumns}>
+    <View style={styles.desktopMain}>{children}</View>
+    <View style={styles.desktopAside}>{aside}</View>
+  </View>;
 }
 
 export interface NavTopProps {
@@ -204,6 +215,9 @@ export function ActionBar({ children, style }: { children: React.ReactNode; styl
 }
 
 const styles = StyleSheet.create({
+  desktopColumns: { flexDirection: 'row', alignItems: 'flex-start', gap: 24 },
+  desktopMain: { flex: 1.6, minWidth: 0, gap: 20 },
+  desktopAside: { flex: 1, minWidth: 0, gap: 20 },
   screen: { flex: 1 },
   navWrap: { zIndex: 4 },
   navRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 8, gap: 4 },

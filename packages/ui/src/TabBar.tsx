@@ -2,7 +2,7 @@
 // The prototype used the gecko mark for Home + a lizard-in-magnifier for Search;
 // here Home uses the gecko brand image (GeckoMark) and Search uses the icon.
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
-import { View, Text, Pressable, StyleSheet, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, Pressable, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from './ThemeProvider';
 import { TEXT_CAPS } from './textScale';
@@ -54,7 +54,6 @@ const TAB_SETS: Record<'student' | 'tutor' | 'ambassador' | 'admin', Tab[]> = {
 // Laptop layout (web, wide window): the bottom bar becomes a side nav next to a centered
 // content column. Phone-width web and native keep the bottom bar unchanged.
 const WIDE_MIN_WIDTH = 900;
-const CONTENT_MAX_WIDTH = 760;
 
 export function useWideLayout(): boolean {
   const { width } = useWindowDimensions();
@@ -150,16 +149,26 @@ export function TabBar(props: TabBarProps) {
 }
 
 /** Wide web only: side nav (for screens with a TabBar) + centered column. Otherwise a pass-through. */
-export function WideShell({ children }: { children: React.ReactNode }) {
+export function WideShell({ children, layout = 'focused' }: { children: React.ReactNode; layout?: 'focused' | 'workspace' | 'landing' | 'auth' }) {
   const t = useTheme();
   const wide = useWideLayout();
   if (!wide) return <>{children}</>;
   return (
     <View style={[styles.shell, { backgroundColor: t.bg }]}>
-      <SideNav />
+      {layout === 'landing' || layout === 'auth' ? null : <SideNav />}
       <View style={styles.column}>
-        <View style={[styles.columnInner, { borderColor: t.border }]}>{children}</View>
+        <View testID="desktop-content" style={[styles.columnInner, layout === 'workspace' || layout === 'landing' ? styles.workspace : null, layout === 'auth' ? styles.authColumn : null]}>{children}</View>
       </View>
+      {layout === 'auth' ? <ScrollView style={{ flex: 1, backgroundColor: t.band }} contentContainerStyle={styles.authStory}>
+        <View style={styles.authBrand}><GeckoMark size={64} /><WordmarkImage size={48} color={t.onBand} /></View>
+        <Text style={[styles.authEyebrow, { color: t.onBand }]}>YOUR CAMPUS. YOUR PEOPLE.</Text>
+        <Text style={[styles.authTitle, { color: t.onBand, fontFamily: t.headingFont }]}>A little help.{'\n'}A lot more possible.</Text>
+        <Text style={[styles.authSubtitle, { color: t.onBand }]}>Connect with peer tutors who know your classes, your professors, and campus life.</Text>
+        <View style={[styles.authNote, { borderColor: t.onBand }]}>
+          <Ic name="cap" size={28} color={t.onBand} />
+          <Text style={[styles.authNoteText, { color: t.onBand }]}>Find your course. Meet your tutor. Make it click.</Text>
+        </View>
+      </ScrollView> : null}
     </View>
   );
 }
@@ -199,6 +208,10 @@ function SideNav() {
           </Pressable>
         );
       })}
+      <View style={[styles.sideFooter, { borderTopColor: t.border }]}>
+        <Text style={[styles.sideFooterTitle, { color: t.text }]}>Made for campus life.</Text>
+        <Text style={[styles.sideFooterText, { color: t.text3 }]}>A little help goes a long way.</Text>
+      </View>
     </View>
   );
 }
@@ -208,10 +221,22 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: 4 },
   label: { fontSize: 10 },
   shell: { flex: 1, flexDirection: 'row' },
-  column: { flex: 1, alignItems: 'center' },
-  columnInner: { flex: 1, width: '100%', maxWidth: CONTENT_MAX_WIDTH, borderLeftWidth: 1, borderRightWidth: 1 },
+  column: { flex: 1, minWidth: 0, alignItems: 'center' },
+  columnInner: { flex: 1, width: '100%', maxWidth: 800 },
+  workspace: { maxWidth: 1440 },
+  authColumn: { maxWidth: 540, paddingHorizontal: 24, paddingTop: 40, paddingBottom: 24 },
+  authStory: { flexGrow: 1, justifyContent: 'center', padding: 48, gap: 24 },
+  authBrand: { flexDirection: 'row', gap: 14, alignItems: 'center', marginBottom: 30 },
+  authEyebrow: { fontSize: 12, fontWeight: '700', letterSpacing: 2 },
+  authTitle: { fontSize: 46, lineHeight: 56, maxWidth: 620 },
+  authSubtitle: { fontSize: 18, lineHeight: 28, maxWidth: 440, opacity: 0.9 },
+  authNote: { flexDirection: 'row', alignItems: 'center', gap: 16, borderTopWidth: 1, paddingTop: 24, marginTop: 24, maxWidth: 440 },
+  authNoteText: { flex: 1, fontSize: 15, lineHeight: 24 },
   side: { width: 232, paddingHorizontal: 14, paddingTop: 20, gap: 4, borderRightWidth: 1 },
   sideBrand: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingBottom: 18 },
   sideItem: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 12, minHeight: 46, borderRadius: 12 },
   sideLabel: { fontSize: 16 },
+  sideFooter: { marginTop: 'auto', marginBottom: 24, marginHorizontal: 12, paddingTop: 20, borderTopWidth: 1, gap: 6 },
+  sideFooterTitle: { fontSize: 13, fontWeight: '600' },
+  sideFooterText: { fontSize: 12, lineHeight: 18 },
 });
