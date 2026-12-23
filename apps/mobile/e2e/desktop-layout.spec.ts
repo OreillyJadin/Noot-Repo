@@ -2,6 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { DEV_PASSWORD } from '../../../scripts/_devPassword.mjs';
 
 async function signIn(page: Page, email = 'student@crimson.ua.edu') {
+  // Layout checks must not be covered by an unrelated confirmation from a previous
+  // booking run on the same local stack. Notification behavior has its own tests.
+  await page.route((url) => url.pathname.endsWith('/rest/v1/notifications'), (route) =>
+    route.request().method() === 'GET' ? route.fulfill({ json: [] }) : route.continue(),
+  );
   await page.goto('/signin');
   await page.getByPlaceholder('yourname@crimson.ua.edu').fill(email);
   await page.getByPlaceholder('Your password').fill(DEV_PASSWORD);
