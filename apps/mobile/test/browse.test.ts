@@ -1,6 +1,7 @@
 // Run: pnpm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { UA_MAJORS } from '../../../packages/core/src/data/uaMajors.ts';
 import { CATEGORIES, OTHER_CATEGORY, byPopularity, courseForQuery, forYou, nudgeCourse, populatedCategories, searchTutors, subjectOf, tutorsIn } from '../lib/browse.ts';
 import type { Tutor } from '../lib/data.ts';
@@ -17,6 +18,19 @@ const sara = tutor('sara', 'Finance', 40, ['FI 302', 'MATH 125']);
 const ben = tutor('ben', 'Mathematics', 12, ['MATH 125', 'MATH 227']);
 const phil = tutor('phil', 'Philosophy', 30, ['PHL 100']);
 const all = [ben, sara, phil];
+
+test('Search categories scroll horizontally and use the same selected pill as For you', () => {
+  const source = readFileSync(new URL('../app/student_home.tsx', import.meta.url), 'utf8');
+  const filters = source.match(/<ScrollView\b[^>]*accessibilityRole="tablist"[^>]*>([\s\S]*?)<\/ScrollView>/)?.[0];
+  assert.ok(filters, 'the browse categories retain a scrollable tablist');
+  assert.match(filters, /horizontal\s+showsHorizontalScrollIndicator\s+persistentScrollbar/);
+  assert.match(filters, /\['For you', \.\.\.categories\.map\(\(c\) => c\.name\)\]\.map/);
+  assert.match(filters, /const on = i === tabIndex/);
+  assert.match(filters, /accessibilityState=\{\{ selected: on \}\}/);
+  assert.match(filters, /backgroundColor: on \? t\.accentWeak : 'transparent'/);
+  assert.match(filters, /borderColor: on \? 'transparent' : t\.borderStrong/);
+  assert.match(source, /tabItem: \{[^}]*borderWidth: 1/);
+});
 
 test('a subject code belongs to exactly one category', () => {
   const seen = new Map<string, string>();
