@@ -18,15 +18,38 @@ async function noHorizontalOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
+test('landing shows distinct course icons and Get started on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Great Minds Grow Together' })).toBeVisible();
+  await expect(page.getByText('Connect with tutors or become one yourself.')).toBeVisible();
+  const shapes = new Set<string>();
+  for (const code of ['MGT 300', 'CH 101', 'MATH 125', 'BSC 114', 'EC 110']) {
+    const button = page.getByRole('button', { name: `${code}, Get started`, exact: true });
+    await expect(button).toBeVisible();
+    await expect(button.locator('svg')).toHaveCount(2);
+    shapes.add(await button.locator('svg').first().innerHTML());
+  }
+  expect(shapes.size).toBe(5);
+  await noHorizontalOverflow(page);
+  await page.getByRole('button', { name: 'MATH 125, Get started', exact: true }).click();
+  await expect(page).toHaveURL(/\/signup$/);
+});
+
 for (const viewport of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
   test(`landing and auth use desktop space at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto('/');
     const content = await page.getByTestId('desktop-content').boundingBox();
     expect(content!.width).toBeGreaterThan(1200);
+    await expect(page.getByRole('heading', { name: 'Great Minds Grow Together' })).toBeVisible();
+    await expect(page.getByText('Connect with tutors or become one yourself.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign up', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /with \.edu email|already have an account/i })).toHaveCount(0);
     await expect(page.getByText('Same campus. Same classes.')).toBeVisible();
     await noHorizontalOverflow(page);
-    await page.getByRole('button', { name: 'MGT 300, find a tutor', exact: true }).click();
+    await page.getByRole('button', { name: 'MGT 300, Get started', exact: true }).click();
     await expect(page).toHaveURL(/\/signup$/);
     await page.goto('/');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
