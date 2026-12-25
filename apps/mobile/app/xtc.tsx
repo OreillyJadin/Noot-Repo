@@ -184,7 +184,7 @@ function XTutorCancelInner() {
         <Card flat style={{ marginTop: 12, padding: 14, backgroundColor: t.accentWeak, borderWidth: 1, borderColor: t.accentBorder }}>
           <View style={styles.warnHead}>
             <Ic name="alert" size={17} color={t.accent} strokeWidth={1.9} />
-            <Text style={{ fontSize: 14, fontWeight: '700', color: t.accent }}>Cancellations are recorded</Text>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: t.accentText }}>Cancellations are recorded</Text>
           </View>
           <Text style={{ fontSize: 13, color: t.text2, lineHeight: 19 }}>
             {cancelsThisMonth !== null ? (
@@ -212,7 +212,7 @@ function XTutorCancelInner() {
         </Card>
 
         <Text style={{ fontSize: 13, color: t.text3, lineHeight: 19, marginTop: 14, paddingHorizontal: 2 }}>
-          Can&apos;t make the time? Consider <Text style={{ color: t.accent, fontWeight: '700' }}>proposing a reschedule</Text>{' '}
+          Can&apos;t make the time? Consider <Text style={{ color: t.accentText, fontWeight: '700' }}>proposing a reschedule</Text>{' '}
           instead — it keeps your payment and doesn&apos;t count against you.
         </Text>
       </Body>

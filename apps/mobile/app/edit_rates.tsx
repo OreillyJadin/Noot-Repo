@@ -130,7 +130,7 @@ export default function EditRates() {
               <View style={[styles.row, largeText && styles.rowStacked]}>
                 <View style={{ flex: largeText ? undefined : 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={[styles.gradeBadge, { backgroundColor: t.accentWeak }]}>
-                    {r.currentlyTaking ? <Ic name="cap" size={20} color={t.accent} /> : <Text style={{ color: t.accent, fontWeight: '700' }}>{r.grade || '—'}</Text>}
+                    {r.currentlyTaking ? <Ic name="cap" size={20} color={t.accent} /> : <Text style={{ color: t.accentText, fontWeight: '700' }}>{r.grade || '—'}</Text>}
                   </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ fontSize: 15, fontWeight: '600', color: t.text }}>{r.code}</Text>

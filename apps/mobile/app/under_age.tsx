@@ -28,7 +28,7 @@ export default function UnderAge() {
           <Text
             accessibilityRole="link"
             onPress={() => { void Linking.openURL('mailto:support@trynoot.com').catch(() => {}); }}
-            style={{ color: t.accent, fontWeight: '600' }}
+            style={{ color: t.accentText, fontWeight: '600' }}
           >
             support@trynoot.com
           </Text>

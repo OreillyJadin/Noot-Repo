@@ -166,7 +166,7 @@ export default function TB2() {
             </View>
             <View style={styles.tapRow}>
               <Ic name="chat" size={14} color={t.accent} strokeWidth={1.9} />
-              <Text style={{ fontSize: 12.5, fontWeight: '600', color: t.accent }}>Tap to open the full conversation</Text>
+              <Text style={{ fontSize: 12.5, fontWeight: '600', color: t.accentText }}>Tap to open the full conversation</Text>
             </View>
           </Card>
         ) : null}

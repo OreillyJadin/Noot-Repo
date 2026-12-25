@@ -246,7 +246,7 @@ export function InviteView({
                 styles.code,
                 styles.codeValue,
                 groupedPresentation && styles.codeGrouped,
-                { color: t.accent },
+                { color: t.accentText },
                 large && {
                   fontSize: Math.min(
                     30 * Math.min(fontScale, TEXT_CAPS.label),
@@ -270,7 +270,7 @@ export function InviteView({
             disabled={!code}
             style={[styles.copyBtn, { backgroundColor: t.surface, borderColor: t.border }]}
           >
-            <Text style={[styles.copyLabel, { color: code ? t.accent : t.text3 }]}>{copied ? 'Copied' : 'Copy code'}</Text>
+            <Text style={[styles.copyLabel, { color: code ? t.accentText : t.text3 }]}>{copied ? 'Copied' : 'Copy code'}</Text>
           </Pressable>
         </View>
         <Pressable

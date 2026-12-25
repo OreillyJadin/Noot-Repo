@@ -82,8 +82,8 @@ export function BandHeader({ title, subtitle, trailing, children, overlap, water
   return (
     <View style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: 18 + (overlap ?? 0) }]}>
       <View pointerEvents="none" style={[styles.bandOverscroll, { backgroundColor: t.band }]} />
-      {watermark ? <GeckoWatermark /> : null}
-      <StatusBar barStyle="light-content" />
+      {watermark ? <GeckoWatermark tintColor={t.onBand} /> : null}
+      <StatusBar barStyle={t.bandStatusDark ? 'light-content' : 'dark-content'} />
       <View style={[styles.bandTitleRow, large && styles.bandTitleRowLarge]}>
         <View style={styles.bandTitleText}>
           {subtitle ? <Text style={[styles.bandSubtitle, { color: t.onBand }]}>{subtitle}</Text> : null}

@@ -78,12 +78,12 @@ function TutorRow({ tutor, onPress, course }: { tutor: Tutor; onPress: () => voi
             </Text>
           </View>
           <View style={styles.rowMetaLine}>
-            {meta.course ? <Text style={[styles.rowCourse, { color: t.accent }]}>{meta.course}</Text> : null}
+            {meta.course ? <Text style={[styles.rowCourse, { color: t.accentText }]}>{meta.course}</Text> : null}
             {meta.course && meta.details.length > 0 ? <Text style={{ color: t.text2 }}> · </Text> : null}
             {meta.details.length > 0 ? <Text style={[styles.rowMeta, { color: t.text2 }]}>{meta.details.join(' · ')}</Text> : null}
           </View>
           {wide ? <Text numberOfLines={2} style={[styles.tutorBio, { color: t.text2 }]}>{tutor.bio || 'Get to know your peer tutor and find a time that works.'}</Text> : null}
-          {wide ? <Text style={[styles.tutorLink, { color: t.accent }]}>View profile →</Text> : null}
+          {wide ? <Text style={[styles.tutorLink, { color: t.accentText }]}>View profile →</Text> : null}
         </View>
     </Pressable>
   );
@@ -184,9 +184,9 @@ export default function StudentHome() {
                 accessibilityRole="button"
                 accessibilityLabel="Filters"
                 hitSlop={6}
-                style={styles.filterBtn}
+                style={[styles.filterBtn, { backgroundColor: t.surface2 }]}
               >
-                <Ic name="sliders" size={20} color={t.onBand} strokeWidth={1.8} />
+                <Ic name="sliders" size={20} color={t.text} strokeWidth={1.8} />
               </Pressable>
             </View>
             {suggestions.length > 0 ? (
@@ -264,7 +264,7 @@ export default function StudentHome() {
                     accessibilityState={{ selected: on }}
                     style={[styles.tabItem, { backgroundColor: on ? t.accentWeak : 'transparent' }]}
                   >
-                    <Text style={[styles.tabLabel, { color: on ? t.accent : t.text2, fontWeight: on ? '600' : '500' }]}>
+                    <Text style={[styles.tabLabel, { color: on ? t.accentText : t.text2, fontWeight: on ? '600' : '500' }]}>
                       {c}
                     </Text>
                   </Pressable>
@@ -290,7 +290,7 @@ export default function StudentHome() {
                         <GraduatedCap year={tutor.year} size={14} />
                         {tutor.verified ? <Ic name="check" size={12} color={t.good} strokeWidth={2.6} /> : null}
                       </View>
-                      {course ? <Text numberOfLines={1} style={[styles.miniCourse, { color: t.accent }]}>{course}</Text> : null}
+                      {course ? <Text numberOfLines={1} style={[styles.miniCourse, { color: t.accentText }]}>{course}</Text> : null}
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -301,7 +301,7 @@ export default function StudentHome() {
               <View style={styles.sectionHead}>
                 <H2 style={styles.sectionTitle}>{category ? `Top in ${category.name}` : 'Popular'}</H2>
                 <Pressable onPress={openSearch} accessibilityRole="button" accessibilityLabel="See all tutors">
-                  <Text style={[styles.seeAll, { color: t.accent }]}>See all</Text>
+                  <Text style={[styles.seeAll, { color: t.accentText }]}>See all</Text>
                 </Pressable>
               </View>
               <View style={styles.list}>
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
   suggestionTitle: { flex: 1, fontSize: 12 },
   searchField: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingVertical: 6, paddingLeft: 14, paddingRight: 8, borderRadius: 12 },
   searchInput: { flex: 1, minWidth: 0, fontSize: SEARCH_FONT_SIZE, fontWeight: '500', padding: 0 },
-  filterBtn: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)' },
+  filterBtn: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   bodyContent: { paddingTop: 16, paddingBottom: 18, gap: 18 },
   list: { paddingHorizontal: 20, gap: 10 },
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, alignItems: 'center' },

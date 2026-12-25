@@ -60,7 +60,7 @@ export function WebAlertHost() {
                 <Text
                   style={[
                     styles.buttonText,
-                    { color: b.style === 'destructive' ? t.danger : b.style === 'cancel' ? t.text2 : t.accent },
+                    { color: b.style === 'destructive' ? t.danger : b.style === 'cancel' ? t.text2 : t.accentText },
                     b.style === 'cancel' ? null : styles.buttonStrong,
                   ]}
                 >

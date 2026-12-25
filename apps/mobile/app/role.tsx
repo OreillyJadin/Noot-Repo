@@ -48,7 +48,7 @@ export default function Role() {
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: t.bg }]}>
       <View style={styles.nav}>
-        <Text numberOfLines={1} onPress={() => router.back()} style={[styles.back, { color: t.accent }]}>‹ Back</Text>
+        <Text numberOfLines={1} onPress={() => router.back()} style={[styles.back, { color: t.accentText }]}>‹ Back</Text>
         <Text style={[styles.navTitle, { color: t.text }]}>Your role</Text>
         <View style={{ width: 48 }} />
       </View>

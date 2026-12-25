@@ -118,7 +118,7 @@ export default function EditPersonal() {
               <Ic name="edit" size={12} color={t.onAccent} strokeWidth={2.2} />
             </Pressable>
           </View>
-          <Text onPress={changePhoto} style={[styles.changePhoto, { color: t.accent }]}>
+          <Text onPress={changePhoto} style={[styles.changePhoto, { color: t.accentText }]}>
             Change photo
           </Text>
         </View>

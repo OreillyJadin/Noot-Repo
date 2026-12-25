@@ -152,7 +152,7 @@ export default function SignUp() {
             <Text style={[styles.hint, { color: t.text3 }]}>You&apos;ll set a password after verifying.</Text>
 
             <Text onPress={() => router.replace('/signin')} style={[styles.link, { color: t.text2, marginTop: 6 }]}>
-              Already have an account? <Text style={{ color: t.accent, fontWeight: '700' }}>Sign in</Text>
+              Already have an account? <Text style={{ color: t.accentText, fontWeight: '700' }}>Sign in</Text>
             </Text>
           </>
         ) : (
@@ -169,7 +169,7 @@ export default function SignUp() {
               kind="signup"
               onVerified={async () => ((await routeAfterAuth(router, setRole)).ok ? null : ACCOUNT_UNAVAILABLE)}
             />
-            <Text onPress={() => setSent(false)} style={[styles.link, { color: t.accent, fontWeight: '600' }]}>
+            <Text onPress={() => setSent(false)} style={[styles.link, { color: t.accentText, fontWeight: '600' }]}>
               Change details or send again
             </Text>
           </>

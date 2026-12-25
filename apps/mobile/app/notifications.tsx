@@ -57,7 +57,7 @@ function PushPermission() {
     return (
       <Text style={[styles.pushOn, { color: t.text3, marginBottom: 12 }]}>
         Notifications are allowed on this phone.{' '}
-        <Text onPress={() => { void openPushSettings(); }} style={{ color: t.accent, fontWeight: '600' }}>
+        <Text onPress={() => { void openPushSettings(); }} style={{ color: t.accentText, fontWeight: '600' }}>
           Manage in Settings
         </Text>
       </Text>
