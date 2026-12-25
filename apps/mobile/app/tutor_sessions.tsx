@@ -16,6 +16,7 @@ import { canRateBooking, isRatedBooking, type RatedLookup } from '../lib/rating'
 import { useSessionClock } from '../lib/useSessionClock';
 import { JoinVideoButton } from '../lib/JoinVideoButton';
 import { LiveSessionActions } from '../lib/LiveSessionActions';
+import { usePendingAcceptances } from '../lib/usePendingAcceptances';
 import { confirmAction } from '../lib/confirm';
 
 type Tab = 'upcoming' | 'live' | 'past';
@@ -37,6 +38,7 @@ export default function TutorSessions() {
   const [past, setPast] = useState<SessionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const { acceptingIds, acceptances } = usePendingAcceptances();
   const [ratedLookup, setRatedLookup] = useState<RatedLookup | null>(null);
   const updateDuration = useCallback((id: string, durationMinutes: number) => {
     setUpcoming((rows) => rows.map((row) =>
@@ -130,29 +132,27 @@ export default function TutorSessions() {
     }
   };
 
-  const acceptRequest = async (id: string) => {
-    if (busyId) return;
-    setBusyId(id);
+  const acceptRequest = (row: SessionRow) => acceptances.run(row.id, async (canNavigate) => {
+    const id = row.id;
     try {
       await api.bookings.respond({ bookingId: id, action: 'accept' });
       const acceptedAt = new Date().toISOString();
-      const row = upcoming.find((r) => r.id === id);
       setUpcoming((rows) => rows.map((r) => r.id === id
         ? { ...r, status: 'confirmed', booking: { ...r.booking, status: 'confirmed', acceptedAt } }
         : r));
       // Accept creates the conversation, so the tutor can message the student now.
-      if (row) {
+      if (canNavigate()) {
         patchBooking(draftFromBooking({ ...row.booking, status: 'confirmed', acceptedAt }));
         router.push('/chat_tutor');
       }
     } catch (e) {
       Alert.alert('Could not accept request', e instanceof Error ? e.message : 'Please try again.');
-    } finally {
-      setBusyId(null);
     }
-  };
+  });
 
   const declineRequest = (r: SessionRow) => {
+    if (acceptances.has(r.id)) return;
+    acceptances.invalidateNavigation();
     patchBooking(draftFromBooking(r.booking));
     router.push('/xbr');
   };
@@ -312,19 +312,19 @@ export default function TutorSessions() {
                   {r.status === 'pending' ? (
                     <AdaptiveRow style={styles.requestActions}>
                       <Button
-                        label={busyId === r.id ? 'Accepting…' : 'Accept'}
+                        label={acceptingIds.has(r.id) ? 'Accepting…' : 'Accept'}
                         kind="primary"
                         size="sm"
                         style={{ flex: 1 }}
-                        disabled={!!busyId}
-                        onPress={() => void acceptRequest(r.id)}
+                        disabled={acceptingIds.has(r.id)}
+                        onPress={() => void acceptRequest(r)}
                       />
                       <Button
                         label="Decline"
                         kind="secondary"
                         size="sm"
                         style={{ flex: 1 }}
-                        disabled={!!busyId}
+                        disabled={acceptingIds.has(r.id)}
                         onPress={() => declineRequest(r)}
                       />
                     </AdaptiveRow>

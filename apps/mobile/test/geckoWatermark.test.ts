@@ -28,6 +28,7 @@ function load(file: string): Record<string, any> {
       if (name === './responsive') return { useDesktopLayout: () => false };
       if (name === './GeckoWatermark') return { GeckoWatermark: 'GeckoWatermark' };
       if (name === './Gecko') return { GeckoMark: 'GeckoMark' };
+      if (name === './Brand') return { WordmarkImage: 'WordmarkImage' };
       if (name === './Icon') return { Ic: 'Ic' };
       if (name === './Button') return { Button: 'Button' };
       throw new Error(`Unexpected import: ${name}`);
@@ -79,4 +80,17 @@ test('empty-state watermark preserves minimal content and optional actions', () 
   const actionable = EmptyState({ title: 'No sessions', subtitle: 'Try search', actionLabel: 'Search', onAction });
   assert.equal(actionable.children[3].children[0], 'Try search');
   assert.equal(actionable.children[4].children[0].props.onPress, onAction);
+});
+
+test('Home opts into the larger, slightly stronger watermark and accessible white wordmark', () => {
+  const layer = GeckoWatermark({ variant: 'home' });
+  assert.equal(layer.children[0].props.size, 308);
+  assert.equal(layer.children[0].props.style.opacity, 0.11);
+  const band = BandHeader({ title: 'Home', wordmark: true, watermark: 'home' });
+  assert.equal(band.children[1].props.variant, 'home');
+  const heading = band.children[3].children[0].children[1];
+  assert.equal(heading.props.accessibilityRole, 'header');
+  assert.equal(heading.props.accessibilityLabel, 'Home');
+  assert.equal(heading.children[0].type, 'WordmarkImage');
+  assert.equal(heading.children[0].props.color, '#FFFFFF');
 });

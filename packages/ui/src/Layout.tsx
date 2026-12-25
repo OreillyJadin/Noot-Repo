@@ -6,6 +6,7 @@ import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from './ThemeProvider';
 import { GeckoWatermark } from './GeckoWatermark';
+import { WordmarkImage } from './Brand';
 import { Ic } from './Icon';
 import { TEXT_CAPS, useLargeText } from './textScale';
 import { useDesktopLayout } from './responsive';
@@ -63,7 +64,8 @@ export function NavTop({ title, onBack, trailing }: NavTopProps) {
 }
 
 export interface BandHeaderProps {
-  watermark?: boolean;
+  watermark?: boolean | 'home';
+  wordmark?: boolean;
   title: string;
   /** Small line above the title, e.g. the date. */
   subtitle?: string;
@@ -75,25 +77,29 @@ export interface BandHeaderProps {
   overlap?: number;
 }
 
-export function BandHeader({ title, subtitle, trailing, children, overlap, watermark = false }: BandHeaderProps) {
+export function BandHeader({ title, subtitle, trailing, children, overlap, watermark = false, wordmark = false }: BandHeaderProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const large = useLargeText();
   return (
     <View style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: 18 + (overlap ?? 0) }]}>
       <View pointerEvents="none" style={[styles.bandOverscroll, { backgroundColor: t.band }]} />
-      {watermark ? <GeckoWatermark /> : null}
+      {watermark ? <GeckoWatermark variant={watermark === 'home' ? 'home' : undefined} /> : null}
       <StatusBar barStyle="light-content" />
       <View style={[styles.bandTitleRow, large && styles.bandTitleRowLarge]}>
         <View style={styles.bandTitleText}>
           {subtitle ? <Text style={[styles.bandSubtitle, { color: t.onBand }]}>{subtitle}</Text> : null}
-          <Text
+          {wordmark ? (
+            <View accessible accessibilityRole="header" accessibilityLabel={title}>
+              <WordmarkImage size={66} color="#FFFFFF" />
+            </View>
+          ) : <Text
             accessibilityRole="header"
             maxFontSizeMultiplier={TEXT_CAPS.screenTitle}
             style={[styles.bandTitle, { color: t.onBand, fontFamily: t.headingFont }, large && styles.bandTitleAutoLine]}
           >
             {title}
-          </Text>
+          </Text>}
         </View>
         {trailing}
       </View>
