@@ -4,8 +4,8 @@
 // Above the feed sits the phone's own notification permission (ERR-031): asked for here,
 // with the reason in view, rather than by a cold system prompt at launch.
 import React, { useEffect, useState } from 'react';
-import { View, Text, AppState, StyleSheet, Switch, Alert, Pressable } from 'react-native';
-import { useRouter } from 'expo-router';
+import { View, Text, AppState, StyleSheet, Switch, Alert, Pressable, StatusBar } from 'react-native';
+import { useIsFocused, useRouter } from 'expo-router';
 import { Screen, NavTop, Body, Button, Card, Select, ListSection, Ic, EmptyState, Skeleton, useTheme, type IconName } from '@noot/ui';
 import { api, REMINDER_CHOICES, type Notification } from '@noot/core';
 import { useApp } from '../lib/store';
@@ -57,7 +57,7 @@ function PushPermission() {
     return (
       <Text style={[styles.pushOn, { color: t.text3, marginBottom: 12 }]}>
         Notifications are allowed on this phone.{' '}
-        <Text onPress={() => { void openPushSettings(); }} style={{ color: t.accent, fontWeight: '600' }}>
+        <Text onPress={() => { void openPushSettings(); }} style={{ color: t.accentText, fontWeight: '600' }}>
           Manage in Settings
         </Text>
       </Text>
@@ -91,6 +91,7 @@ function PushPermission() {
 
 export default function Notifications() {
   const t = useTheme();
+  const focused = useIsFocused();
   const router = useRouter();
   const { role, setRole, patchBooking } = useApp();
   const [items, setItems] = useState<Notification[] | null>(null);
@@ -198,6 +199,7 @@ export default function Notifications() {
 
   return (
     <Screen>
+      {focused ? <StatusBar barStyle={t.statusDark ? 'light-content' : 'dark-content'} /> : null}
       <NavTop title="Notifications" onBack={() => router.back()} />
       <Body pad={16}>
         <PushPermission />

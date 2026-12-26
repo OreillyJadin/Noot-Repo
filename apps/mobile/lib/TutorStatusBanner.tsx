@@ -106,13 +106,13 @@ export function TutorStatusBanner({
             selectable
             onPress={link ? () => { void Linking.openURL(link).catch(() => {}); } : undefined}
             accessibilityRole={link ? 'link' : 'text'}
-            style={[styles.where, { color: link ? t.accent : t.text }]}
+            style={[styles.where, { color: link ? t.accentText : t.text }]}
           >
             {where}
           </Text>
         ) : null}
       </View>
-      {copy.cta ? <Text style={[styles.cta, { color: t.accent }]}>{copy.cta}</Text> : null}
+      {copy.cta ? <Text style={[styles.cta, { color: t.accentText }]}>{copy.cta}</Text> : null}
     </View>
   );
 

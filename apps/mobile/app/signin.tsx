@@ -111,7 +111,7 @@ export default function SignIn() {
 
         <Link href="/forgot_password" asChild>
           <Pressable style={styles.linkTarget}>
-            <Text style={[styles.link, { color: t.accent }]}>Forgot password?</Text>
+            <Text style={[styles.link, { color: t.accentText }]}>Forgot password?</Text>
           </Pressable>
         </Link>
 
@@ -135,7 +135,7 @@ export default function SignIn() {
 
         <Link href="/signup" replace asChild>
           <Pressable style={styles.linkTarget}>
-            <Text style={[styles.link, { color: t.text2 }]}>New here? <Text style={{ color: t.accent, fontWeight: '700' }}>Create account</Text></Text>
+            <Text style={[styles.link, { color: t.text2 }]}>New here? <Text style={{ color: t.accentText, fontWeight: '700' }}>Create account</Text></Text>
           </Pressable>
         </Link>
       </KeyboardAwareScrollView>

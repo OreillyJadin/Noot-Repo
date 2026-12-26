@@ -40,7 +40,7 @@ function StepHead({
           <Ic name="back" size={22} color={t.accent} strokeWidth={2.4} />
         </Pressable>
         <Text style={[styles.stepLabel, { color: t.text3 }]}>Step {step} of 10</Text>
-        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accent }]}>Save & exit</Text>
+        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accentText }]}>Save & exit</Text>
       </View>
       <View style={styles.stepBody}>
         <ProgressDots total={10} current={step} />
@@ -129,12 +129,12 @@ export default function T6() {
           {busy ? (
             <>
               <ActivityIndicator color={t.accent} />
-              <Text style={[styles.dropTitle, { color: t.accent }]}>Uploading…</Text>
+              <Text style={[styles.dropTitle, { color: t.accentText }]}>Uploading…</Text>
             </>
           ) : (
             <>
               <Ic name="upload" size={26} color={t.accent} strokeWidth={1.8} />
-              <Text style={[styles.dropTitle, { color: t.accent }]}>Tap to upload your unofficial transcript</Text>
+              <Text style={[styles.dropTitle, { color: t.accentText }]}>Tap to upload your unofficial transcript</Text>
               <Text style={[styles.dropSub, { color: t.text3 }]}>PDF or image · max 10MB</Text>
             </>
           )}

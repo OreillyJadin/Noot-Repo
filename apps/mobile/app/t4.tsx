@@ -46,7 +46,7 @@ function StepHead({
           <Ic name="back" size={22} color={t.accent} strokeWidth={2.4} />
         </Pressable>
         <Text style={[styles.stepLabel, { color: t.text3 }]}>Step {step} of 10</Text>
-        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accent }]}>Save & exit</Text>
+        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accentText }]}>Save & exit</Text>
       </View>
       <View style={styles.stepBody}>
         <ProgressDots total={10} current={step} />
@@ -196,7 +196,7 @@ export default function T4() {
 
         <Card flat style={styles.infoCard}>
           <Text style={{ color: t.text2, fontSize: 13, lineHeight: 19 }}>
-            <Text style={{ color: t.accent, fontWeight: '700' }}>You keep the majority of every session.</Text> You&apos;ll
+            <Text style={{ color: t.accentText, fontWeight: '700' }}>You keep the majority of every session.</Text> You&apos;ll
             always see your exact payout before you accept — set your rate to what feels fair.
           </Text>
         </Card>

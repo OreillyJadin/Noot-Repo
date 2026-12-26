@@ -27,3 +27,9 @@ test('reminder card keeps legacy day offsets visible only while selected and rep
   assert.match(source, /setReminderSettings\(previous\)/);
   assert.match(source, /Up to 4 reminders/);
 });
+
+test('Notifications overrides the status bar with its screen contrast only while focused', () => {
+  const source = readFileSync(new URL('../app/notifications.tsx', import.meta.url), 'utf8');
+  assert.match(source, /const focused = useIsFocused\(\)/);
+  assert.match(source, /focused \? <StatusBar barStyle=\{t\.statusDark \? 'light-content' : 'dark-content'\} \/> : null/);
+});

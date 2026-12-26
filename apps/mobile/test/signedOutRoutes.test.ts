@@ -1,7 +1,7 @@
 // Run: pnpm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSignedOutRoute, needsSignedOutRedirect, routeName } from '../lib/signedOutRoutes.ts';
+import { isSignedOutRoute, needsSignedOutRedirect, routeName, themeDirectionForRoute } from '../lib/signedOutRoutes.ts';
 
 test('routeName strips the slash, query and any nested segment', () => {
   assert.equal(routeName('/'), '');
@@ -39,4 +39,14 @@ test("every role's signed-in screens redirect without a session", () => {
 
 test('an unknown screen is protected by default', () => {
   assert.equal(needsSignedOutRedirect('/some_new_screen', false), true);
+});
+
+test('leaving the signed-in app uses Noot branding without clearing the school preference', () => {
+  assert.equal(themeDirectionForRoute('/home', true), 'crimson');
+  for (const path of ['/', '/signin', '/signup', '/forgot_password', '/auth-callback?code=1', '/tutor/example', '/set_password?mode=reset']) {
+    assert.equal(themeDirectionForRoute(path, true), 'sage', path);
+  }
+  assert.equal(themeDirectionForRoute('/tutor_home', true), 'crimson');
+  assert.equal(themeDirectionForRoute('/home', false), 'sage');
+  assert.equal(themeDirectionForRoute('', true), 'sage');
 });

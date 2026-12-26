@@ -50,7 +50,7 @@ export function Stepper({ n, active, done }: StepperProps) {
       {done ? (
         <Ic name="check" size={15} color={t.onAccent} strokeWidth={2.6} />
       ) : (
-        <Text style={{ color: active ? t.accent : t.text3, fontWeight: '700', fontSize: 13 }}>{n}</Text>
+        <Text style={{ color: active ? t.accentText : t.text3, fontWeight: '700', fontSize: 13 }}>{n}</Text>
       )}
     </View>
   );

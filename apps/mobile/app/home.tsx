@@ -278,7 +278,7 @@ export default function Home() {
                 accessibilityLabel="Message your tutor"
               >
                 <Ic name="chat" size={15} color={t.accent} strokeWidth={1.9} />
-                <Text style={[styles.nextBtnLabel, { color: t.accent }]}>Message</Text>
+                <Text style={[styles.nextBtnLabel, { color: t.accentText }]}>Message</Text>
               </Pressable> : null}
               <Pressable
                 onPress={() => router.push(homeSessionDetailsHref(next.booking, Date.now()))}
@@ -286,7 +286,7 @@ export default function Home() {
                 accessibilityRole="button"
                 accessibilityLabel="Session details"
               >
-                <Text style={[styles.nextBtnLabel, { color: t.accent, fontWeight: '700' }]}>Details</Text>
+                <Text style={[styles.nextBtnLabel, { color: t.accentText, fontWeight: '700' }]}>Details</Text>
               </Pressable>
             </AdaptiveRow>
           </Card>
@@ -297,7 +297,7 @@ export default function Home() {
             </Text>
             {nextError ? (
               <Pressable onPress={retryNext} accessibilityRole="button" style={styles.nextAction}>
-                <Text style={[styles.nextBtnLabel, { color: t.accent }]}>Try again</Text>
+                <Text style={[styles.nextBtnLabel, { color: t.accentText }]}>Try again</Text>
               </Pressable>
             ) : null}
           </Card>
@@ -317,7 +317,7 @@ export default function Home() {
                 accessibilityRole="button"
                 accessibilityLabel="Find a tutor"
               >
-                <Text style={[styles.nextBtnLabel, { color: t.accent, fontWeight: '700' }]}>Find a tutor</Text>
+                <Text style={[styles.nextBtnLabel, { color: t.accentText, fontWeight: '700' }]}>Find a tutor</Text>
               </Pressable>
             </AdaptiveRow>
           </Card>
@@ -357,7 +357,7 @@ export default function Home() {
                 <Text style={[styles.examTitle, { color: t.text }]}>Studying {nudge}?</Text>
                 <Text style={[styles.examSub, { color: t.text2 }]}>Find a tutor who's taken it</Text>
               </View>
-              <Text style={[styles.examBtnLabel, { color: t.accent }]}>Find one</Text>
+              <Text style={[styles.examBtnLabel, { color: t.accentText }]}>Find one</Text>
             </Pressable>
           </ListSection>
         ) : null}

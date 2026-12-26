@@ -99,7 +99,7 @@ export default function EditTutorProfile() {
                   <Ic name="edit" size={12} color={t.onAccent} strokeWidth={2.2} />
                 </View>
               </View>
-              <Text style={[styles.changePhoto, { color: t.accent }]}>
+              <Text style={[styles.changePhoto, { color: t.accentText }]}>
                 Change photo
               </Text>
             </Pressable>

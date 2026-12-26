@@ -234,7 +234,7 @@ export default function TutorSessions() {
                   adjustsFontSizeToFit
                   minimumFontScale={0.6}
                   maxFontSizeMultiplier={TEXT_CAPS.label}
-                  style={[styles.segmentLabel, { color: on ? t.accent : t.text2, fontWeight: on ? '600' : '400' }]}
+                  style={[styles.segmentLabel, { color: on ? t.accentText : t.text2, fontWeight: on ? '600' : '400' }]}
                 >
                   {value === 'upcoming' ? 'Upcoming' : value === 'past' ? 'Past' : liveRows.length > 0 ? `Live (${liveRows.length})` : 'Live'}
                 </Text>
@@ -286,7 +286,7 @@ export default function TutorSessions() {
                         {sessionPhase(r.booking, now) === 'active' ? <Badge label="Session in progress" tone="good" /> : null}
                         {r.status === 'pending' ? (
                           <>
-                            <Text style={[styles.meta, { color: t.accent, fontWeight: '600' }]}>
+                            <Text style={[styles.meta, { color: t.accentText, fontWeight: '600' }]}>
                               New request · respond by {formatSessionTime(r.booking.acceptBy ?? r.booking.scheduledAt)}
                             </Text>
                             {r.booking.requestNote ? (

@@ -72,7 +72,7 @@ export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { va
               ]}
             >
               <Text style={[styles.dayChipLabel, { color: on ? t.onAccent : t.text }]}>{d}</Text>
-              <Text style={[styles.dayChipCount, { color: on ? t.onAccent : n ? t.accent : t.text3 }]}>
+              <Text style={[styles.dayChipCount, { color: on ? t.onAccent : n ? t.accentText : t.text3 }]}>
                 {n ? `${n}h` : '—'}
               </Text>
             </Pressable>
@@ -124,7 +124,7 @@ export function AvailabilityEditor({ value, onChange, initialDay = 'Mon' }: { va
 
       <Pressable onPress={copyToWeekdays} style={[styles.copyBtn, { borderColor: t.accentBorder }]}>
         <Ic name="repeat" size={15} color={t.accent} strokeWidth={1.9} />
-        <Text style={[styles.copyLabel, { color: t.accent }]}>Copy {day} to every weekday</Text>
+        <Text style={[styles.copyLabel, { color: t.accentText }]}>Copy {day} to every weekday</Text>
       </Pressable>
 
       <View style={styles.footNote}>

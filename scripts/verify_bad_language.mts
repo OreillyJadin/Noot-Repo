@@ -1,10 +1,8 @@
-// Verify ERR-026 (migration 0049) against the LOCAL stack: ordinary bad language is BLOCKED
-// in published text (bio, review, name) and, in chat, SENT but flagged into the admin
-// moderation queue. The zero-tolerance list from 0029 is still blocked in chat. Writes are
+// Verify that profanity and zero-tolerance terms are blocked in chat and published text. Writes are
 // made as the real student and tutor through the public API wherever a user could make
 // them, so what is proven is the database's behaviour, not the app's.
 //
-// Needs: supabase start (0049 applied) + node supabase/seed_demo.mjs
+// Needs: supabase start (0145 applied) + node supabase/seed_demo.mjs
 //   pnpm dlx tsx scripts/verify_bad_language.mts
 import { DEV_PASSWORD } from './_devPassword.mjs'
 import { createClient } from '@supabase/supabase-js'
@@ -20,6 +18,7 @@ const step = (ok: boolean, msg: string) => {
   console.log(`${++n}) ${ok ? 'PASS ✅' : 'FAIL ❌'} — ${msg}`)
 }
 const RULES = /community rules/i
+const CHAT_REJECTION = 'That wording breaks our community rules. Please revise it and try again.'
 
 const svc = createClient(URL, SERVICE, { auth: { persistSession: false } })
 const as = async (email: string) => {
@@ -50,15 +49,12 @@ const { data: convo } = await svc.from('conversations')
   .select('id').single()
 
 try {
-  // ---- chat: sent, and flagged ----
-  let sworn: { id: string } | null = null
-  try { sworn = await api.chat.sendMessage(convo!.id, SWEAR) } catch (e) { console.log(`   (${(e as Error).message})`) }
-  step(!!sworn, 'a chat message with swearing is SENT, through the app\'s own send path')
-  if (sworn) messageIds.push(sworn.id)
-  const flags = sworn ? await flagsFor(sworn.id) : []
-  step(flags.length === 1 && flags[0].auto_flagged === true && flags[0].reporter_id === null && flags[0].status === 'open',
-    `it is flagged once into the moderation queue, with no reporter (${flags.length} row(s))`)
-  step(flags.length === 1 && !/fucking/i.test(flags[0].detail ?? ''), 'the flag does not store the matched word')
+  let swearErr = ''
+  try { const m = await api.chat.sendMessage(convo!.id, SWEAR); messageIds.push(m.id) } catch (e) { swearErr = (e as Error).message }
+  step(swearErr === CHAT_REJECTION, 'the app send path rejects swearing with the community-rules message')
+  const { data: saved, error: readError } = await svc.from('messages').select('id')
+    .eq('conversation_id', convo!.id).eq('content', SWEAR)
+  step(!readError && saved?.length === 0, 'no rejected chat message was persisted')
 
   const clean = await api.chat.sendMessage(convo!.id, CLEAN)
   messageIds.push(clean.id)
@@ -68,23 +64,18 @@ try {
   try { const m = await api.chat.sendMessage(convo!.id, 'you are a complete retard'); messageIds.push(m.id) } catch (e) { slurErr = (e as Error).message }
   step(RULES.test(slurErr), `the zero-tolerance list is still BLOCKED in chat: "${slurErr || 'ACCEPTED'}"`)
 
-  // A direct insert, skipping the app, is flagged just the same.
+  // A direct insert, skipping the app, is rejected just the same.
   const direct = await student.c.from('messages')
-    .insert({ conversation_id: convo!.id, sender_id: student.id, content: `oh shit ${tag}` }).select('id').single()
+    .insert({ conversation_id: convo!.id, sender_id: student.id, content: `oh SHIT! ${tag}` }).select('id').single()
   if (direct.data) messageIds.push(direct.data.id)
-  step(!direct.error && (await flagsFor(direct.data!.id)).length === 0 && (await flagsFor(sworn!.id)).length === 1,
-    'a direct client insert goes through the same trigger (sent; covered by the open flag)')
+  step(direct.error?.code === '23514' && direct.error.message === CHAT_REJECTION,
+    'a direct client insert rejects case-insensitive profanity at a word boundary')
 
-  // A second sweary message from the same person in the same chat does not add a card.
-  const again = await api.chat.sendMessage(convo!.id, `and this one is shit too ${tag}`)
-  messageIds.push(again.id)
-  step((await flagsFor(again.id)).length === 0 && (await flagsFor(direct.data!.id)).length === 0,
-    'while a flag is open, more swearing from the same sender in the same chat adds no new flag')
-  // The other person swearing is a different sender, so it does.
   const reply = await tutor.c.from('messages')
     .insert({ conversation_id: convo!.id, sender_id: tutor.id, content: `no shit ${tag}` }).select('id').single()
   if (reply.data) messageIds.push(reply.data.id)
-  step(!reply.error && (await flagsFor(reply.data!.id)).length === 1, 'the other person in the chat is flagged separately')
+  step(reply.error?.code === '23514' && reply.error.message === CHAT_REJECTION,
+    'profanity is rejected for the tutor as well')
   const accepted: string[] = []
   for (const w of ['fuckers', 'motherfucking', 'shithead', 'Bitchy', 'CUNTS', 'pussies']) {
     const r = await student.c.from('users').update({ major: `${w} studies` }).eq('id', student.id)
@@ -92,15 +83,16 @@ try {
   }
   step(accepted.length === 0, `plurals and other forms of listed words are BLOCKED in a major${accepted.length ? ` — ACCEPTED: ${accepted.join(', ')}` : ''}`)
 
-  // Changing the text again does not queue the same message twice.
-  if (sworn) await svc.from('messages').update({ content: `still bullshit ${tag}` }).eq('id', sworn.id)
-  step(sworn !== null && (await flagsFor(sworn.id)).length === 1, 'editing a flagged message does not create a second open flag')
+  const edited = await svc.from('messages').update({ content: `still bullshit ${tag}` }).eq('id', clean.id)
+  const { data: unchanged } = await svc.from('messages').select('content').eq('id', clean.id).single()
+  step(edited.error?.code === '23514' && edited.error.message === CHAT_REJECTION && unchanged?.content === CLEAN,
+    'updating an existing message to include profanity is rejected without changing its text')
 
   // ---- what a user can and cannot do with flags ----
   const seen = await student.c.from('content_reports').select('id').in('target_message_id', messageIds)
-  step(!seen.error && (seen.data ?? []).length === 0, `the sender cannot see that they were flagged (${(seen.data ?? []).length} rows visible)`)
+  step(!seen.error && (seen.data ?? []).length === 0, 'no moderation report is visible to the sender')
   const seenByOther = await tutor.c.from('content_reports').select('id').in('target_message_id', messageIds)
-  step(!seenByOther.error && (seenByOther.data ?? []).length === 0, 'nor can the other person in the chat')
+  step(!seenByOther.error && (seenByOther.data ?? []).length === 0, 'no moderation report is visible to the other participant')
 
   const forged = await tutor.c.from('content_reports').insert({
     reporter_id: null, auto_flagged: true, target_kind: 'message', target_message_id: clean.id, reason: 'inappropriate',
@@ -111,9 +103,9 @@ try {
   })
   step(/content_reports_reporter_or_auto/.test(halfForged.error?.message ?? ''), `nor mark their own report as automatic: "${halfForged.error?.message ?? 'ACCEPTED'}"`)
   const real = await tutor.c.from('content_reports').insert({
-    reporter_id: tutor.id, target_kind: 'message', target_message_id: sworn?.id ?? clean.id, reason: 'harassment',
+    reporter_id: tutor.id, target_kind: 'message', target_message_id: clean.id, reason: 'harassment',
   })
-  step(real.error === null, `an ordinary report by a person still works, alongside the flag${real.error ? `: ${real.error.message}` : ''}`)
+  step(real.error === null, `an ordinary report by a person still works${real.error ? `: ${real.error.message}` : ''}`)
 
   const signedOut = createClient(URL, ANON, { auth: { persistSession: false } })
   for (const fn of ['contains_blocked_term', 'contains_profanity', 'contains_zero_tolerance_term']) {
@@ -130,22 +122,19 @@ try {
   await auth.signOut()
   await auth.signInWithPassword('admin@crimson.ua.edu', DEV_PASSWORD)
   const queue = await api.admin.listReports()
-  const mine = queue.find((r) => r.autoFlagged && r.targetMessageId === sworn?.id)
-  step(!!mine && mine.reporterId === null && /bullshit/.test(mine.messageContent ?? '') && !!mine.messageSenderName,
-    `an admin sees the flag in the queue, with the message and who sent it${mine ? ` ("${mine.messageSenderName}")` : ''}`)
+  const mine = queue.find((r) => !r.autoFlagged && r.targetMessageId === clean.id)
+  step(!!mine && mine.reporterId === tutor.id && mine.messageContent === CLEAN && !!mine.messageSenderName,
+    'an admin sees the ordinary report in the queue, with the message and who sent it')
   if (mine) {
     await api.admin.resolveReport(mine.id, 'dismissed')
-    const after = (await flagsFor(sworn!.id)).find((f) => f.auto_flagged)
-    step(after?.status === 'dismissed', 'an admin can dismiss it')
-  } else step(false, 'an admin can dismiss it (no flag to dismiss)')
+    const after = (await flagsFor(clean.id)).find((f) => f.id === mine.id)
+    step(after?.status === 'dismissed', 'an admin can dismiss the report')
+  } else step(false, 'an admin can dismiss the report (no report to dismiss)')
 
-  // The admin team room is not policed.
   const { data: room } = await svc.from('conversations').select('id').eq('kind', 'admin').single()
-  const { data: adminRow } = await svc.from('users').select('id').eq('email', 'admin@crimson.ua.edu').single()
-  const inRoom = await svc.from('messages')
-    .insert({ conversation_id: room!.id, sender_id: adminRow!.id, content: `what a shitty report ${tag}` }).select('id').single()
-  if (inRoom.data) messageIds.push(inRoom.data.id)
-  step(!inRoom.error && (await flagsFor(inRoom.data!.id)).length === 0, 'a message in the admin team room is not flagged')
+  let adminErr = ''
+  try { const m = await api.chat.sendMessage(room!.id, `what a shitty report ${tag}`); messageIds.push(m.id) } catch (e) { adminErr = (e as Error).message }
+  step(adminErr === CHAT_REJECTION, 'the admin team room rejects profanity too')
 
   // ---- published text: blocked ----
   bioBefore = (await svc.from('tutor_profiles').select('bio').eq('user_id', tutor.id).single()).data!.bio
