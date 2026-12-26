@@ -104,9 +104,14 @@ try {
     for (const client of [student, tutor]) assert.equal((await flags(await send(client, '@learner'))).length, 1);
   }
   pass('completed, no-show, cancelled-from-confirmed and accepted_at each retain acceptance');
-  const both = await send(student, 'this fucking app, use Venmo');
-  assert.equal((await flags(both)).length, 1);
-  pass('combined profanity / contact content creates one flag, labeled as contact info');
+  const both = 'this fucking app, use Venmo';
+  await assert.rejects(send(student, both), {
+    code: '23514',
+    message: 'That wording breaks our community rules. Please revise it and try again.',
+  });
+  const rejected = await svc.from('messages').select('id').eq('conversation_id', conversation).eq('content', both);
+  ok(rejected.error); assert.equal(rejected.data!.length, 0);
+  pass('profanity blocks the message even when contact sharing is allowed');
   const edit = await student.from('messages').update({ content: 'edited @learner' }).eq('id', flaggedIds[0]).select('id');
   assert.ok(edit.error || edit.data?.length === 0);
   assert.equal((await flags(flaggedIds[0])).length, 1);
@@ -128,7 +133,7 @@ try {
     const source = readFileSync(`apps/mobile/app/${screen}.tsx`, 'utf8');
     assert.match(source, /await api\.chat\.sendMessage[\s\S]*?setDraft\(''\)/);
     assert.match(source, /Alert\.alert\('Message not sent', errText/);
-    assert.match(source, /editable=\{!blocked && !sending\}/);
+    assert.match(source, /editable=\{(?:!!convId && )?!blocked && !sending\}/);
   }
   pass('both mobile composers retain drafts until success and surface server errors');
   console.log(`\n${checks} passed, 0 failed`);
