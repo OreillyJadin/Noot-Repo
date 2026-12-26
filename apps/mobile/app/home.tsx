@@ -6,7 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, View, Text, Pressable, StyleSheet, type ScrollView } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { DesktopColumns, Body, BandHeader, TabBar, Card, Avatar, Ic, ViewingAs, useTheme, useLargeText, AdaptiveRow, ListSection, TEXT_CAPS } from '@noot/ui';
-import { formatCampusDate, formatCampusSession, api, type YourTutor } from '@noot/core';
+import { formatCampusDate, formatCampusSession, api, type Booking, type YourTutor } from '@noot/core';
 import { useApp } from '../lib/store';
 import { toTutor, type Tutor } from '../lib/data';
 import { useMe } from '../lib/useMe';
@@ -17,7 +17,8 @@ import { NotificationBell } from '../lib/NotificationBell';
 import { VERIFIED_EXPLAINER } from '../lib/VerifiedBadge';
 import { tutorMeta } from '../lib/tutorMeta';
 import { nudgeCourse } from '../lib/browse';
-import { countdownLabel } from '../lib/countdownLabel';
+import { HomeCountdown } from '../lib/HomeCountdown';
+import { homeSessionDetailsHref } from '../lib/sessionTabs';
 import { useSessionClock } from '../lib/useSessionClock';
 import { GraduatedCap } from '../lib/GraduatedCap';
 import { BookAgainButton } from '../lib/BookAgainButton';
@@ -87,7 +88,7 @@ export default function Home() {
   const multiRole = (me?.roles ?? []).filter((r) => r === 'student' || r === 'tutor' || r === 'ambassador').length > 1;
 
   // Next session: the soonest real upcoming booking, or null → a "find a tutor" CTA.
-  const [next, setNext] = useState<{ course: string; when: string; where: string; tutorName: string; tutor: Tutor | null; at: number; endsAt: number } | null>(null);
+  const [next, setNext] = useState<{ booking: Booking; course: string; when: string; where: string; tutorName: string; tutor: Tutor | null; at: number; endsAt: number } | null>(null);
   const [nextLoading, setNextLoading] = useState(true);
   const [nextError, setNextError] = useState(false);
   useEffect(() => {
@@ -107,6 +108,7 @@ export default function Home() {
         const tutor = summary ? toTutor(summary) : null;
         setNextError(false);
         setNext({
+          booking: b,
           course: b.subject,
           when: formatWhen(b.scheduledAt),
           where: b.location ?? 'Online',
@@ -190,7 +192,8 @@ export default function Home() {
         pad={20}
         header={
           <BandHeader
-            watermark
+            watermark="home"
+            wordmark
             title="Home"
             subtitle={formatCampusDate(now, { weekday: 'long', month: 'long', day: 'numeric' })}
             overlap={multiRole ? undefined : 56}
@@ -263,11 +266,10 @@ export default function Home() {
               </View>
             </AdaptiveRow>
             <View style={styles.sessionMetaLine}>
-              <Ic name="clock" size={15} color={t.accent} strokeWidth={1.8} />
-              <Text style={[styles.countdown, { color: t.accentText }]}>{countdownLabel(next.at, next.endsAt, now)}</Text>
               <Ic name="pin" size={15} color={t.text2} strokeWidth={1.8} />
               <Text style={[styles.nextLocation, { color: t.text2 }]}>{next.where}</Text>
             </View>
+            <HomeCountdown start={next.at} end={next.endsAt} />
             <AdaptiveRow style={[styles.nextActions, large && styles.nextActionsLarge, { borderColor: t.border }]}>
               {next.tutor ? <Pressable
                 onPress={openChat}
@@ -279,7 +281,7 @@ export default function Home() {
                 <Text style={[styles.nextBtnLabel, { color: t.accentText }]}>Message</Text>
               </Pressable> : null}
               <Pressable
-                onPress={() => router.push('/sessions')}
+                onPress={() => router.push(homeSessionDetailsHref(next.booking, Date.now()))}
                 style={[styles.nextAction, large && styles.nextActionLarge, { borderColor: t.border }]}
                 accessibilityRole="button"
                 accessibilityLabel="Session details"
@@ -379,7 +381,6 @@ const styles = StyleSheet.create({
   nextName: { fontSize: 16, fontWeight: '700', flexShrink: 1 },
   nextMeta: { fontSize: 13, marginTop: 1 },
   sessionMetaLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
-  countdown: { fontSize: 13, fontWeight: '600' },
   nextLocation: { flexShrink: 1, fontSize: 13 },
   nextActions: { flexDirection: 'row', gap: 0, marginTop: 2, borderTopWidth: StyleSheet.hairlineWidth },
   nextActionsLarge: {},
@@ -388,7 +389,7 @@ const styles = StyleSheet.create({
   nextActionLarge: { borderBottomWidth: StyleSheet.hairlineWidth },
   nextBtnLabel: { fontSize: 15, fontWeight: '600' },
 
-  nudgeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, minHeight: 72, paddingHorizontal: 14, paddingVertical: 12 },
+  nudgeRow: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', alignItems: 'center', gap: 12, minHeight: 72, paddingHorizontal: 14, paddingVertical: 12 },
   examTitle: { fontSize: 14, fontWeight: '600' },
   examSub: { fontSize: 13, marginTop: 2 },
   examBtnLabel: { fontSize: 13, fontWeight: '600' },

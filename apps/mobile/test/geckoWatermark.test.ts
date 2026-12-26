@@ -23,11 +23,12 @@ function load(file: string): Record<string, any> {
       if (name === 'react-native') return native;
       if (name === 'react-native-keyboard-controller') return {};
       if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 24 }) };
-      if (name === './ThemeProvider') return { useTheme: () => ({}) };
+      if (name === './ThemeProvider') return { useTheme: () => ({ onBand: '#202621', bandStatusDark: false }) };
       if (name === './textScale') return { useLargeText: () => false, TEXT_CAPS: {} };
       if (name === './responsive') return { useDesktopLayout: () => false };
       if (name === './GeckoWatermark') return { GeckoWatermark: 'GeckoWatermark' };
       if (name === './Gecko') return { GeckoMark: 'GeckoMark' };
+      if (name === './Brand') return { WordmarkImage: 'WordmarkImage' };
       if (name === './Icon') return { Ic: 'Ic' };
       if (name === './Button') return { Button: 'Button' };
       throw new Error(`Unexpected import: ${name}`);
@@ -79,4 +80,20 @@ test('empty-state watermark preserves minimal content and optional actions', () 
   const actionable = EmptyState({ title: 'No sessions', subtitle: 'Try search', actionLabel: 'Search', onAction });
   assert.equal(actionable.children[3].children[0], 'Try search');
   assert.equal(actionable.children[4].children[0].props.onPress, onAction);
+});
+
+test('Home opts into the larger, slightly stronger watermark and accessible white wordmark', () => {
+  const layer = GeckoWatermark({ variant: 'home', tintColor: '#202621' });
+  assert.equal(layer.children[0].props.size, 308);
+  assert.equal(layer.children[0].props.style.opacity, 0.11);
+  assert.equal(layer.children[0].props.style.tintColor, '#202621');
+  const band = BandHeader({ title: 'Home', wordmark: true, watermark: 'home' });
+  assert.equal(band.children[1].props.variant, 'home');
+  assert.equal(band.children[1].props.tintColor, '#202621');
+  assert.equal(band.children[2].props.barStyle, 'dark-content');
+  const heading = band.children[3].children[0].children[1];
+  assert.equal(heading.props.accessibilityRole, 'header');
+  assert.equal(heading.props.accessibilityLabel, 'Home');
+  assert.equal(heading.children[0].type, 'WordmarkImage');
+  assert.equal(heading.children[0].props.color, '#FFFFFF');
 });
