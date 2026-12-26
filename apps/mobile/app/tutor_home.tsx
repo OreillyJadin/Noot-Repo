@@ -161,7 +161,7 @@ export default function TutorHome() {
           <View style={styles.sectionHeading}>
             <H2 style={styles.sectionTitle}>This week</H2>
             <Pressable onPress={openEarnings} accessibilityRole="button" style={styles.earningsTouch}>
-              <Text style={[styles.earningsLink, { color: t.accent }]}>Earnings</Text>
+              <Text style={[styles.earningsLink, { color: t.accentText }]}>Earnings</Text>
             </Pressable>
           </View>
           <ListSection>
@@ -244,7 +244,7 @@ export default function TutorHome() {
               </AdaptiveRow>
               <View style={styles.sessionMetaLine}>
                 <Ic name="clock" size={15} color={t.accent} strokeWidth={1.8} />
-                <Text style={[styles.countdown, { color: t.accent }]}>{countdownLabel(target, endsAt, now)}</Text>
+                <Text style={[styles.countdown, { color: t.accentText }]}>{countdownLabel(target, endsAt, now)}</Text>
                 {next.location ? (
                   <>
                     <Ic name="pin" size={15} color={t.text2} strokeWidth={1.8} />
@@ -254,7 +254,7 @@ export default function TutorHome() {
               </View>
               <AdaptiveRow style={[styles.nextActions, { borderTopColor: t.border }]}>
                 <Pressable onPress={openChat} accessibilityRole="button" accessibilityLabel="Message student" style={styles.nextAction}>
-                  <Text style={[styles.nextActionLabel, { color: t.accent }]}>Message</Text>
+                  <Text style={[styles.nextActionLabel, { color: t.accentText }]}>Message</Text>
                 </Pressable>
                 <Pressable
                   onPress={openNextDetail}
@@ -262,7 +262,7 @@ export default function TutorHome() {
                   accessibilityLabel="Session details"
                   style={[styles.nextAction, large ? { borderTopWidth: 1, borderTopColor: t.border } : { borderLeftWidth: 1, borderLeftColor: t.border }]}
                 >
-                  <Text style={[styles.nextActionLabel, { color: t.accent }]}>Details</Text>
+                  <Text style={[styles.nextActionLabel, { color: t.accentText }]}>Details</Text>
                 </Pressable>
               </AdaptiveRow>
             </View>
@@ -284,7 +284,7 @@ export default function TutorHome() {
                   <>
                     <Text style={[styles.nextMeta, { color: t.text2 }]}>Open your availability so students can book you.</Text>
                     <Pressable onPress={() => router.push('/edit_availability')} accessibilityRole="button" style={styles.emptyAvailability}>
-                      <Text style={[styles.nextActionLabel, { color: t.accent }]}>Set availability</Text>
+                      <Text style={[styles.nextActionLabel, { color: t.accentText }]}>Set availability</Text>
                     </Pressable>
                   </>
                 ) : null}
@@ -305,7 +305,7 @@ export default function TutorHome() {
         {showRoleContext ? <ViewingAs role="tutor" preview={previewing} /> : null}
         {tutorStatus === 'pending' ? (
           <View style={[styles.reviewBadge, { backgroundColor: t.accentWeak, borderColor: t.accentBorder }]}>
-            <Text style={[styles.reviewBadgeText, { color: t.accent }]}>In review</Text>
+            <Text style={[styles.reviewBadgeText, { color: t.accentText }]}>In review</Text>
           </View>
         ) : null}
 

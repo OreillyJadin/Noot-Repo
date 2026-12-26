@@ -52,7 +52,7 @@ function StepHead({
           <Ic name="back" size={22} color={t.accent} strokeWidth={2.4} />
         </Pressable>
         <Text style={[styles.stepLabel, { color: t.text3 }]}>Step {step} of 10</Text>
-        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accent }]}>Save & exit</Text>
+        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accentText }]}>Save & exit</Text>
       </View>
       <View style={styles.stepBody}>
         <ProgressDots total={10} current={step} />
@@ -191,7 +191,7 @@ function ReviewEditor({ app, onSaved }: { app: MyTutorProfile; onSaved: () => Pr
 
       <View style={styles.photoRow}>
         <Avatar size={48} uri={me?.avatarUrl} />
-        <Text onPress={() => void pickAndUploadAvatar()} style={[styles.link, { color: t.accent }]}>Change photo</Text>
+        <Text onPress={() => void pickAndUploadAvatar()} style={[styles.link, { color: t.accentText }]}>Change photo</Text>
       </View>
       <View style={styles.row}>
         <View style={{ flex: 1 }}>
@@ -237,11 +237,11 @@ function ReviewEditor({ app, onSaved }: { app: MyTutorProfile; onSaved: () => Pr
           </View>
         ))}
       </ListSection>
-      <Text onPress={() => router.push('/t3?from=review')} style={[styles.link, { color: t.accent }]}>+ Add a course</Text>
+      <Text onPress={() => router.push('/t3?from=review')} style={[styles.link, { color: t.accentText }]}>+ Add a course</Text>
 
       <View style={styles.hoursRow}>
         <Text style={[styles.hoursText, { color: t.text2 }]}>Weekly availability: {weeklyHours(app.availability)} hrs</Text>
-        <Text onPress={() => router.push('/t5?from=review')} style={[styles.link, { color: t.accent }]}>Edit hours</Text>
+        <Text onPress={() => router.push('/t5?from=review')} style={[styles.link, { color: t.accentText }]}>Edit hours</Text>
       </View>
 
       {dirty ? (
@@ -359,7 +359,7 @@ export default function T9() {
                 title={REQUIREMENT_LABEL[r]}
                 titleLines={2}
                 accessibilityLabel={`${REQUIREMENT_LABEL[r]}, go to step ${stepFor(r)}`}
-                trailing={<Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>Step {stepFor(r)}</Text>}
+                trailing={<Text style={{ color: t.accentText, fontSize: 13, fontWeight: '600' }}>Step {stepFor(r)}</Text>}
                 onPress={() => router.push(`/t${stepFor(r)}` as never)}
               />
             ))}

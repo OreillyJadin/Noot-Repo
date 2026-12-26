@@ -204,7 +204,7 @@ export function TutorProfileView({ tutor, isPreview, source, course, onBook }: T
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                       <Text style={{ color: t.text, fontWeight: '600', flex: 1 }}>{review.reviewerName || 'Student'} · {review.rating}/5</Text>
                       <Pressable accessibilityRole="button" accessibilityLabel="Report this review" hitSlop={8} onPress={() => void reportReview(review.id)} style={{ paddingVertical: 6 }}>
-                        <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>Report</Text>
+                        <Text style={{ color: t.accentText, fontSize: 13, fontWeight: '600' }}>Report</Text>
                       </Pressable>
                     </View>
                     {review.comment ? <Text style={{ color: t.text2, fontSize: 14, lineHeight: 21 }}>{review.comment}</Text> : null}

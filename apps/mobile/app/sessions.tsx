@@ -284,7 +284,7 @@ export default function Sessions() {
               accessibilityState={{ selected: tab === value }}
               style={[styles.segmentPill, { backgroundColor: tab === value ? t.accentWeak : 'transparent' }]}
             >
-              <Text maxFontSizeMultiplier={TEXT_CAPS.label} style={[styles.segmentLabel, { color: tab === value ? t.accent : t.text2, fontWeight: tab === value ? '600' : '400' }]}>
+              <Text maxFontSizeMultiplier={TEXT_CAPS.label} style={[styles.segmentLabel, { color: tab === value ? t.accentText : t.text2, fontWeight: tab === value ? '600' : '400' }]}>
                 {label}
               </Text>
             </Pressable>
@@ -439,7 +439,7 @@ export default function Sessions() {
                     <PaymentUpdateBanner booking={b} now={now} onUpdated={onRefresh} />
                     {b.status === 'pending' ? (
                       <>
-                        <Text style={[styles.metaText, { color: t.accent, marginTop: 12, fontWeight: '600' }]}>
+                        <Text style={[styles.metaText, { color: t.accentText, marginTop: 12, fontWeight: '600' }]}>
                           Waiting for {tutorName} to accept · by {formatSessionTime(b.acceptBy ?? b.scheduledAt)}
                         </Text>
                         <Button

@@ -45,3 +45,24 @@ test('only sage and crimson directions remain, with separate heading fonts and u
   assert.equal(sage.headingFontSemi, 'NootHeading-SemiBold');
   assert.equal(sage.bodyFont, BODY_FONT);
 });
+
+test('Noot uses sage banners and controls in both modes and charcoal for the dark canvas', () => {
+  for (const dark of [false, true]) {
+    const theme = resolveTheme('sage', dark);
+    assert.equal(theme.band, '#7EA072');
+    assert.equal(theme.accent, '#7EA072');
+    assert.equal(theme.bg, dark ? '#2D342E' : '#F4F2EC');
+    assert.equal(theme.bandStatusDark, false);
+    assert.ok(contrast(theme.onAccent, theme.accent) >= 4.5);
+    assert.ok(contrast(theme.onAccent, theme.accentPress) >= 4.5);
+    for (const surface of [theme.surface, theme.surface2, theme.surfaceAlt]) {
+      assert.notEqual(surface, theme.bg);
+      assert.ok(contrast(surface, theme.bg) < 1.5, 'card surfaces differ subtly from the canvas');
+    }
+    for (const surface of [theme.bg, theme.surface, theme.surface2, theme.surfaceAlt, theme.accentWeak]) {
+      for (const foreground of [theme.text, theme.text2, theme.text3, theme.accentText]) {
+        assert.ok(contrast(foreground, surface) >= 4.5, `${foreground} on ${surface}`);
+      }
+    }
+  }
+});

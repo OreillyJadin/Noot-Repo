@@ -82,13 +82,13 @@ export default function ForgotPassword() {
                 router.replace('/set_password?mode=reset');
               }}
             />
-            <Text onPress={() => setSent(false)} style={[styles.link, { color: t.accent }]}>
+            <Text onPress={() => setSent(false)} style={[styles.link, { color: t.accentText }]}>
               Didn&apos;t get it? Start over
             </Text>
           </>
         )}
         <Pressable accessibilityRole="button" onPress={() => router.dismissTo('/signin')}>
-          <Text style={[styles.link, { color: t.accent }]}>Back to sign in</Text>
+          <Text style={[styles.link, { color: t.accentText }]}>Back to sign in</Text>
         </Pressable>
       </KeyboardAwareScrollView>
     </SafeAreaView>

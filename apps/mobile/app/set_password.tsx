@@ -132,11 +132,11 @@ export default function SetPassword() {
             </View>
             <Text style={[styles.termsText, { color: t.text2 }]}>
               I agree to noot&apos;s{' '}
-              <Text onPress={() => openLegal('terms')} style={{ color: t.accent, fontWeight: '600' }}>
+              <Text onPress={() => openLegal('terms')} style={{ color: t.accentText, fontWeight: '600' }}>
                 Terms of Use
               </Text>{' '}
               and{' '}
-              <Text onPress={() => openLegal('privacy')} style={{ color: t.accent, fontWeight: '600' }}>
+              <Text onPress={() => openLegal('privacy')} style={{ color: t.accentText, fontWeight: '600' }}>
                 Privacy Policy
               </Text>
               . noot has zero tolerance for objectionable content and abusive behavior.

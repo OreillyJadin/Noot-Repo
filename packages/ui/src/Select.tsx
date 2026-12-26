@@ -43,7 +43,7 @@ export function Select({ label, value, options, placeholder = 'Select…', onCha
                   { backgroundColor: on ? t.accentWeak : 'transparent', borderTopColor: t.border, borderTopWidth: i ? 1 : 0 },
                 ]}
               >
-                <Text style={{ color: on ? t.accent : t.text, fontWeight: on ? '600' : '500', fontSize: 15 }}>{o}</Text>
+                <Text style={{ color: on ? t.accentText : t.text, fontWeight: on ? '600' : '500', fontSize: 15 }}>{o}</Text>
                 {on ? <Ic name="check" size={16} color={t.accent} strokeWidth={2.4} /> : null}
               </Pressable>
             );

@@ -1,3 +1,5 @@
+import type { Direction } from '@noot/theme';
+
 // Which screens can be open without a session. Everything else belongs to a signed-in
 // account: SignedOutGuard sends anyone on one of those screens without a session back to the
 // landing, and signing out clears the whole back stack (resetToSignedOut), so nothing from the
@@ -22,6 +24,13 @@ export function routeName(pathname: string): string {
 /** True when this pathname may be shown without a session. */
 export function isSignedOutRoute(pathname: string): boolean {
   return SIGNED_OUT_ROUTES.includes(routeName(pathname));
+}
+
+export function themeDirectionForRoute(pathname: string, school: boolean): Direction {
+  // Password setup and recovery require a session but still use the auth branding.
+  return school && !isSignedOutRoute(pathname) && routeName(pathname) !== 'set_password'
+    ? 'crimson'
+    : 'sage';
 }
 
 /** True when the screen at `pathname` must not stay open: it needs a session and there is none. */

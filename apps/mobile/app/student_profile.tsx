@@ -40,7 +40,7 @@ function CourseChip({ label, onRemove }: { label: string; onRemove: () => void }
       accessibilityLabel={`Remove ${label}`}
       style={[styles.chip, { backgroundColor: t.accentWeak }]}
     >
-      <Text style={[styles.chipLabel, { color: t.accent }]}>{label}</Text>
+      <Text style={[styles.chipLabel, { color: t.accentText }]}>{label}</Text>
       <Ic name="x" size={13} color={t.accent} strokeWidth={2.2} />
     </Pressable>
   );
