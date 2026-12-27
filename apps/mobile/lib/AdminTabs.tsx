@@ -85,7 +85,7 @@ export function AdminTabs({ tabs, active }: { tabs: AdminTab[]; active: string }
                     {tab.label}
                   </Text>
                   {tab.count && tab.count > 0 ? (
-                    <Text style={[styles.count, { color: t.accent }]}>{tab.count}</Text>
+                    <Text style={[styles.count, { color: t.accentText }]}>{tab.count}</Text>
                   ) : null}
                 </TabPressScale>
                 <View style={[styles.underline, { backgroundColor: selected ? t.text : 'transparent' }]} />

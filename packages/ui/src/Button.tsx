@@ -37,8 +37,8 @@ export function Button({
   const palette: Record<ButtonKind, { bg: string; fg: string; border?: string }> = {
     primary: { bg: t.accent, fg: t.onAccent },
     secondary: { bg: t.surface, fg: t.text, border: t.borderStrong },
-    tint: { bg: t.accentWeak, fg: t.accent },
-    ghost: { bg: 'transparent', fg: t.accent },
+    tint: { bg: t.accentWeak, fg: t.accentText },
+    ghost: { bg: 'transparent', fg: t.accentText },
     dark: { bg: t.text, fg: t.surface },
   };
   const c = palette[kind];

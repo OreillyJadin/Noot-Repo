@@ -380,7 +380,7 @@ function B3Inner() {
                 <Pressable key={v} onPress={() => setLength(v)} style={[styles.segmentItem, on && { backgroundColor: t.surface }]}>
                   <Text style={{ fontSize: 13, fontWeight: '600', color: on ? t.text : t.text3 }}>{l}</Text>
                   {v === 60 ? (
-                    <Text style={{ fontSize: 9, color: on ? t.accent : t.text3 }}>default</Text>
+                    <Text style={{ fontSize: 9, color: on ? t.accentText : t.text3 }}>default</Text>
                   ) : null}
                 </Pressable>
               );
@@ -435,7 +435,7 @@ function B3Inner() {
                   setBookingHistory(null);
                   setHistoryAttempt((attempt) => attempt + 1);
                 }}
-                style={{ fontSize: 12, fontWeight: '600', color: t.accent }}
+                style={{ fontSize: 12, fontWeight: '600', color: t.accentText }}
               >
                 Try again
               </Text>
@@ -443,7 +443,7 @@ function B3Inner() {
               <Text
                 accessibilityRole="button"
                 onPress={() => setCustomMessage(null)}
-                style={{ fontSize: 12, fontWeight: '600', color: t.accent }}
+                style={{ fontSize: 12, fontWeight: '600', color: t.accentText }}
               >
                 Reset to template
               </Text>

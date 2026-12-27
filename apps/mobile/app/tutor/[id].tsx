@@ -83,7 +83,7 @@ export default function SharedTutorProfile() {
                 <Button label="Create account" kind="secondary" onPress={() => startAuth('/signup')} />
               </View>
               {Platform.OS === 'web' ? (
-                <Link href={tutorDeepLinkUrl(id)} style={{ color: t.accent }}>Open in noot app</Link>
+                <Link href={tutorDeepLinkUrl(id)} style={{ color: t.accentText }}>Open in noot app</Link>
               ) : null}
             </>
           ) : status ? (

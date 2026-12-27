@@ -104,7 +104,7 @@ export function LiveSessionActions({
         {label} remaining
       </Text>
       {student && showExtensionPrompt && hasChoice ? (
-        <Text style={{ ...hint, color: t.accent, fontWeight: '600' }}>15 minutes or less remaining. Would you like to extend?</Text>
+        <Text style={{ ...hint, color: t.accentText, fontWeight: '600' }}>15 minutes or less remaining. Would you like to extend?</Text>
       ) : null}
       <Button label="Session completed" kind="secondary" size="sm" full disabled={!ended} onPress={onComplete} />
       <Button label="Report no-show" kind="secondary" size="sm" full disabled={!ended} onPress={onNoShow} />

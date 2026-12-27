@@ -300,7 +300,7 @@ function ChatTutorInner() {
                 style={[styles.draftChip, { backgroundColor: t.accentWeak, borderColor: t.accentBorder }]}
               >
                 <Ic name={d.key === 'location' ? 'pin' : d.key === 'intro' ? 'chat' : 'doc'} size={14} color={t.accent} strokeWidth={2} />
-                <Text style={[styles.draftLabel, { color: t.accent }]}>{d.label}</Text>
+                <Text style={[styles.draftLabel, { color: t.accentText }]}>{d.label}</Text>
               </Pressable>
             ))}
           </ScrollView>

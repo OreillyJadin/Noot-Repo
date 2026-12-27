@@ -90,7 +90,7 @@ export function RoleSwitcher({
           </Text>
           {adminAttention > 0 ? (
             <View style={[styles.attentionBadge, { backgroundColor: t.accentWeak }]}>
-              <Text style={[styles.attentionText, { color: t.accent }]}>{adminAttention > 9 ? '9+' : adminAttention}</Text>
+              <Text style={[styles.attentionText, { color: t.accentText }]}>{adminAttention > 9 ? '9+' : adminAttention}</Text>
             </View>
           ) : null}
         </Pressable>
@@ -104,7 +104,7 @@ export function ViewingAs({ role, preview = false }: { role: SwitchableRole; pre
   const t = useTheme();
   return (
     <View style={[styles.pill, { backgroundColor: t.accentWeak, borderColor: t.accentBorder }]}>
-      <Text style={[styles.pillText, { color: t.accent }]}>
+      <Text style={[styles.pillText, { color: t.accentText }]}>
         {preview ? `${LABELS[role]} preview` : `Viewing as ${LABELS[role]}`}
       </Text>
     </View>
@@ -139,7 +139,7 @@ export function PreviewBanner({ role, ctaLabel, onPress }: PreviewBannerProps) {
           This is what it looks like. Nothing here is live until you finish setting it up.
         </Text>
       </View>
-      <Text style={[styles.bannerCta, { color: t.accent }]}>{ctaLabel}</Text>
+      <Text style={[styles.bannerCta, { color: t.accentText }]}>{ctaLabel}</Text>
     </Pressable>
   );
 }

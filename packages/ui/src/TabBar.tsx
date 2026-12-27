@@ -108,7 +108,7 @@ export function TabBar(props: TabBarProps) {
     <View style={[styles.bar, { paddingBottom: insets.bottom + 8, backgroundColor: t.surface, borderTopColor: t.border }]}>
       {tabs.map((tab) => {
         const on = active === tab.key;
-        const color = on ? t.accent : t.text3;
+        const color = on ? t.accentText : t.text3;
         return (
           <Pressable
             key={tab.key}
@@ -125,7 +125,7 @@ export function TabBar(props: TabBarProps) {
               <>
                 <TabPressScale pressed={pressed}>
                   {tab.icon === 'home' ? (
-                    <GeckoMark size={44} style={{ margin: -10, opacity: on ? 1 : 0.55 }} />
+                    <GeckoMark size={44} style={{ margin: -10, opacity: on ? 1 : 0.55, tintColor: t.accent }} />
                   ) : (
                     <Ic name={tab.icon} size={24} color={color} strokeWidth={on ? 2.1 : 1.7} />
                   )}
@@ -186,7 +186,7 @@ function SideNav() {
       </View>
       {tabs.map((tab) => {
         const on = nav.active === tab.key;
-        const color = on ? t.accent : t.text2;
+        const color = on ? t.accentText : t.text2;
         return (
           <Pressable
             key={tab.key}
@@ -200,7 +200,7 @@ function SideNav() {
             ]}
           >
             {tab.icon === 'home' ? (
-              <GeckoMark size={34} style={{ margin: -5, opacity: on ? 1 : 0.6 }} />
+              <GeckoMark size={34} style={{ margin: -5, opacity: on ? 1 : 0.6, tintColor: t.accent }} />
             ) : (
               <Ic name={tab.icon} size={22} color={color} strokeWidth={on ? 2.1 : 1.7} />
             )}

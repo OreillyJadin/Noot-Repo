@@ -284,7 +284,7 @@ function B4Inner() {
           <Divider style={{ marginVertical: 14 }} />
           <View style={styles.rowBetween}>
             <Text style={{ fontSize: 16, fontWeight: '700', color: t.text }}>Total</Text>
-            <Text style={{ fontSize: 22, fontWeight: '800', color: t.accent }}>${due}</Text>
+            <Text style={{ fontSize: 22, fontWeight: '800', color: t.accentText }}>${due}</Text>
           </View>
         </Card>
 
@@ -388,7 +388,7 @@ function B4Inner() {
               Free cancellation up to <Text style={{ color: t.text, fontWeight: '700' }}>12 hours</Text> before.
             </Text>
             <View style={styles.policyToggle}>
-              <Text style={{ fontSize: 13, fontWeight: '600', color: t.accent }}>{policyOpen ? 'Hide' : 'View policy'}</Text>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: t.accentText }}>{policyOpen ? 'Hide' : 'View policy'}</Text>
               <Ic name="chevdown" size={15} color={t.accent} strokeWidth={2} />
             </View>
           </Pressable>

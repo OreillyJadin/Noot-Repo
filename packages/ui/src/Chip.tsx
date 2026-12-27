@@ -16,7 +16,7 @@ export function Chip({ label, on, tint, onPress }: ChipProps) {
   const style = on
     ? { bg: t.text, fg: t.surface, border: t.text }
     : tint
-      ? { bg: t.accentWeak, fg: t.accent, border: 'transparent' }
+      ? { bg: t.accentWeak, fg: t.accentText, border: 'transparent' }
       : { bg: t.surface, fg: t.text2, border: t.borderStrong };
   return (
     <Pressable

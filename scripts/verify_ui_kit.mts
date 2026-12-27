@@ -18,7 +18,7 @@ const layout = read('packages/ui/src/Layout.tsx');
 assert.match(layout, /export interface BandHeaderProps/);
 assert.match(layout, /export function BandHeader/);
 assert.match(layout, /useSafeAreaInsets/);
-assert.match(layout, /barStyle="light-content"/);
+assert.match(layout, /barStyle=\{t\.bandStatusDark \? 'light-content' : 'dark-content'\}/);
 assert.match(layout, /t\.band/);
 assert.match(layout, /header\?: React\.ReactNode/);
 assert.match(layout, /refreshTint\?: string/);

@@ -55,7 +55,7 @@ function StepHead({
           <Ic name="back" size={22} color={t.accent} strokeWidth={2.4} />
         </Pressable>
         <Text style={[styles.stepLabel, { color: t.text3 }]}>Step {step} of 10</Text>
-        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accent }]}>Save & exit</Text>
+        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accentText }]}>Save & exit</Text>
       </View>
       <View style={styles.stepBody}>
         <ProgressDots total={10} current={step} />
@@ -267,7 +267,7 @@ export default function T3() {
                   </Text>
                 ) : (
                   <>
-                    <Text style={[styles.gradeLabel, { color: c.grade || c.currentlyTaking ? t.text3 : t.accent }]}>
+                    <Text style={[styles.gradeLabel, { color: c.grade || c.currentlyTaking ? t.text3 : t.accentText }]}>
                       {c.grade || c.currentlyTaking ? 'Your grade' : 'Pick your grade'}
                     </Text>
                     <View style={styles.gradeRow}>

@@ -38,7 +38,7 @@ function StepHead({
           <Ic name="back" size={22} color={t.accent} strokeWidth={2.4} />
         </Pressable>
         <Text style={[styles.stepLabel, { color: t.text3 }]}>Step {step} of 10</Text>
-        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accent }]}>Save & exit</Text>
+        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accentText }]}>Save & exit</Text>
       </View>
       <View style={styles.stepBody}>
         <ProgressDots total={10} current={step} />
@@ -156,7 +156,7 @@ export default function T2() {
           <View style={{ flex: 1 }}>
             <View style={styles.photoTitleRow}>
               <Text style={[styles.photoTitle, { color: t.text }]}>Profile photo </Text>
-              <Text style={[styles.photoTitle, { color: t.accent }]}>•</Text>
+              <Text style={[styles.photoTitle, { color: t.accentText }]}>•</Text>
             </View>
             <Text style={[styles.photoHint, { color: t.text3 }]}>Required. Clear face, no group photos or filters.</Text>
           </View>

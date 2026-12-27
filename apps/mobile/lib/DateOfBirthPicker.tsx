@@ -111,7 +111,7 @@ export function DateOfBirthPicker({ value, onChange }: DateOfBirthPickerProps) {
                   <Text style={[styles.cancel, { color: t.text2 }]}>Cancel</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" onPress={savePicker} style={styles.actionButton}>
-                  <Text style={[styles.done, { color: t.accent }]}>Done</Text>
+                  <Text style={[styles.done, { color: t.accentText }]}>Done</Text>
                 </Pressable>
               </View>
               <DateTimePicker

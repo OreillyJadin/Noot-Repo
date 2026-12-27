@@ -196,7 +196,7 @@ function AdminCalendarScreen() {
                   style={({ pressed }) => [styles.dayCell, { opacity: pressed ? 0.72 : inMonth ? 1 : 0.45 }]}
                 >
                   <View style={[styles.dayNumber, selected && { backgroundColor: t.text }]}>
-                    <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={TEXT_CAPS.cell} style={[styles.dayText, { color: selected ? t.bg : isToday ? t.accent : t.text, fontWeight: selected || isToday ? '700' : '500' }]}>
+                    <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={TEXT_CAPS.cell} style={[styles.dayText, { color: selected ? t.bg : isToday ? t.accentText : t.text, fontWeight: selected || isToday ? '700' : '500' }]}>
                       {date.getDate()}
                     </Text>
                   </View>

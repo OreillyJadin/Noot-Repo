@@ -297,7 +297,7 @@ export default function B1() {
                 accessibilityLabel={`Remove filter ${c.label}`}
                 style={[styles.activeChip, { backgroundColor: t.accentWeak, borderColor: t.accentBorder }]}
               >
-                <Text style={[styles.activeChipLabel, { color: t.accent }]}>{c.label}</Text>
+                <Text style={[styles.activeChipLabel, { color: t.accentText }]}>{c.label}</Text>
                 <Ic name="x" size={12} color={t.accent} strokeWidth={2.6} />
               </Pressable>
             ))}

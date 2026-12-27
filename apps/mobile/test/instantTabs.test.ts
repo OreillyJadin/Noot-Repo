@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { resolveTheme } from '@noot/theme';
 
 function load(path: string, mocks: Record<string, unknown>): Record<string, any> {
   const compiled = ts.transpileModule(readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8'), {
@@ -89,6 +90,39 @@ test('wide web hides the bottom bar (the side nav takes over); phone-width web k
     });
     const bar = TabBar({ role: 'student', active: 'home', onTab: () => {} });
     assert.equal(bar === null, hidden, `width ${width}`);
+  }
+});
+
+test('the Home lizard uses the active theme accent in mobile tabs and wide web navigation', () => {
+  let width = 390;
+  let colors = resolveTheme('sage');
+  let nav = { role: 'student', active: 'home', onTab: () => {} };
+  const { TabBar, WideShell } = load('packages/ui/src/TabBar.tsx', {
+    react: { ...react, useRef: (current: unknown) => ({ current }), useEffect: () => {}, useSyncExternalStore: () => nav },
+    'react-native': { ...native, Platform: { OS: 'web' }, useWindowDimensions: () => ({ width }) },
+    './ThemeProvider': { useTheme: () => colors },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+    './textScale': { TEXT_CAPS: {} }, './Icon': { Ic: 'Ic' }, './Gecko': { GeckoMark: 'GeckoMark' }, './Brand': { WordmarkImage: 'WordmarkImage' }, './TabPressScale': { TabPressScale: 'TabPressScale' },
+  });
+  for (const [direction, dark, tint] of [
+    ['sage', false, '#7EA072'], ['sage', true, '#7EA072'],
+    ['crimson', false, '#9E1B32'], ['crimson', true, '#CF3B52'],
+  ] as const) {
+    colors = resolveTheme(direction, dark);
+    for (const active of ['home', 'sessions']) {
+      nav = { ...nav, active };
+      width = 390;
+      const home = TabBar(nav).children[0][0].children[0]({ pressed: false });
+      const bottomIcon = home.children[0].children[0];
+      assert.equal(bottomIcon.type, 'GeckoMark');
+      assert.equal(bottomIcon.props.style.tintColor, tint);
+
+      width = 1280;
+      const sideNav = WideShell({ children: null }).children[0].type();
+      const sideIcon = sideNav.children[1][0].children[0];
+      assert.equal(sideIcon.type, 'GeckoMark');
+      assert.equal(sideIcon.props.style.tintColor, tint);
+    }
   }
 });
 
