@@ -144,7 +144,7 @@ function AdminAmbassadorsScreen() {
                   title={a.name}
                   subtitle={`${a.completedInvites} of ${a.invites} invite${a.invites === 1 ? '' : 's'} completed · ${dollars(a.balanceCents)} credit\nApplied ${when(a.appliedAt)}`}
                   subtitleLines={0}
-                  trailing={<Text style={[styles.action, { color: busy === a.userId ? t.text3 : t.accent }]}>{busy === a.userId ? 'Approving…' : 'Approve'}</Text>}
+                  trailing={<Text style={[styles.action, { color: busy === a.userId ? t.text3 : t.accentText }]}>{busy === a.userId ? 'Approving…' : 'Approve'}</Text>}
                   chevron={false}
                   onPress={() => askApprove(a)}
                 />
@@ -172,7 +172,7 @@ function AdminAmbassadorsScreen() {
                       ? <Text style={[styles.action, { color: t.text3 }]}>Working…</Text>
                       : c.payingAt
                         ? <StatusDot label="Paying" color={WARNING_AMBER} />
-                        : <Text style={[styles.action, { color: t.accent }]}>Pay</Text>
+                        : <Text style={[styles.action, { color: t.accentText }]}>Pay</Text>
                   }
                   chevron={false}
                   onPress={() => askCashout(c)}

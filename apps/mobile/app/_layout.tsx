@@ -24,6 +24,7 @@ import { PayoutSetupHost } from '../lib/PayoutSetupHost';
 import { WebAlertHost } from '../lib/WebAlertHost';
 import { largeSecureStore } from '../lib/secureStorage';
 import { ThemePrefProvider, useThemePref } from '../lib/themePref';
+import { themeDirectionForRoute } from '../lib/signedOutRoutes';
 import { initSentry, trackSentryUser } from '../lib/sentry';
 
 void SplashScreen.preventAutoHideAsync();
@@ -110,7 +111,7 @@ function ThemedApp() {
     </AppProvider>
   );
   return (
-    <ThemeProvider direction={school ? 'crimson' : 'sage'} dark={dark}>
+    <ThemeProvider direction={themeDirectionForRoute(pathname, school)} dark={dark}>
       {inExpoGo ? (
         tree
       ) : (

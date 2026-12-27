@@ -112,7 +112,7 @@ export default function EditAvailability() {
         ) : null}
         <Text style={[styles.intro, { color: t.text2 }]}>
           Set your typical week in 30-minute blocks. Students can request sessions that fit inside the times you turn on. To block or open a single day, use the{' '}
-          <Text onPress={() => router.push('/tutor_calendar')} style={{ color: t.accent, fontWeight: '600' }}>
+          <Text onPress={() => router.push('/tutor_calendar')} style={{ color: t.accentText, fontWeight: '600' }}>
             Calendar
           </Text>
           .

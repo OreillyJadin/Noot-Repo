@@ -60,7 +60,7 @@ function GrowthScreen() {
         {error ? <View style={{ gap: 12 }}><Text style={{ color: t.text2 }}>Could not load growth data.</Text><Button label="Retry" onPress={reload} /></View> : !data ? <Skeleton height={220} /> : (
           <>
             <AdminSection label="North star · rebook rate">
-              <AdminRow title={`${(data.rebook.rate * 100).toFixed(1)}%`} titleStyle={{ color: t.accent, fontSize: 30 }} subtitle={`${data.rebook.students} of ${data.rebook.completers} students completed 2+ sessions with one tutor in this range`} subtitleLines={0} />
+              <AdminRow title={`${(data.rebook.rate * 100).toFixed(1)}%`} titleStyle={{ color: t.accentText, fontSize: 30 }} subtitle={`${data.rebook.students} of ${data.rebook.completers} students completed 2+ sessions with one tutor in this range`} subtitleLines={0} />
               <AdminRow title="All time" detail={<Text style={{ color: t.text }}>{(data.rebookAllTime.rate * 100).toFixed(1)}%</Text>} subtitle={`${data.rebookAllTime.students} of ${data.rebookAllTime.completers} completing students`} />
             </AdminSection>
             <AdminSection label="Funnel · unique people">

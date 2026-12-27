@@ -41,13 +41,13 @@ export default function Landing() {
 
         <View style={[styles.getStarted, wide && styles.getStartedWide]}>
           {wide ? <>
-            <Text style={[styles.eyebrow, { color: t.accent }]}>BETTER TOGETHER</Text>
+            <Text style={[styles.eyebrow, { color: t.accentText }]}>BETTER TOGETHER</Text>
             <Text style={[styles.startTitle, { color: t.text, fontFamily: t.headingFont }]}>Make room for your next “I get it.”</Text>
             <Text style={[styles.startSub, { color: t.text2 }]}>Find help for your courses, book a time that fits, and keep everything in one place.</Text>
           </> : null}
           <Button label="Sign up with .edu email" onPress={() => router.push('/signup')} />
           <Button label="I already have an account" kind="secondary" onPress={() => router.push('/signin')} />
-          {wide ? <View style={styles.steps}>{(['Find your course', 'Choose a peer tutor', 'Book your session'] as const).map((step, i) => <View key={step} style={styles.step}><View style={[styles.stepNumber, { backgroundColor: t.accentWeak }]}><Text style={{ color: t.accent, fontWeight: '700' }}>{i + 1}</Text></View><Text style={{ color: t.text2, fontSize: 15 }}>{step}</Text></View>)}</View> : null}
+          {wide ? <View style={styles.steps}>{(['Find your course', 'Choose a peer tutor', 'Book your session'] as const).map((step, i) => <View key={step} style={styles.step}><View style={[styles.stepNumber, { backgroundColor: t.accentWeak }]}><Text style={{ color: t.accentText, fontWeight: '700' }}>{i + 1}</Text></View><Text style={{ color: t.text2, fontSize: 15 }}>{step}</Text></View>)}</View> : null}
         </View>
         </View>
 

@@ -15,7 +15,7 @@ export function Badge({ label, tone = 'neutral' }: BadgeProps) {
   const tones: Record<BadgeTone, { bg: string; fg: string }> = {
     neutral: { bg: t.surface2, fg: t.text2 },
     accent: { bg: t.accent, fg: t.onAccent },
-    accentSoft: { bg: t.accentWeak, fg: t.accent },
+    accentSoft: { bg: t.accentWeak, fg: t.accentText },
     good: { bg: t.goodWeak, fg: t.good },
     ink: { bg: t.text, fg: t.surface },
   };

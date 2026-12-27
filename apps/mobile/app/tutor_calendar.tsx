@@ -241,7 +241,7 @@ export default function TutorCalendar() {
                   { backgroundColor: on ? t.accentWeak : 'transparent' },
                 ]}
               >
-                <Text style={[styles.weekSegLabel, { color: on ? t.accent : t.text2, fontWeight: on ? '600' : '400' }]}>{l}</Text>
+                <Text style={[styles.weekSegLabel, { color: on ? t.accentText : t.text2, fontWeight: on ? '600' : '400' }]}>{l}</Text>
               </Pressable>
             );
           })}
@@ -294,7 +294,7 @@ export default function TutorCalendar() {
             <Text style={[styles.summaryStrong, { color: t.text }]}>{(stats.o * CAL_SLOT_MINUTES) / 60}</Text> hr available this week
           </Text>
           <Pressable onPress={editAvailability} accessibilityRole="button" style={styles.editAvailabilityAction}>
-            <Text style={[styles.copyLink, { color: t.accent }]}>Edit availability</Text>
+            <Text style={[styles.copyLink, { color: t.accentText }]}>Edit availability</Text>
           </Pressable>
         </View>
         </View>
@@ -377,7 +377,7 @@ export default function TutorCalendar() {
                   >
                     <View style={styles.openSlotLeft}>
                       <View style={[styles.dotSm, { backgroundColor: isOpen ? t.good : t.borderStrong }]} />
-                      <Text style={[styles.openSlotLabel, { color: isOpen ? t.accent : t.text3 }]}>
+                      <Text style={[styles.openSlotLabel, { color: isOpen ? t.accentText : t.text3 }]}>
                         {isOpen ? 'Available' : 'Closed'}
                       </Text>
                     </View>

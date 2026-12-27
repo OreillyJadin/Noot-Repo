@@ -31,7 +31,7 @@ export default function Verified() {
                 key={title}
                 title={title}
                 subtitle={sub}
-                leading={<Text style={{ color: t.accent, fontSize: 15, fontWeight: '700' }}>{i + 1}</Text>}
+                leading={<Text style={{ color: t.accentText, fontSize: 15, fontWeight: '700' }}>{i + 1}</Text>}
                 size="regular"
               />
             ))}

@@ -67,7 +67,7 @@ export default function CommunityGuidelines() {
         {termsIndex < 0 ? paragraph : (
           <>
             {paragraph.slice(0, termsIndex)}
-            <Text onPress={() => openLegal('terms')} style={{ color: t.accent, fontWeight: '600' }}>
+            <Text onPress={() => openLegal('terms')} style={{ color: t.accentText, fontWeight: '600' }}>
               Terms of Use
             </Text>
             {paragraph.slice(termsIndex + 'Terms of Use'.length)}

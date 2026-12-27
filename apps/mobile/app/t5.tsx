@@ -45,7 +45,7 @@ function StepHead({
           <Ic name="back" size={22} color={t.accent} strokeWidth={2.4} />
         </Pressable>
         <Text style={[styles.stepLabel, { color: t.text3 }]}>Step {step} of 10</Text>
-        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accent }]}>Save & exit</Text>
+        <Text onPress={onExit} accessibilityRole="button" style={[styles.stepExit, { color: t.accentText }]}>Save & exit</Text>
       </View>
       <View style={styles.stepBody}>
         <ProgressDots total={10} current={step} />
@@ -121,7 +121,7 @@ export default function T5() {
       <Body pad={20} contentStyle={{ paddingTop: 14 } as ViewStyle}>
         <View style={styles.headRow}>
           <Text style={{ color: t.text, fontSize: 15, fontWeight: '600' }}>Weekly availability</Text>
-          <Text style={[styles.totalHrs, { color: t.accent }]}>{total} hrs/wk{total > 0 ? ' ✓' : ''}</Text>
+          <Text style={[styles.totalHrs, { color: t.accentText }]}>{total} hrs/wk{total > 0 ? ' ✓' : ''}</Text>
         </View>
         <AvailabilityEditor value={grid} onChange={edit} />
       </Body>

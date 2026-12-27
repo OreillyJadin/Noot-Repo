@@ -51,7 +51,7 @@ export function ListSection({ label, action, children, grid = false }: ListSecti
               accessibilityLabel={action.label}
               style={({ pressed }) => pressed && styles.pressedAction}
             >
-              <Text style={[styles.sectionAction, { color: t.accent }]}>{action.label}</Text>
+              <Text style={[styles.sectionAction, { color: t.accentText }]}>{action.label}</Text>
             </Pressable>
           ) : null}
         </View>

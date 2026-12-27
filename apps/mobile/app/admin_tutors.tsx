@@ -231,7 +231,7 @@ function AdminTutorsScreen() {
                     style={({ pressed }) => [styles.transcriptLink, pressed && { opacity: 0.65 }]}
                   >
                     <Ic name="doc" size={16} color={tutor.transcriptUrl ? t.accent : t.text3} strokeWidth={1.8} />
-                    <Text style={[styles.transcriptText, { color: tutor.transcriptUrl ? t.accent : t.text3 }]}>
+                    <Text style={[styles.transcriptText, { color: tutor.transcriptUrl ? t.accentText : t.text3 }]}>
                       {tutor.transcriptUrl
                         ? 'View PDF'
                         : tutor.hasTranscript
@@ -273,7 +273,7 @@ function AdminTutorsScreen() {
                             accessibilityLabel="Change interview time"
                             style={({ pressed }) => pressed && { opacity: 0.65 }}
                           >
-                            <Text style={[styles.link, { color: t.accent }]}>Change time</Text>
+                            <Text style={[styles.link, { color: t.accentText }]}>Change time</Text>
                           </Pressable>
                           <Pressable
                             onPress={() => cancelInterview(tutor)}

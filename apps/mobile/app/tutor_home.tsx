@@ -17,6 +17,7 @@ import { TutorStatusBanner } from '../lib/TutorStatusBanner';
 import { formatSessionTime } from '../lib/formatSessionTime';
 import { countdownLabel } from '../lib/countdownLabel';
 import { useSessionClock } from '../lib/useSessionClock';
+import { usePendingAcceptances } from '../lib/usePendingAcceptances';
 
 const ACTIONS: [IconName, string, string][] = [
   ['cal', 'Availability', 'edit_availability'],
@@ -52,7 +53,7 @@ export default function TutorHome() {
   const [next, setNext] = useState<Booking | null>(null);
   const [requests, setRequests] = useState<Booking[]>([]);
   const [bookingState, setBookingState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [busyRequest, setBusyRequest] = useState<string | null>(null);
+  const { acceptingIds, acceptances } = usePendingAcceptances();
   // Live dashboard numbers + counterparty names.
   const [stats, setStats] = useState<{ sessionsTaught: number; earnedThisWeek: number } | null>(null);
   const [demand, setDemand] = useState<TutorDemand | null>(null);
@@ -104,9 +105,7 @@ export default function TutorHome() {
     if (next) patchBooking(draftFromBooking(next));
     router.push('/tb2');
   };
-  const acceptRequest = async (request: Booking) => {
-    if (busyRequest) return;
-    setBusyRequest(request.id);
+  const acceptRequest = (request: Booking) => acceptances.run(request.id, async (canNavigate) => {
     try {
       await api.bookings.respond({ bookingId: request.id, action: 'accept' });
       setRequests((rows) => rows.filter((row) => row.id !== request.id));
@@ -117,15 +116,17 @@ export default function TutorHome() {
           : current,
       );
       // Accept creates the conversation, so the tutor can message the student now.
-      patchBooking(draftFromBooking(accepted));
-      router.push('/chat_tutor');
+      if (canNavigate()) {
+        patchBooking(draftFromBooking(accepted));
+        router.push('/chat_tutor');
+      }
     } catch (e) {
       Alert.alert('Could not accept request', e instanceof Error ? e.message : 'Please try again.');
-    } finally {
-      setBusyRequest(null);
     }
-  };
+  });
   const declineRequest = (request: Booking) => {
+    if (acceptances.has(request.id)) return;
+    acceptances.invalidateNavigation();
     patchBooking(draftFromBooking(request));
     router.push('/xbr');
   };
@@ -143,7 +144,8 @@ export default function TutorHome() {
         contentStyle={styles.bodyContent}
         header={
           <BandHeader
-            watermark
+            watermark="home"
+            wordmark
             title="Home"
             subtitle={formatCampusDate(now, { weekday: 'long', month: 'long', day: 'numeric' })}
             overlap={previewing ? undefined : 56}
@@ -161,7 +163,7 @@ export default function TutorHome() {
           <View style={styles.sectionHeading}>
             <H2 style={styles.sectionTitle}>This week</H2>
             <Pressable onPress={openEarnings} accessibilityRole="button" style={styles.earningsTouch}>
-              <Text style={[styles.earningsLink, { color: t.accent }]}>Earnings</Text>
+              <Text style={[styles.earningsLink, { color: t.accentText }]}>Earnings</Text>
             </Pressable>
           </View>
           <ListSection>
@@ -244,7 +246,7 @@ export default function TutorHome() {
               </AdaptiveRow>
               <View style={styles.sessionMetaLine}>
                 <Ic name="clock" size={15} color={t.accent} strokeWidth={1.8} />
-                <Text style={[styles.countdown, { color: t.accent }]}>{countdownLabel(target, endsAt, now)}</Text>
+                <Text style={[styles.countdown, { color: t.accentText }]}>{countdownLabel(target, endsAt, now)}</Text>
                 {next.location ? (
                   <>
                     <Ic name="pin" size={15} color={t.text2} strokeWidth={1.8} />
@@ -254,7 +256,7 @@ export default function TutorHome() {
               </View>
               <AdaptiveRow style={[styles.nextActions, { borderTopColor: t.border }]}>
                 <Pressable onPress={openChat} accessibilityRole="button" accessibilityLabel="Message student" style={styles.nextAction}>
-                  <Text style={[styles.nextActionLabel, { color: t.accent }]}>Message</Text>
+                  <Text style={[styles.nextActionLabel, { color: t.accentText }]}>Message</Text>
                 </Pressable>
                 <Pressable
                   onPress={openNextDetail}
@@ -262,7 +264,7 @@ export default function TutorHome() {
                   accessibilityLabel="Session details"
                   style={[styles.nextAction, large ? { borderTopWidth: 1, borderTopColor: t.border } : { borderLeftWidth: 1, borderLeftColor: t.border }]}
                 >
-                  <Text style={[styles.nextActionLabel, { color: t.accent }]}>Details</Text>
+                  <Text style={[styles.nextActionLabel, { color: t.accentText }]}>Details</Text>
                 </Pressable>
               </AdaptiveRow>
             </View>
@@ -284,7 +286,7 @@ export default function TutorHome() {
                   <>
                     <Text style={[styles.nextMeta, { color: t.text2 }]}>Open your availability so students can book you.</Text>
                     <Pressable onPress={() => router.push('/edit_availability')} accessibilityRole="button" style={styles.emptyAvailability}>
-                      <Text style={[styles.nextActionLabel, { color: t.accent }]}>Set availability</Text>
+                      <Text style={[styles.nextActionLabel, { color: t.accentText }]}>Set availability</Text>
                     </Pressable>
                   </>
                 ) : null}
@@ -305,7 +307,7 @@ export default function TutorHome() {
         {showRoleContext ? <ViewingAs role="tutor" preview={previewing} /> : null}
         {tutorStatus === 'pending' ? (
           <View style={[styles.reviewBadge, { backgroundColor: t.accentWeak, borderColor: t.accentBorder }]}>
-            <Text style={[styles.reviewBadgeText, { color: t.accent }]}>In review</Text>
+            <Text style={[styles.reviewBadgeText, { color: t.accentText }]}>In review</Text>
           </View>
         ) : null}
 
@@ -319,6 +321,7 @@ export default function TutorHome() {
               {requests.map((request, index) => {
                 const name = names[request.studentId];
                 const requestName = name ? `${name.firstName} ${name.lastName}`.trim() : 'Student';
+                const accepting = acceptingIds.has(request.id);
                 return (
                   <View key={request.id} style={[styles.requestRow, index < requests.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.border }]}>
                     <Text style={[styles.requestName, { color: t.text }]}>{requestName}</Text>
@@ -332,8 +335,8 @@ export default function TutorHome() {
                       <Text style={[styles.requestMeta, { color: t.text2 }]}>“{request.requestNote}”</Text>
                     ) : null}
                     <AdaptiveRow style={styles.requestActions}>
-                      <Button label={busyRequest === request.id ? 'Accepting…' : 'Accept'} kind="primary" size="sm" disabled={!!busyRequest} onPress={() => void acceptRequest(request)} />
-                      <Button label="Decline" kind="secondary" size="sm" disabled={!!busyRequest} onPress={() => declineRequest(request)} />
+                      <Button label={accepting ? 'Accepting…' : 'Accept'} kind="primary" size="sm" disabled={accepting} onPress={() => void acceptRequest(request)} />
+                      <Button label="Decline" kind="secondary" size="sm" disabled={accepting} onPress={() => declineRequest(request)} />
                     </AdaptiveRow>
                   </View>
                 );

@@ -23,8 +23,7 @@ import { LiveSessionActions } from '../lib/LiveSessionActions';
 import { BookAgainButton } from '../lib/BookAgainButton';
 import { confirmAction } from '../lib/confirm';
 import { pastSessionAction } from '../lib/pastSessionAction';
-
-type SegmentKey = 'upcoming' | 'live' | 'past' | 'saved';
+import { sessionTabFromParam, type SessionTab } from '../lib/sessionTabs';
 
 /** An upcoming booking joined with its resolved tutor (name/rate come from getById). */
 interface UpcomingItem {
@@ -46,8 +45,7 @@ export default function Sessions() {
   // Optional deep-link: /sessions?tab=past lands on the Past (completed) segment —
   // e.g. tapping "Sessions completed" on Home. Defaults to Upcoming.
   const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
-  const initialTab: SegmentKey = tabParam === 'past' || tabParam === 'saved' || tabParam === 'live' ? tabParam : 'upcoming';
-  const [tab, setTab] = useState<SegmentKey>(initialTab);
+  const [tab, setTab] = useState<SessionTab>(() => sessionTabFromParam(tabParam));
 
   // Upcoming: pending requests and confirmed future bookings, joined to their tutor.
   const [upcoming, setUpcoming] = useState<UpcomingItem[]>([]);
@@ -275,7 +273,7 @@ export default function Sessions() {
               ['live', liveItems.length > 0 ? `Live (${liveItems.length})` : 'Live'],
               ['past', 'Past'],
               ['saved', 'Saved'],
-            ] as [SegmentKey, string][]
+            ] as [SessionTab, string][]
           ).map(([value, label]) => (
             <Pressable
               key={value}
@@ -284,7 +282,7 @@ export default function Sessions() {
               accessibilityState={{ selected: tab === value }}
               style={[styles.segmentPill, { backgroundColor: tab === value ? t.accentWeak : 'transparent' }]}
             >
-              <Text maxFontSizeMultiplier={TEXT_CAPS.label} style={[styles.segmentLabel, { color: tab === value ? t.accent : t.text2, fontWeight: tab === value ? '600' : '400' }]}>
+              <Text maxFontSizeMultiplier={TEXT_CAPS.label} style={[styles.segmentLabel, { color: tab === value ? t.accentText : t.text2, fontWeight: tab === value ? '600' : '400' }]}>
                 {label}
               </Text>
             </Pressable>
@@ -439,7 +437,7 @@ export default function Sessions() {
                     <PaymentUpdateBanner booking={b} now={now} onUpdated={onRefresh} />
                     {b.status === 'pending' ? (
                       <>
-                        <Text style={[styles.metaText, { color: t.accent, marginTop: 12, fontWeight: '600' }]}>
+                        <Text style={[styles.metaText, { color: t.accentText, marginTop: 12, fontWeight: '600' }]}>
                           Waiting for {tutorName} to accept · by {formatSessionTime(b.acceptBy ?? b.scheduledAt)}
                         </Text>
                         <Button

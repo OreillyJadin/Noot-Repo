@@ -173,7 +173,7 @@ function XRescheduleRequestInner() {
             </View>
             <Ic name="arrow" size={20} color={t.accent} strokeWidth={2} />
             <View style={{ flex: 1, alignItems: 'flex-end' }}>
-              <Text style={{ fontSize: 12, color: t.accent, fontWeight: '600', marginBottom: 3 }}>New time</Text>
+              <Text style={{ fontSize: 12, color: t.accentText, fontWeight: '600', marginBottom: 3 }}>New time</Text>
               <Text style={{ fontSize: 15, fontWeight: '700', color: t.text }}>{newTime}</Text>
             </View>
           </View>

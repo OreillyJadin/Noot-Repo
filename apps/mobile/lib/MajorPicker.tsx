@@ -41,7 +41,7 @@ export function MajorPicker({ value, onChange, label = 'Major' }: MajorPickerPro
           style={[styles.field, { backgroundColor: t.surface, borderColor: t.borderStrong }]}
         >
           <Text style={[styles.input, { color: t.text }]}>{value}</Text>
-          <Text style={[styles.change, { color: t.accent }]}>Change</Text>
+          <Text style={[styles.change, { color: t.accentText }]}>Change</Text>
         </Pressable>
       ) : (
         <View style={[styles.field, { backgroundColor: t.surface, borderColor: t.borderStrong }]}>

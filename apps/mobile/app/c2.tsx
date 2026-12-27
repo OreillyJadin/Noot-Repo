@@ -195,7 +195,7 @@ function C2Inner() {
 
         <View style={{ marginTop: 24, marginBottom: 8 }}>
           <StarRating value={rating} onChange={setRating} />
-          <Text style={[styles.ratingWord, { color: rating ? t.accent : t.text3 }]}>
+          <Text style={[styles.ratingWord, { color: rating ? t.accentText : t.text3 }]}>
             {RATING_WORDS[rating] || 'Tap to rate'}
           </Text>
         </View>
