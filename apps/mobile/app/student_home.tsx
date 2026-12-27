@@ -250,7 +250,8 @@ export default function StudentHome() {
           <>
             <ScrollView
               horizontal
-              showsHorizontalScrollIndicator={false}
+              showsHorizontalScrollIndicator
+              persistentScrollbar
               accessibilityRole="tablist"
               contentContainerStyle={styles.tabs}
             >
@@ -262,7 +263,10 @@ export default function StudentHome() {
                     onPress={() => setTab(i)}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
-                    style={[styles.tabItem, { backgroundColor: on ? t.accentWeak : 'transparent' }]}
+                    style={[styles.tabItem, {
+                      backgroundColor: on ? t.accentWeak : 'transparent',
+                      borderColor: on ? 'transparent' : t.borderStrong,
+                    }]}
                   >
                     <Text style={[styles.tabLabel, { color: on ? t.accentText : t.text2, fontWeight: on ? '600' : '500' }]}>
                       {c}
@@ -343,7 +347,7 @@ const styles = StyleSheet.create({
   bodyContent: { paddingTop: 16, paddingBottom: 18, gap: 18 },
   list: { paddingHorizontal: 20, gap: 10 },
   tabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, alignItems: 'center' },
-  tabItem: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999 },
+  tabItem: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1 },
   tabLabel: { fontSize: 15 },
   sectionHead: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 20, paddingBottom: 10 },
   resultsHead: { paddingTop: 4 },
