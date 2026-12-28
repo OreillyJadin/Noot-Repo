@@ -22,6 +22,7 @@ import { openLegal } from '../lib/legal';
 import Constants from 'expo-constants';
 import { versionLabel } from '../lib/appVersion';
 import { forgetThisDevice } from '../lib/push';
+import { formatProfileAcademics } from '../lib/formatProfileAcademics';
 
 export default function Profile() {
   const large = useLargeText();
@@ -59,8 +60,7 @@ export default function Profile() {
     [savedCount != null ? String(savedCount) : '—', 'Saved'],
   ];
   const coursesSub = me?.courses?.length ? me.courses.join(', ') : 'Add the courses you’re taking';
-  const yearMajor = me?.major && me?.year ? `${me.major} ${me.year.toLowerCase()}` : me?.major ?? me?.year ?? '';
-  const identitySubtitle = [yearMajor, '.edu verified'].filter(Boolean).join(' · ');
+  const academics = formatProfileAcademics(me?.major, me?.year);
 
   const { roles, previewRoles, isAdmin, switchTo, select } = useRoleSwitch();
   const counts = useAdminHubCounts(isAdmin);
@@ -173,9 +173,16 @@ export default function Profile() {
                   <Ic name="edit" size={11} color={t.onAccent} strokeWidth={2.2} />
                 </Pressable>
               </View>
-              <View style={styles.identityText}>
-                {loading ? <Skeleton width={160} height={22} /> : <Text style={[styles.identityName, { color: t.onBand }]}>{displayName}</Text>}
-                <Text style={[styles.identitySub, { color: t.onBand }]}>{identitySubtitle}</Text>
+              <View style={[styles.identityText, large && styles.identityTextStacked]}>
+                {loading ? <Skeleton width={160} height={22} /> : (
+                  <View style={styles.identityNameRow}>
+                    <Text style={[styles.identityName, { color: t.onBand }]}>{displayName}</Text>
+                    <View style={[styles.verifiedBadge, { borderColor: t.onBand }]}>
+                      <Text style={[styles.verifiedBadgeText, { color: t.onBand }]}>.edu verified</Text>
+                    </View>
+                  </View>
+                )}
+                {academics ? <Text style={[styles.identitySub, { color: t.onBand }]}>{academics}</Text> : null}
                 <View style={styles.inlineStats}>
                   {STATS.map(([n, label], index) => (
                     <Text key={label} style={[styles.inlineStat, { color: t.onBand }]}>
@@ -255,7 +262,11 @@ const styles = StyleSheet.create({
   avatarRing: { width: 70, height: 70, borderRadius: 35, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
   editBadge: { position: 'absolute', bottom: -2, right: -2, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   identityText: { flex: 1, minWidth: 0, gap: 2 },
-  identityName: { fontSize: 20, fontWeight: '700' },
+  identityTextStacked: { alignSelf: 'stretch' },
+  identityNameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 4 },
+  identityName: { fontSize: 20, fontWeight: '700', maxWidth: '100%' },
+  verifiedBadge: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 6, paddingVertical: 1, maxWidth: '100%' },
+  verifiedBadgeText: { fontSize: 11, fontWeight: '600' },
   identitySub: { opacity: 0.85, fontSize: 13 },
   inlineStats: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 },
   inlineStat: { opacity: 0.85, fontSize: 12 },
