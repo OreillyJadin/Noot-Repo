@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser } from '../_shared/auth.ts';
 import { isBlockedBetween } from '../_shared/booking.ts';
+import { bookingConfirmationBody } from '../_shared/bookingNotificationCopy.ts';
 import { serveWithErrorReporting } from '../_shared/observability.ts';
 
 const cors = {
@@ -132,14 +133,12 @@ serveWithErrorReporting('respond-booking-request', async (req: Request) => {
         }
       }
 
-      let tutorName = 'Your tutor';
       const { data: tutor } = await db.from('users').select('first_name').eq('id', user.id).maybeSingle();
-      if (tutor?.first_name?.trim()) tutorName = tutor.first_name.trim();
       const { error: notificationError } = await db.rpc('create_notification', {
         p_user: booking.student_id,
         p_type: 'booking',
         p_title: 'Session confirmed',
-        p_body: `${tutorName} accepted your ${booking.subject} session.`,
+        p_body: bookingConfirmationBody(tutor?.first_name, booking.subject, booking.scheduled_at),
         p_data: { bookingId: booking.id },
       });
       if (notificationError) console.error('respond-booking-request: acceptance notification failed', bookingId);
