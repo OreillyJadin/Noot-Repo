@@ -64,7 +64,7 @@ export function NavTop({ title, onBack, trailing }: NavTopProps) {
 }
 
 export interface BandHeaderProps {
-  watermark?: boolean | 'home';
+  watermark?: boolean;
   wordmark?: boolean;
   title: string;
   /** Small line above the title, e.g. the date. */
@@ -84,14 +84,14 @@ export function BandHeader({ title, subtitle, trailing, children, overlap, water
   return (
     <View style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: 18 + (overlap ?? 0) }]}>
       <View pointerEvents="none" style={[styles.bandOverscroll, { backgroundColor: t.band }]} />
-      {watermark ? <GeckoWatermark tintColor={t.onBand} variant={watermark === 'home' ? 'home' : undefined} /> : null}
+      {watermark ? <GeckoWatermark tintColor={t.onBand} /> : null}
       <StatusBar barStyle={t.bandStatusDark ? 'light-content' : 'dark-content'} />
       <View style={[styles.bandTitleRow, large && styles.bandTitleRowLarge]}>
         <View style={styles.bandTitleText}>
           {subtitle ? <Text style={[styles.bandSubtitle, { color: t.onBand }]}>{subtitle}</Text> : null}
           {wordmark ? (
             <View accessible accessibilityRole="header" accessibilityLabel={title}>
-              <WordmarkImage size={66} color="#FFFFFF" />
+              <WordmarkImage size={33} color={t.bandWordmark} />
             </View>
           ) : <Text
             accessibilityRole="header"

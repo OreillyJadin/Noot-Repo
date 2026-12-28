@@ -144,7 +144,6 @@ export default function TutorHome() {
         contentStyle={styles.bodyContent}
         header={
           <BandHeader
-            watermark="home"
             wordmark
             title="Home"
             subtitle={formatCampusDate(now, { weekday: 'long', month: 'long', day: 'numeric' })}

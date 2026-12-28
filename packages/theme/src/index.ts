@@ -50,6 +50,7 @@ export interface ColorTokens {
   dangerWeak: string;
   band: string;
   onBand: string;
+  bandWordmark: string;
   bandStatusDark: boolean;
   shadow: string;
   shadowSm: string;
@@ -90,7 +91,7 @@ export const THEMES: Record<Direction, ThemeDirection> = {
       border: 'rgba(45,52,46,0.12)', borderStrong: 'rgba(45,52,46,0.24)',
       accent: '#7EA072', accentText: '#3F5839', accentPress: '#8BA980', accentWeak: '#E8EFE3', accentBorder: 'rgba(126,160,114,0.4)',
       onAccent: '#202621', good: '#4F8A4A', goodWeak: '#E5F0E2', danger: '#D23F31', dangerWeak: 'rgba(210,63,49,0.12)',
-      band: '#7EA072', onBand: '#202621', bandStatusDark: false,
+      band: '#7EA072', onBand: '#202621', bandWordmark: '#2D342E', bandStatusDark: false,
       shadow: '0 1px 2px rgba(40,48,40,0.05), 0 10px 28px rgba(40,48,40,0.07)',
       shadowSm: '0 1px 2px rgba(40,48,40,0.06)',
       statusDark: false,
@@ -101,7 +102,7 @@ export const THEMES: Record<Direction, ThemeDirection> = {
       border: 'rgba(181,190,179,0.18)', borderStrong: 'rgba(181,190,179,0.34)',
       accent: '#7EA072', accentText: '#B9CFB1', accentPress: '#8BA980', accentWeak: '#485646', accentBorder: 'rgba(126,160,114,0.4)',
       onAccent: '#202621', good: '#7FC079', goodWeak: 'rgba(127,192,121,0.16)', danger: '#FF6B5E', dangerWeak: 'rgba(255,107,94,0.16)',
-      band: '#7EA072', onBand: '#202621', bandStatusDark: false,
+      band: '#7EA072', onBand: '#202621', bandWordmark: '#2D342E', bandStatusDark: false,
       shadow: '0 1px 2px rgba(0,0,0,0.4), 0 12px 32px rgba(0,0,0,0.5)',
       shadowSm: '0 1px 3px rgba(0,0,0,0.45)',
       statusDark: true,
@@ -134,7 +135,7 @@ export const THEMES: Record<Direction, ThemeDirection> = {
       border: 'rgba(27,29,33,0.13)', borderStrong: 'rgba(27,29,33,0.28)',
       accent: '#9E1B32', accentText: '#9E1B32', accentPress: '#7B1426', accentWeak: '#F7E6E9', accentBorder: 'rgba(158,27,50,0.42)',
       onAccent: '#FFFFFF', good: '#4F8A4A', goodWeak: '#E5F0E2', danger: '#D23F31', dangerWeak: 'rgba(210,63,49,0.12)',
-      band: '#9E1B32', onBand: '#FFFFFF', bandStatusDark: true,
+      band: '#9E1B32', onBand: '#FFFFFF', bandWordmark: '#FFFFFF', bandStatusDark: true,
       shadow: '0 1px 2px rgba(27,29,33,0.06), 0 10px 26px rgba(27,29,33,0.09)',
       shadowSm: '0 1px 2px rgba(27,29,33,0.08)',
       statusDark: false,
@@ -145,7 +146,7 @@ export const THEMES: Record<Direction, ThemeDirection> = {
       border: 'rgba(214,220,228,0.14)', borderStrong: 'rgba(214,220,228,0.3)',
       accent: '#CF3B52', accentText: '#F68C9C', accentPress: '#B23146', accentWeak: 'rgba(207,59,82,0.18)', accentBorder: 'rgba(207,59,82,0.45)',
       onAccent: '#FFFFFF', good: '#7FC079', goodWeak: 'rgba(127,192,121,0.16)', danger: '#FF6B5E', dangerWeak: 'rgba(255,107,94,0.16)',
-      band: '#6E1526', onBand: '#F2F3F5', bandStatusDark: true,
+      band: '#6E1526', onBand: '#F2F3F5', bandWordmark: '#FFFFFF', bandStatusDark: true,
       shadow: '0 1px 2px rgba(0,0,0,0.45), 0 12px 32px rgba(0,0,0,0.55)',
       shadowSm: '0 1px 3px rgba(0,0,0,0.5)',
       statusDark: true,
