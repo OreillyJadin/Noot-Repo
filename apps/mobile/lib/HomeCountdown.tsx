@@ -1,16 +1,10 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { AdaptiveRow, useTheme } from '@noot/ui';
-import { countdownBubbles, countdownLabel } from './countdownLabel';
-import { useSessionClock } from './useSessionClock';
+import type { countdownBubbles } from './countdownLabel';
 
-export function HomeCountdown({ start, end }: { start: number; end: number }) {
+export function HomeCountdown({ bubbles }: { bubbles: NonNullable<ReturnType<typeof countdownBubbles>> }) {
   const t = useTheme();
-  const now = useSessionClock(1_000);
-  const bubbles = countdownBubbles(start, now);
-  if (!bubbles) {
-    return <Text style={[styles.status, { color: t.text2 }]}>{countdownLabel(start, end, now)}</Text>;
-  }
   return (
     <AdaptiveRow style={styles.row}>
       {bubbles.map(({ label, value }) => (
@@ -28,5 +22,4 @@ const styles = StyleSheet.create({
   bubble: { flexGrow: 1, flexBasis: 0, minWidth: 0, minHeight: 70, justifyContent: 'center', alignItems: 'center', borderRadius: 22, padding: 8 },
   value: { fontSize: 23, fontWeight: '700', fontVariant: ['tabular-nums'], textAlign: 'center' },
   label: { fontSize: 12, textAlign: 'center' },
-  status: { fontSize: 13, fontWeight: '600' },
 });

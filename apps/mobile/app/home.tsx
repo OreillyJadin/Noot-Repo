@@ -18,7 +18,8 @@ import { VERIFIED_EXPLAINER } from '../lib/VerifiedBadge';
 import { tutorMeta } from '../lib/tutorMeta';
 import { nudgeCourse } from '../lib/browse';
 import { HomeCountdown } from '../lib/HomeCountdown';
-import { homeSessionDetailsHref } from '../lib/sessionTabs';
+import { LiveSessionActions } from '../lib/LiveSessionActions';
+import { homeSessionCardState, homeSessionDetailsHref } from '../lib/sessionTabs';
 import { useSessionClock } from '../lib/useSessionClock';
 import { GraduatedCap } from '../lib/GraduatedCap';
 import { BookAgainButton } from '../lib/BookAgainButton';
@@ -77,6 +78,69 @@ function TutorRow({
   );
 }
 
+type NextSession = { booking: Booking; course: string; when: string; where: string; tutorName: string; tutor: Tutor | null };
+
+function HomeSessionCard({ next, multiRole, onChat }: { next: NextSession; multiRole: boolean; onChat: () => void }) {
+  const t = useTheme();
+  const large = useLargeText();
+  const router = useRouter();
+  const now = useSessionClock(1_000);
+  const [extendedDuration, setExtendedDuration] = useState(0);
+  const updateDuration = useCallback((_id: string, minutes: number) => {
+    setExtendedDuration((previous) => Math.max(previous, minutes));
+  }, []);
+  const booking = extendedDuration > next.booking.durationMinutes
+    ? { ...next.booking, durationMinutes: extendedDuration }
+    : next.booking;
+  const { phase, bubbles } = homeSessionCardState(booking, now);
+  const live = phase === 'active';
+  return (
+    <Card raised style={[styles.nextCard, { marginTop: multiRole ? 0 : -56, backgroundColor: t.surface, borderColor: t.border }]}>
+      <Text style={[styles.nextLabel, { color: t.text2 }]}>
+        {live ? 'Session in progress' : 'Next session'}
+      </Text>
+      <AdaptiveRow style={styles.nextTutorRow}>
+        <Avatar size={44} uri={next.tutor?.avatarUrl} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={styles.tutorNameRow}>
+            <Text style={[styles.nextName, { color: t.text }]}>{next.tutorName}</Text>
+            <GraduatedCap year={next.tutor?.year} />
+          </View>
+          <Text style={[styles.nextMeta, { color: t.text2 }]}>
+            {next.course} · {next.when}
+          </Text>
+        </View>
+      </AdaptiveRow>
+      <View style={styles.sessionMetaLine}>
+        <Ic name="pin" size={15} color={t.text2} strokeWidth={1.8} />
+        <Text style={[styles.nextLocation, { color: t.text2 }]}>{next.where}</Text>
+      </View>
+      {bubbles ? <HomeCountdown bubbles={bubbles} /> : null}
+      {phase === 'ended' ? <Text style={[styles.nextLabel, { color: t.text2 }]}>Session ended</Text> : null}
+      {live ? <LiveSessionActions booking={booking} role="student" onDuration={updateDuration} extensionOnly /> : null}
+      <AdaptiveRow style={[styles.nextActions, large && styles.nextActionsLarge, { borderColor: t.border }]}>
+        {next.tutor ? <Pressable
+          onPress={onChat}
+          style={[styles.nextAction, large ? styles.nextActionLarge : styles.nextActionDivider, { borderColor: t.border }]}
+          accessibilityRole="button"
+          accessibilityLabel="Message your tutor"
+        >
+          <Ic name="chat" size={15} color={t.accent} strokeWidth={1.9} />
+          <Text style={[styles.nextBtnLabel, { color: t.accentText }]}>Message</Text>
+        </Pressable> : null}
+        <Pressable
+          onPress={() => router.push(homeSessionDetailsHref(booking, Date.now()))}
+          style={[styles.nextAction, large && styles.nextActionLarge, { borderColor: t.border }]}
+          accessibilityRole="button"
+          accessibilityLabel="Session details"
+        >
+          <Text style={[styles.nextBtnLabel, { color: t.accentText, fontWeight: '700' }]}>Details</Text>
+        </Pressable>
+      </AdaptiveRow>
+    </Card>
+  );
+}
+
 export default function Home() {
   const now = useSessionClock();
   const large = useLargeText();
@@ -88,7 +152,7 @@ export default function Home() {
   const multiRole = (me?.roles ?? []).filter((r) => r === 'student' || r === 'tutor' || r === 'ambassador').length > 1;
 
   // Next session: the soonest real upcoming booking, or null → a "find a tutor" CTA.
-  const [next, setNext] = useState<{ booking: Booking; course: string; when: string; where: string; tutorName: string; tutor: Tutor | null; at: number; endsAt: number } | null>(null);
+  const [next, setNext] = useState<NextSession | null>(null);
   const [nextLoading, setNextLoading] = useState(true);
   const [nextError, setNextError] = useState(false);
   useEffect(() => {
@@ -114,8 +178,6 @@ export default function Home() {
           where: b.location ?? 'Online',
           tutorName: tutor?.name ?? 'Your tutor',
           tutor,
-          at: new Date(b.scheduledAt).getTime(),
-          endsAt: new Date(b.scheduledAt).getTime() + b.durationMinutes * 60_000,
         });
       })
       .catch(() => {
@@ -249,47 +311,7 @@ export default function Home() {
         </>}>
         {/* Next session countdown — real upcoming booking, or a CTA when there's none */}
         {next ? (
-          <Card raised style={[styles.nextCard, { marginTop: multiRole ? 0 : -56, backgroundColor: t.surface, borderColor: t.border }]}>
-            <Text style={[styles.nextLabel, { color: t.text2 }]}>
-              {next.at <= now && now < next.endsAt ? 'Session in progress' : 'Next session'}
-            </Text>
-            <AdaptiveRow style={styles.nextTutorRow}>
-              <Avatar size={44} uri={next.tutor?.avatarUrl} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <View style={styles.tutorNameRow}>
-                  <Text style={[styles.nextName, { color: t.text }]}>{next.tutorName}</Text>
-                  <GraduatedCap year={next.tutor?.year} />
-                </View>
-                <Text style={[styles.nextMeta, { color: t.text2 }]}>
-                  {next.course} · {next.when}
-                </Text>
-              </View>
-            </AdaptiveRow>
-            <View style={styles.sessionMetaLine}>
-              <Ic name="pin" size={15} color={t.text2} strokeWidth={1.8} />
-              <Text style={[styles.nextLocation, { color: t.text2 }]}>{next.where}</Text>
-            </View>
-            <HomeCountdown start={next.at} end={next.endsAt} />
-            <AdaptiveRow style={[styles.nextActions, large && styles.nextActionsLarge, { borderColor: t.border }]}>
-              {next.tutor ? <Pressable
-                onPress={openChat}
-                style={[styles.nextAction, large ? styles.nextActionLarge : styles.nextActionDivider, { borderColor: t.border }]}
-                accessibilityRole="button"
-                accessibilityLabel="Message your tutor"
-              >
-                <Ic name="chat" size={15} color={t.accent} strokeWidth={1.9} />
-                <Text style={[styles.nextBtnLabel, { color: t.accentText }]}>Message</Text>
-              </Pressable> : null}
-              <Pressable
-                onPress={() => router.push(homeSessionDetailsHref(next.booking, Date.now()))}
-                style={[styles.nextAction, large && styles.nextActionLarge, { borderColor: t.border }]}
-                accessibilityRole="button"
-                accessibilityLabel="Session details"
-              >
-                <Text style={[styles.nextBtnLabel, { color: t.accentText, fontWeight: '700' }]}>Details</Text>
-              </Pressable>
-            </AdaptiveRow>
-          </Card>
+          <HomeSessionCard key={next.booking.id} next={next} multiRole={multiRole} onChat={openChat} />
         ) : nextLoading || nextError ? (
           <Card raised style={[styles.nextCard, { marginTop: multiRole ? 0 : -56, backgroundColor: t.surface, borderColor: t.border }]}>
             <Text accessibilityLiveRegion="polite" style={[styles.nextLabel, { color: t.text2 }]}>

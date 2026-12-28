@@ -61,7 +61,9 @@ assert.match(tutorHome, /overlap=\{previewing \? undefined : 56\}/, 'tutor Home 
 assert.match(tutorHome, /marginTop: previewing \? 0 : -56/, 'tutor Home card offset must match the preview overlap');
 const studentTabHome = readFileSync(join(root, 'apps/mobile/app/home.tsx'), 'utf8');
 assert.match(studentTabHome, /<BandHeader\s+watermark="home"\s+wordmark\b/);
-assert.match(studentTabHome, /<HomeCountdown[^>]+\/>\s*<AdaptiveRow style=\{\[styles.nextActions/);
+assert.match(studentTabHome, /\{bubbles \? <HomeCountdown bubbles=\{bubbles\} \/> : null\}[\s\S]*?<AdaptiveRow style=\{\[styles.nextActions/);
+assert.match(studentTabHome, /const live = phase === 'active'/);
+assert.match(studentTabHome, /\{live \? <LiveSessionActions booking=\{booking\} role="student" onDuration=\{updateDuration\} extensionOnly \/> : null\}/);
 const sessionTab = readFileSync(join(root, 'apps/mobile/app/sessions.tsx'), 'utf8');
 const tutorSessions = readFileSync(join(root, 'apps/mobile/app/tutor_sessions.tsx'), 'utf8');
 const savedTab = readFileSync(join(root, 'apps/mobile/app/saved.tsx'), 'utf8');

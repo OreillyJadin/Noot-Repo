@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { countdownBubbles } from '../lib/countdownLabel.ts';
 import { createPendingAcceptances } from '../lib/pendingAcceptances.ts';
-import { homeSessionDetailsHref, sessionTabFromParam } from '../lib/sessionTabs.ts';
+import { homeSessionCardState, homeSessionDetailsHref, sessionTabFromParam } from '../lib/sessionTabs.ts';
 
 test('Home countdown has Days, Minutes and Seconds, carrying remaining hours into Minutes', () => {
   const now = Date.parse('2026-12-25T12:00:00Z');
@@ -30,6 +30,37 @@ test('Details opens the tab containing the booking at the time of the tap', () =
   for (const tab of ['upcoming', 'live', 'past', 'saved'] as const) assert.equal(sessionTabFromParam(tab), tab);
   assert.equal(sessionTabFromParam(), 'upcoming');
   assert.equal(sessionTabFromParam('unknown'), 'upcoming');
+});
+
+test('Home switches from time until start to time remaining and only shows extension controls while live', () => {
+  const scheduledAt = '2026-12-25T12:00:00Z';
+  const start = Date.parse(scheduledAt);
+  const booking = { status: 'confirmed' as const, scheduledAt, durationMinutes: 30 };
+  const before = homeSessionCardState(booking, start - 18_000);
+  assert.equal(before.phase, 'upcoming');
+  assert.deepEqual(before.bubbles?.map(({ value }) => value), [0, 0, 18]);
+  assert.deepEqual(homeSessionCardState(booking, start), {
+    phase: 'active',
+    bubbles: [
+      { label: 'Days', value: 0 },
+      { label: 'Minutes', value: 30 },
+      { label: 'Seconds', value: 0 },
+    ],
+  });
+  const end = start + 30 * 60_000;
+  assert.deepEqual(homeSessionCardState(booking, end - 200).bubbles?.map(({ value }) => value), [0, 0, 1]);
+  assert.deepEqual(homeSessionCardState(booking, end), { phase: 'ended', bubbles: null });
+
+  const extended = homeSessionCardState({ ...booking, durationMinutes: 60 }, end);
+  assert.equal(extended.phase, 'active');
+  assert.deepEqual(extended.bubbles?.map(({ value }) => value), [0, 30, 0]);
+});
+
+test('Home does not show a live countdown for an unconfirmed or invalid booking', () => {
+  const scheduledAt = '2026-12-25T12:00:00Z';
+  const now = Date.parse(scheduledAt);
+  assert.deepEqual(homeSessionCardState({ status: 'pending', scheduledAt, durationMinutes: 30 }, now), { phase: null, bubbles: null });
+  assert.deepEqual(homeSessionCardState({ status: 'confirmed', scheduledAt: '', durationMinutes: 30 }, now), { phase: null, bubbles: null });
 });
 
 test('accepting one request leaves other rows enabled and ignores duplicate taps', async () => {
