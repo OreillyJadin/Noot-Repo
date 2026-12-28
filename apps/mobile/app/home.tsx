@@ -192,7 +192,6 @@ export default function Home() {
         pad={20}
         header={
           <BandHeader
-            watermark="home"
             wordmark
             title="Home"
             subtitle={formatCampusDate(now, { weekday: 'long', month: 'long', day: 'numeric' })}
