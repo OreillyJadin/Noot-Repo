@@ -223,7 +223,7 @@ export default function Home() {
     let active = true;
     api.studentStats().then((s) => { if (active) setStats(s); }).catch(() => {});
     return () => { active = false; };
-  }, [reloadKey]);
+  }, [reloadKey, now]);
 
   const scrollRef = useRef<ScrollView>(null);
   const { active, onTab } = useTabNav({ scrollRef });
