@@ -337,6 +337,11 @@ try {
   const repeated = await call('respond-booking-request', { bookingId, action: 'accept' }, tutorToken);
   const { data: acceptedRow } = await admin.from('bookings').select('status,accepted_at').eq('id', bookingId).single();
   step('tutor accepts and student is notified', accepted.status === 200 && acceptedRow?.status === 'confirmed' && !!acceptedRow.accepted_at && await notification(studentId, bookingId, 'Session confirmed'));
+  const { data: confirmationNotice } = await (await login(studentEmail)).client.from('notifications')
+    .select('body').eq('title', 'Session confirmed').contains('data', { bookingId }).single().throwOnError();
+  const confirmationBody = confirmationNotice?.body.replace(/\s/g, ' ') ?? '';
+  step('confirmation includes the date and time in Central time',
+    / for \w+, \w+ \d+ at \d+:\d{2} [AP]M CT\.$/.test(confirmationBody), confirmationBody);
   step('repeated acceptance returns 409', repeated.status === 409, `HTTP ${repeated.status}`);
 
   // The surfaces the tutor lands on after accepting: the session must show in their
