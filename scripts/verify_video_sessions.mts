@@ -124,8 +124,13 @@ try {
   let posted = await messages();
   check('exactly one chat message posted as tutor', posted.length === 1 && posted[0].sender_id === tutor.id);
   check('chat contains code and join instructions, never URL/token', posted.length === 1 && posted[0].content.includes('Join video session') && !/https?:|\?t=|token/i.test(posted[0].content));
-  const { data: notifications } = await db.from('notifications').select('user_id').eq('title', 'Video session ready').contains('data', { bookingId: id }).throwOnError();
+  const { data: notifications } = await db.from('notifications').select('user_id,body').eq('title', 'Video session ready').contains('data', { bookingId: id }).throwOnError();
   check('both participants receive booking notifications', notifications!.length === 2 && notifications!.some((n) => n.user_id === s.id) && notifications!.some((n) => n.user_id === tutor!.id));
+  const startTime = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit',
+  }).format(new Date(b.scheduled_at)).replace(/\s/g, ' ');
+  check('both video notifications include the session start in Central time',
+    notifications!.length === 2 && notifications!.every(({ body }) => body.includes(`${startTime} CT`)));
   if (functions) await Promise.all([worker(), worker()]); else await publish(id);
   check('repeated/concurrent workers never double-post', (await messages()).length === 1);
 
@@ -141,6 +146,9 @@ try {
   }
   const { data: leaked } = await other.client.from('bookings').select('meeting_link,daily_room_name').eq('id', id);
   check('non-participant cannot read room metadata', !leaked?.length);
+  const { data: hiddenNotices } = await other.client.from('notifications')
+    .select('id').eq('title', 'Video session ready').contains('data', { bookingId: id }).throwOnError();
+  check('non-participant cannot read video notifications', hiddenNotices!.length === 0);
 
   const board = (client: typeof s.client) => client.from('call_whiteboard_strokes');
   const stroke = { booking_id: id, color: 'blue', points: [0, 0, 0.5, 1] };
@@ -264,6 +272,24 @@ try {
   await db.from('user_blocks').delete().eq('blocker_id', s.id).eq('blocked_id', tutor.id).throwOnError();
   await cancel(blocked);
   if (functions) await worker();
+
+  const ratingNotices = (client: typeof s.client, bookingId: string) => client.from('notifications')
+    .select('body').contains('data', { bookingId, event: 'rate_session' }).throwOnError();
+  await db.from('users').update({ first_name: 'Test Tutor' }).eq('id', tutor.id).throwOnError();
+  const completed = await fixture({ scheduled_at: hoursFromNow(-3) });
+  await change(completed, { status: 'completed' });
+  const { data: ratingNotice } = await ratingNotices(s.client, completed).single();
+  check('review prompt includes the course and tutor name', ratingNotice?.body ===
+    `Your ${tutor.courseCode} session with Test Tutor is complete. Tap to rate/review your experience.`);
+  const { data: hiddenRatingNotices } = await ratingNotices(t.client, completed);
+  check('tutor cannot read the student review prompt', hiddenRatingNotices?.length === 0);
+
+  await db.from('users').update({ first_name: '' }).eq('id', tutor.id).throwOnError();
+  const noDetails = await fixture({ subject: '', scheduled_at: hoursFromNow(-5) });
+  await change(noDetails, { status: 'completed' });
+  const { data: fallbackNotice } = await ratingNotices(s.client, noDetails).single();
+  check('review prompt reads naturally without a course or tutor name',
+    fallbackNotice?.body === 'Your session is complete. Tap to rate/review your experience.');
 } catch (error) {
   failed++;
   console.error('FAIL verification error', error);
