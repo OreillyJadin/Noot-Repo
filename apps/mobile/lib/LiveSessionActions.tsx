@@ -11,15 +11,17 @@ function priceLabel(cents: number) {
   return cents === 0 ? 'Free' : `$${(cents / 100).toFixed(2)}`;
 }
 
-export function LiveSessionActions({
-  booking, role, onDuration, onComplete, onNoShow,
-}: {
+type LiveSessionActionsProps = {
   booking: Booking;
-  role: 'student' | 'tutor';
   onDuration: (id: string, minutes: number) => void;
-  onComplete: () => void;
-  onNoShow: () => void;
-}) {
+} & (
+  | { role: 'student'; extensionOnly: true; onComplete?: never; onNoShow?: never }
+  | { role: 'student' | 'tutor'; extensionOnly?: false; onComplete: () => void; onNoShow: () => void }
+);
+
+export function LiveSessionActions({
+  booking, role, onDuration, onComplete, onNoShow, extensionOnly,
+}: LiveSessionActionsProps) {
   const t = useTheme();
   const { initPaymentSheet, presentPaymentSheet } = useStripe();
   const [now, setNow] = useState(() => Date.now());
@@ -99,19 +101,25 @@ export function LiveSessionActions({
   }
 
   return (
-    <View style={{ gap: 8, marginTop: 12 }}>
-      <Text style={{ color: t.text, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
-        {label} remaining
-      </Text>
+    <View style={{ gap: 8, marginTop: extensionOnly ? 0 : 12 }}>
+      {!extensionOnly ? (
+        <Text style={{ color: t.text, fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
+          {label} remaining
+        </Text>
+      ) : null}
       {student && showExtensionPrompt && hasChoice ? (
         <Text style={{ ...hint, color: t.accentText, fontWeight: '600' }}>15 minutes or less remaining. Would you like to extend?</Text>
       ) : null}
-      <Button label="Session completed" kind="secondary" size="sm" full disabled={!ended} onPress={onComplete} />
-      <Button label="Report no-show" kind="secondary" size="sm" full disabled={!ended} onPress={onNoShow} />
-      {!ended ? <Text style={hint}>Completion and no-show reporting are available after the scheduled end.</Text> : null}
+      {!extensionOnly ? (
+        <>
+          <Button label="Session completed" kind="secondary" size="sm" full disabled={!ended} onPress={onComplete} />
+          <Button label="Report no-show" kind="secondary" size="sm" full disabled={!ended} onPress={onNoShow} />
+          {!ended ? <Text style={hint}>Completion and no-show reporting are available after the scheduled end.</Text> : null}
+        </>
+      ) : null}
       {student ? (
         <>
-          <Button label="Extend time" kind="tint" size="sm" full disabled={ended || busy || !hasChoice}
+          <Button label={extensionOnly ? 'Extend Time' : 'Extend time'} kind="tint" size="sm" full disabled={ended || busy || !hasChoice}
             onPress={() => setExpanded((open) => !open)} />
           {awaiting?.status === 'pending' ? (
             <Text style={hint}>Waiting for your tutor to approve {awaiting.minutes} extra minutes.</Text>
