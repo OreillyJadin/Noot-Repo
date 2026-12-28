@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { resolveTheme } from '@noot/theme';
 
 const createElement = (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children });
 const native = {
@@ -10,7 +11,7 @@ const native = {
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 } },
 };
 
-function load(file: string): Record<string, any> {
+function load(file: string, theme = resolveTheme()): Record<string, any> {
   const source = readFileSync(new URL(`../../../packages/ui/src/${file}.tsx`, import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
@@ -23,7 +24,7 @@ function load(file: string): Record<string, any> {
       if (name === 'react-native') return native;
       if (name === 'react-native-keyboard-controller') return {};
       if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 24 }) };
-      if (name === './ThemeProvider') return { useTheme: () => ({ onBand: '#202621', bandStatusDark: false }) };
+      if (name === './ThemeProvider') return { useTheme: () => theme };
       if (name === './textScale') return { useLargeText: () => false, TEXT_CAPS: {} };
       if (name === './responsive') return { useDesktopLayout: () => false };
       if (name === './GeckoWatermark') return { GeckoWatermark: 'GeckoWatermark' };
@@ -64,6 +65,7 @@ test('band watermark is controlled only by its opt-in prop, preserving content a
       const band = BandHeader({ title: 'Home', children: 'Search', watermark });
       const marks = band.children.filter((child: any) => child?.type === 'GeckoWatermark');
       assert.equal(marks.length, watermark ? 1 : 0);
+      if (watermark) assert.equal(marks[0].props.tintColor, '#202621');
       assert.equal(band.children.at(-1).children[0], 'Search');
       assert.equal(Object.assign({}, ...band.props.style).overflow, undefined);
     }
@@ -82,18 +84,20 @@ test('empty-state watermark preserves minimal content and optional actions', () 
   assert.equal(actionable.children[4].children[0].props.onPress, onAction);
 });
 
-test('Home opts into the larger, slightly stronger watermark and accessible white wordmark', () => {
-  const layer = GeckoWatermark({ variant: 'home', tintColor: '#202621' });
-  assert.equal(layer.children[0].props.size, 308);
-  assert.equal(layer.children[0].props.style.opacity, 0.11);
-  assert.equal(layer.children[0].props.style.tintColor, '#202621');
-  const band = BandHeader({ title: 'Home', wordmark: true, watermark: 'home' });
-  assert.equal(band.children[1].props.variant, 'home');
-  assert.equal(band.children[1].props.tintColor, '#202621');
-  assert.equal(band.children[2].props.barStyle, 'dark-content');
-  const heading = band.children[3].children[0].children[1];
-  assert.equal(heading.props.accessibilityRole, 'header');
-  assert.equal(heading.props.accessibilityLabel, 'Home');
-  assert.equal(heading.children[0].type, 'WordmarkImage');
-  assert.equal(heading.children[0].props.color, '#FFFFFF');
+test('Home shows a compact, accessible wordmark with the right color in each mode and no watermark', () => {
+  for (const direction of ['sage', 'crimson'] as const) {
+    for (const dark of [false, true]) {
+      const theme = resolveTheme(direction, dark);
+      const { BandHeader } = load('Layout', theme);
+      const band = BandHeader({ title: 'Home', wordmark: true });
+      assert.equal(band.children[1], null);
+      assert.equal(band.children[2].props.barStyle, direction === 'sage' ? 'dark-content' : 'light-content');
+      const heading = band.children[3].children[0].children[1];
+      assert.equal(heading.props.accessibilityRole, 'header');
+      assert.equal(heading.props.accessibilityLabel, 'Home');
+      assert.equal(heading.children[0].type, 'WordmarkImage');
+      assert.equal(heading.children[0].props.size, 33);
+      assert.equal(heading.children[0].props.color, direction === 'sage' ? '#2D342E' : '#FFFFFF');
+    }
+  }
 });
