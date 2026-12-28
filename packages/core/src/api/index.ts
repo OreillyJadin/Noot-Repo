@@ -1657,15 +1657,15 @@ export const api = {
     const nowMs = Date.now();
     const { data, error } = await getSupabase()
       .from('bookings')
-      .select('status, cancel_reason, scheduled_at, duration_minutes')
-      .eq('student_id', uid);
+      .select('status, scheduled_at, duration_minutes')
+      .eq('student_id', uid)
+      .in('status', ['pending', 'confirmed', 'completed']);
     if (error) throw error;
     const rows = data ?? [];
-    const isPast = (r: { scheduled_at: string }) => new Date(r.scheduled_at).getTime() < nowMs;
-    const completed = rows.filter((r) => r.status === 'completed' || (r.status === 'confirmed' && isPast(r as { scheduled_at: string })));
+    const completed = rows.filter((r) => r.status === 'completed');
     const upcoming = rows.filter((r) =>
       (r.status === 'pending' || r.status === 'confirmed') &&
-      !isPast(r as { scheduled_at: string }),
+      Date.parse(r.scheduled_at) > nowMs,
     );
     const hoursLearned = completed.reduce((s, r) => s + num(r.duration_minutes) / 60, 0);
     return { sessionsCompleted: completed.length, upcomingCount: upcoming.length, hoursLearned };
