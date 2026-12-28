@@ -14,6 +14,7 @@ import { askForPush, getPushState, openPushSettings } from '../lib/push';
 import type { PushState } from '../lib/pushState';
 import { errText } from '../lib/errText';
 import { DAY_OF_TIMES, masterReminderSettings } from '../lib/reminderSettings';
+import { BOOKING_CONFIRMED_TITLE } from '../lib/bookingConfirmed';
 
 const ICON: Record<Notification['type'], IconName> = { message: 'chat', booking: 'cal', system: 'bell' };
 const REMINDER_LABEL: Record<number, string> = {
@@ -292,6 +293,9 @@ export default function Notifications() {
             <ListSection label="Recent">
               {items.map((n) => {
                 const unread = !n.readAt;
+                const showFullBody = n.type === 'booking' && (
+                  n.title === BOOKING_CONFIRMED_TITLE || n.title === 'Video session ready' || n.data.event === 'rate_session'
+                );
                 return (
                   <View key={n.id} style={styles.row}>
                     <Pressable onPress={() => open(n)} accessibilityRole="button" style={styles.openRow}>
@@ -304,7 +308,7 @@ export default function Notifications() {
                           {unread ? <View style={[styles.dot, { backgroundColor: t.accent }]} /> : null}
                         </View>
                         {n.body ? (
-                          <Text style={[styles.body, { color: t.text3 }]} numberOfLines={2}>
+                          <Text style={[styles.body, { color: t.text3 }]} numberOfLines={showFullBody ? undefined : 2}>
                             {n.body}
                           </Text>
                         ) : null}
