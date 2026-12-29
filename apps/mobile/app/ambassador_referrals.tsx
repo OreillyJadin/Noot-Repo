@@ -22,11 +22,14 @@ export default function AmbassadorReferrals() {
         onRefresh={onRefresh}
         refreshTint={t.onBand}
         pad={20}
-        header={<BandHeader title="Refer & earn" />}
+        header={
+          <BandHeader title="Refer & earn">
+            <Text style={[styles.subtitle, { color: t.onBand }]}>
+              $5 in Noot credit for every friend who completes a session, plus bonuses as you hit your goals.
+            </Text>
+          </BandHeader>
+        }
       >
-        <Text style={[styles.subtitle, { color: t.text2 }]}>
-          $5 in Noot credit for every friend who completes a session, plus bonuses as you hit your goals.
-        </Text>
         <InviteView reloadKey={reloadKey} presentation="referralsTab" />
       </Body>
 

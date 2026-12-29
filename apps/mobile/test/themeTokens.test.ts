@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { BODY_FONT, DIRECTIONS, resolveTheme } from '@noot/theme';
 
 function relativeLuminance(hex: string): number {
@@ -26,6 +27,11 @@ test('header color tokens have readable contrast in every theme direction and mo
       assert.ok(contrast(theme.onBand, theme.band) >= 4.5, `${id} ${dark ? 'dark' : 'light'} header contrast`);
     }
   }
+});
+
+test('the referral subtitle uses the readable header color inside the solid band', () => {
+  const source = readFileSync(new URL('../app/ambassador_referrals.tsx', import.meta.url), 'utf8');
+  assert.match(source, /<BandHeader title="Refer & earn">\s*<Text style=\{\[styles\.subtitle, \{ color: t\.onBand \}\]\}>[\s\S]*?<\/Text>\s*<\/BandHeader>/);
 });
 
 test('danger event colors are available in every theme direction and mode', () => {
