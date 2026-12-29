@@ -145,6 +145,7 @@ export default function TutorHome() {
         header={
           <BandHeader
             wordmark
+            watermark="home"
             title="Home"
             subtitle={formatCampusDate(now, { weekday: 'long', month: 'long', day: 'numeric' })}
             overlap={previewing ? undefined : 56}
