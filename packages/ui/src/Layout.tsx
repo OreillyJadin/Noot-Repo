@@ -4,6 +4,7 @@ import React from 'react';
 import { View, Text, ScrollView, Platform, Pressable, RefreshControl, StatusBar, StyleSheet, useWindowDimensions, type ViewStyle } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useTheme } from './ThemeProvider';
 import { GeckoWatermark } from './GeckoWatermark';
 import { WordmarkImage } from './Brand';
@@ -65,8 +66,28 @@ export function NavTop({ title, onBack, trailing }: NavTopProps) {
   );
 }
 
+const BAND_FADE = 32;
+
+/** The band's bottom edge, fading into the page. The id is unique per header: SVG ids are document-wide on web. */
+function BandFade({ height }: { height: number }) {
+  const t = useTheme();
+  const id = React.useId();
+  return (
+    <Svg pointerEvents="none" width="100%" height={height} style={styles.bandFade}>
+      <Defs>
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={t.band} />
+          <Stop offset="1" stopColor={t.bg} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
 export interface BandHeaderProps {
-  watermark?: boolean;
+  /** 'home' is the whole gecko, top-right, sitting above any overlapping content. */
+  watermark?: boolean | 'home';
   wordmark?: boolean;
   title: string;
   /** Small line above the title, e.g. the date. */
@@ -83,10 +104,12 @@ export function BandHeader({ title, subtitle, trailing, children, overlap, water
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const large = useLargeText();
+  const fadeHeight = BAND_FADE + (overlap ?? 0);
   return (
-    <View style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: 18 + (overlap ?? 0) }]}>
+    <View style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: fadeHeight }]}>
       <View pointerEvents="none" style={[styles.bandOverscroll, { backgroundColor: t.band }]} />
-      {watermark ? <GeckoWatermark tintColor={t.onBand} /> : null}
+      <BandFade height={fadeHeight} />
+      {watermark ? <GeckoWatermark tintColor={t.onBand} variant={watermark === 'home' ? 'home' : undefined} overlap={overlap} /> : null}
       <StatusBar barStyle={t.bandStatusDark ? 'light-content' : 'dark-content'} />
       <View style={[styles.bandTitleRow, large && styles.bandTitleRowLarge]}>
         <View style={styles.bandTitleText}>
@@ -267,6 +290,7 @@ const styles = StyleSheet.create({
   adaptiveCell: { flexDirection: 'row' },
   bandHeader: { position: 'relative', paddingHorizontal: 20 },
   bandOverscroll: { position: 'absolute', left: 0, right: 0, top: -1000, height: 1000 },
+  bandFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   bandTitleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   bandTitleRowLarge: { flexDirection: 'column', alignItems: 'stretch' },
   bandTitleText: { flex: 1, minWidth: 0 },
