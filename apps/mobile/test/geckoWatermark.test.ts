@@ -31,6 +31,8 @@ function load(file: string, theme = resolveTheme()): Record<string, any> {
       if (name === './Gecko') return { GeckoMark: 'GeckoMark' };
       if (name === './Brand') return { WordmarkImage: 'WordmarkImage' };
       if (name === './Icon') return { Ic: 'Ic' };
+      if (name === './PullToRefreshIndicator') return { PullToRefreshIndicator: 'PullToRefreshIndicator' };
+      if (name === './pullToRefresh') return {};
       if (name === './Button') return { Button: 'Button' };
       throw new Error(`Unexpected import: ${name}`);
     },

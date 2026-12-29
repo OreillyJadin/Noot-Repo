@@ -1,13 +1,15 @@
 // Layout primitives — ported from app/kit.jsx (Screen/NavTop/Body/ActionBar).
 // The prototype used fixed TOP_INSET/BOT_INSET; here we use real safe-area insets.
 import React from 'react';
-import { View, Text, ScrollView, Pressable, RefreshControl, StatusBar, StyleSheet, useWindowDimensions, type ViewStyle } from 'react-native';
+import { View, Text, ScrollView, Platform, Pressable, RefreshControl, StatusBar, StyleSheet, useWindowDimensions, type ViewStyle } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from './ThemeProvider';
 import { GeckoWatermark } from './GeckoWatermark';
 import { WordmarkImage } from './Brand';
 import { Ic } from './Icon';
+import { PullToRefreshIndicator } from './PullToRefreshIndicator';
+import { MIN_REFRESH_MS, pullProgress } from './pullToRefresh';
 import { TEXT_CAPS, useLargeText } from './textScale';
 import { useDesktopLayout } from './responsive';
 
@@ -114,7 +116,7 @@ export interface BodyProps {
   contentStyle?: ViewStyle;
   /** Full-bleed element at the top of the scroll content (e.g. <BandHeader/>), outside the padding. */
   header?: React.ReactNode;
-  /** RefreshControl spinner colour; defaults to t.accent. Pass t.onBand when `header` is a BandHeader. */
+  /** Refresh indicator colour; defaults to t.accent. Pass t.onBand when `header` is a BandHeader. */
   refreshTint?: string;
   /** Enables pull-to-refresh. The spinner shows until the returned promise settles. */
   onRefresh?: () => Promise<unknown> | void;
@@ -133,29 +135,54 @@ export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const tint = refreshTint ?? t.accent;
+  const showPullIndicator = Platform.OS === 'ios' && !!onRefresh;
+  const [progress, setProgress] = React.useState(0);
   const [refreshing, setRefreshing] = React.useState(false);
+  const refreshInFlight = React.useRef(false);
+  const didRefreshThisDrag = React.useRef(false);
   const pull = React.useCallback(async () => {
-    if (!onRefresh) return;
+    if (!onRefresh || refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    didRefreshThisDrag.current = true;
+    setProgress(0);
     setRefreshing(true);
     try {
-      await onRefresh();
+      await Promise.allSettled([
+        Promise.resolve().then(onRefresh),
+        new Promise((resolve) => setTimeout(resolve, MIN_REFRESH_MS)),
+      ]);
     } finally {
+      refreshInFlight.current = false;
       setRefreshing(false);
     }
   }, [onRefresh]);
+  const handleScroll: NonNullable<BodyProps['onScroll']> = (event) => {
+    if (!refreshInFlight.current && !didRefreshThisDrag.current) {
+      setProgress(pullProgress(event.nativeEvent.contentOffset.y));
+    }
+    onScroll?.(event);
+  };
   return (
     <View style={styles.bodyRoot}>
       <KeyboardAwareScrollView
         ref={ref as React.Ref<KeyboardAwareScrollViewRef>}
         refreshControl={
           onRefresh ? (
-            <RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={tint} colors={[tint]} />
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={pull}
+              tintColor={showPullIndicator ? 'transparent' : tint}
+              colors={Platform.OS === 'android' ? [tint] : undefined}
+              progressBackgroundColor={Platform.OS === 'android' ? (header ? t.band : t.surface) : undefined}
+              progressViewOffset={Platform.OS === 'android' ? (header ? insets.top : 0) : undefined}
+            />
           ) : undefined
         }
         style={styles.bodyScroll}
         scrollEnabled={scrollEnabled}
-        onScroll={onScroll}
-        scrollEventThrottle={onScroll ? 16 : undefined}
+        onScroll={showPullIndicator ? handleScroll : onScroll}
+        onScrollBeginDrag={showPullIndicator ? () => { didRefreshThisDrag.current = false; } : undefined}
+        scrollEventThrottle={onRefresh || onScroll ? 16 : undefined}
         contentContainerStyle={[{ padding: pad, paddingTop: 4, gap: 14 }, contentStyle]}
         // persistTaps: a control under the keyboard responds on the FIRST tap instead of the
         // tap being swallowed to dismiss. dismissMode: scrolling the page puts the keyboard
@@ -172,6 +199,9 @@ export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
           pointerEvents="none"
           style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: t.band }}
         />
+      ) : null}
+      {showPullIndicator ? (
+        <PullToRefreshIndicator progress={progress} refreshing={refreshing} tint={tint} top={(header ? insets.top : 0) + 8} />
       ) : null}
     </View>
   );

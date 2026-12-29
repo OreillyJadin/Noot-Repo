@@ -41,7 +41,7 @@ function AdminHomeScreen() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const request = useRef<AbortController | null>(null);
 
-  const loadHub = useCallback(() => {
+  const loadHub = useCallback(async () => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -50,12 +50,12 @@ function AdminHomeScreen() {
     setToday(now);
     setLoading(true);
     setEventsLoading(true);
-    api.admin
+    const countsRequest = api.admin
       .hubCounts()
       .then((value) => { if (!controller.signal.aborted) setCounts(value); })
       .catch(() => { if (!controller.signal.aborted) setCounts(null); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    api.admin
+    const eventsRequest = api.admin
       .calendar(now.toISOString(), tomorrow.toISOString())
       .then((value) => {
         if (!controller.signal.aborted) {
@@ -67,10 +67,11 @@ function AdminHomeScreen() {
       })
       .catch(() => { if (!controller.signal.aborted) setEvents(null); })
       .finally(() => { if (!controller.signal.aborted) setEventsLoading(false); });
-    api.admin
+    const courseRequests = api.admin
       .courseRequests()
       .then((value) => { if (!controller.signal.aborted) setOpenCourseRequestCount(value.length); })
       .catch(() => { if (!controller.signal.aborted) setOpenCourseRequestCount(null); });
+    await Promise.all([countsRequest, eventsRequest, courseRequests]);
   }, []);
 
   useFocusEffect(useCallback(() => {
@@ -141,7 +142,7 @@ function AdminHomeScreen() {
 
   return (
     <Screen style={{ paddingTop: insets.top }}>
-      <Body ref={bodyRef} pad={20} contentStyle={styles.content}>
+      <Body ref={bodyRef} pad={20} contentStyle={styles.content} onRefresh={loadHub}>
         <AdminLargeHeader
           title="Admin"
           subtitle={dateSubtitle}
