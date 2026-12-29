@@ -1,11 +1,11 @@
 // S3 Search / Browse — ported from screens-student.jsx (StudentHome). Browse-first
 // hub into the booking flow: tappable search bar + category tabs → tutor cards that open
-// the tutor profile (B2). One live fetch of the approved tutors (api.tutors.search); what
+// the tutor profile (B2). Uses the live list of approved tutors (api.tutors.search); what
 // each tab shows is decided in lib/browse.ts:
 //   • For you — a carousel picked for the student (their courses, else their major) above
 //     the popular list (ERR-010);
 //   • a tab per category that has tutors (ERR-011).
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, View, Text, ScrollView, Pressable, TextInput, StyleSheet, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Screen, Body, BandHeader, ListSection, Avatar, Ic, H2, TabBar, Skeleton, EmptyState, useTheme, useLargeText, useDesktopLayout, LARGE_TEXT_SCALE } from '@noot/ui';
@@ -96,7 +96,7 @@ export default function StudentHome() {
   const searchInputMinHeight = Math.ceil(SEARCH_FONT_SIZE * fontScale * 1.3);
   const router = useRouter();
   const { patchBooking, role } = useApp();
-  const { me } = useMe();
+  const { me, refresh: refreshMe } = useMe();
   const [tab, setTab] = useState(0);
 
   // Live search query. When non-empty, the browse view (category tabs + carousel) is
@@ -104,26 +104,33 @@ export default function StudentHome() {
   // instantly, no per-keystroke round-trip and no fabricated default course.
   const [query, setQuery] = useState('');
   const trimmed = query.trim();
-  const suggestions = useCourseSuggestions(trimmed);
-  // All approved tutors, fetched once, filtered client-side against `query`.
-  const [allTutors, setAllTutors] = useState<Tutor[]>([]);
+  const { items: suggestions, refresh: refreshSuggestions } = useCourseSuggestions(trimmed);
+  // All approved tutors, filtered client-side against `query`.
+  const [catalog, setCatalog] = useState<Tutor[] | null>(null);
+  const allTutors = catalog ?? [];
+  const hasLoaded = catalog !== null;
   const [allLoading, setAllLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const retry = () => {
-    setLoadError(false);
-    setAllLoading(true);
-    setAttempt((n) => n + 1);
-  };
-  useEffect(() => {
-    let active = true;
-    api.tutors
+  const request = useRef({ currentId: 0 });
+  const loadTutors = useCallback(() => {
+    const current = request.current;
+    const mine = ++current.currentId;
+    return api.tutors
       .search({})
-      .then((list) => { if (active) setAllTutors(list.map(toTutor)); })
-      .catch(() => { if (active) setLoadError(true); })
-      .finally(() => { if (active) setAllLoading(false); });
-    return () => { active = false; };
-  }, [attempt]);
+      .then((list) => { if (current.currentId === mine) setCatalog(list.map(toTutor)); })
+      .catch(() => { if (current.currentId === mine) setLoadError(true); })
+      .finally(() => { if (current.currentId === mine) setAllLoading(false); });
+  }, []);
+  useEffect(() => {
+    const current = request.current;
+    void loadTutors();
+    return () => { current.currentId++; };
+  }, [loadTutors]);
+  const onRefresh = useCallback(async () => {
+    setLoadError(false);
+    if (!hasLoaded) setAllLoading(true);
+    await Promise.allSettled([refreshMe(), loadTutors(), refreshSuggestions()]);
+  }, [hasLoaded, refreshMe, loadTutors, refreshSuggestions]);
   const results = trimmed ? allTutors.filter((tt) => tutorMatches(tt, trimmed)) : [];
 
   // Tab 0 is "For you"; the rest are the categories some tutor actually teaches in.
@@ -209,13 +216,15 @@ export default function StudentHome() {
           </BandHeader>
         }
         refreshTint={t.onBand}
+        onRefresh={onRefresh}
         ref={scrollRef}
         pad={0}
         contentStyle={styles.bodyContent}
       >
         {loadError ? (
-          <EmptyState icon="search" title="Couldn’t load tutors" actionLabel="Try again" onAction={retry} />
-        ) : trimmed ? (
+          <EmptyState icon="search" title="Couldn’t load tutors" actionLabel="Try again" onAction={onRefresh} />
+        ) : null}
+        {loadError && !hasLoaded ? null : trimmed ? (
           <>
           {!allLoading ? <View style={[styles.sectionHead, styles.resultsHead]}>
             <Text style={[styles.resultsCount, { color: t.text3 }]}>
