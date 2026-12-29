@@ -20,7 +20,8 @@ function load(file: string, theme = resolveTheme()): Record<string, any> {
   runInNewContext(compiled, {
     exports,
     require: (name: string) => {
-      if (name === 'react') return { createElement, forwardRef: (component: unknown) => component };
+      if (name === 'react') return { createElement, forwardRef: (component: unknown) => component, useId: () => 'fade-id' };
+      if (name === 'react-native-svg') return { __esModule: true, default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop' };
       if (name === 'react-native') return native;
       if (name === 'react-native-keyboard-controller') return {};
       if (name === 'react-native-safe-area-context') return { useSafeAreaInsets: () => ({ top: 24 }) };
@@ -66,9 +67,52 @@ test('band watermark is controlled only by its opt-in prop, preserving content a
       const marks = band.children.filter((child: any) => child?.type === 'GeckoWatermark');
       assert.equal(marks.length, watermark ? 1 : 0);
       if (watermark) assert.equal(marks[0].props.tintColor, '#202621');
+      if (watermark) assert.equal(marks[0].props.variant, undefined);
       assert.equal(band.children.at(-1).children[0], 'Search');
       assert.equal(Object.assign({}, ...band.props.style).overflow, undefined);
     }
+});
+
+test('every band fades its bottom padding from the band color into the page, in all four modes', () => {
+  for (const direction of ['sage', 'crimson'] as const) {
+    for (const dark of [false, true]) {
+      const theme = resolveTheme(direction, dark);
+      const { BandHeader } = load('Layout', theme);
+      for (const overlap of [undefined, 56]) {
+        const band = BandHeader({ title: 'Home', overlap });
+        const fade = band.children[1];
+        const height = 32 + (overlap ?? 0);
+        assert.equal(Object.assign({}, ...band.props.style).paddingBottom, height);
+        const svg = fade.type(fade.props);
+        assert.equal(svg.type, 'Svg');
+        assert.equal(svg.props.height, height);
+        assert.equal(svg.props.style.bottom, 0);
+        const [defs, rect] = svg.children;
+        const gradient = defs.children[0];
+        assert.deepEqual([gradient.props.x1, gradient.props.y1, gradient.props.x2, gradient.props.y2], ['0', '0', '0', '1']);
+        assert.deepEqual(gradient.children.map((stop: any) => [stop.props.offset, stop.props.stopColor]), [['0', theme.band], ['1', theme.bg]]);
+        assert.equal(rect.props.fill, `url(#${gradient.props.id})`);
+      }
+    }
+  }
+});
+
+test('Home gecko is the whole lizard, top-right, at 10% and clear of the overlapping card', () => {
+  for (const overlap of [undefined, 56]) {
+    const band = BandHeader({ title: 'Home', watermark: 'home', overlap });
+    const mark = band.children.find((child: any) => child?.type === 'GeckoWatermark');
+    assert.equal(mark.props.variant, 'home');
+    assert.equal(mark.props.overlap, overlap);
+    const gecko = GeckoWatermark(mark.props).children[0];
+    assert.equal(gecko.type, 'GeckoMark');
+    const { size, style } = gecko.props;
+    assert.equal(style.opacity, 0.1);
+    assert.equal(style.position, 'absolute');
+    assert.equal(style.tintColor, '#202621');
+    // The art is inset 19.5% from the right and 26.4% from the bottom of the square asset.
+    assert.ok(style.right + size * 0.195 >= 0, 'lizard is not cut off on the right');
+    assert.ok(style.bottom + size * 0.264 >= (overlap ? overlap - 14 : 0), 'lizard is not under the card');
+  }
 });
 
 test('empty-state watermark preserves minimal content and optional actions', () => {
@@ -84,15 +128,15 @@ test('empty-state watermark preserves minimal content and optional actions', () 
   assert.equal(actionable.children[4].children[0].props.onPress, onAction);
 });
 
-test('Home shows a compact, accessible wordmark with the right color in each mode and no watermark', () => {
+test('Home shows a compact, accessible wordmark with the right color in each mode', () => {
   for (const direction of ['sage', 'crimson'] as const) {
     for (const dark of [false, true]) {
       const theme = resolveTheme(direction, dark);
       const { BandHeader } = load('Layout', theme);
       const band = BandHeader({ title: 'Home', wordmark: true });
-      assert.equal(band.children[1], null);
-      assert.equal(band.children[2].props.barStyle, direction === 'sage' ? 'dark-content' : 'light-content');
-      const heading = band.children[3].children[0].children[1];
+      assert.equal(band.children[2], null);
+      assert.equal(band.children[3].props.barStyle, direction === 'sage' ? 'dark-content' : 'light-content');
+      const heading = band.children[4].children[0].children[1];
       assert.equal(heading.props.accessibilityRole, 'header');
       assert.equal(heading.props.accessibilityLabel, 'Home');
       assert.equal(heading.children[0].type, 'WordmarkImage');
