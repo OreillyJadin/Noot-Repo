@@ -30,7 +30,7 @@ export function GeckoWatermark({ centered = false, tintColor, variant, overlap =
           style={{
             position: 'absolute',
             right: 16 - HOME_SIZE * ART_PAD_RIGHT,
-            bottom: Math.max(overlap - 6, 8) - HOME_SIZE * ART_PAD_BOTTOM,
+            bottom: Math.max(overlap - 12, 2) - HOME_SIZE * ART_PAD_BOTTOM,
             opacity: 0.1,
             tintColor,
           }}

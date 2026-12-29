@@ -58,6 +58,7 @@ function renderBody(platform: string, theme = resolveTheme('sage')) {
   const react = {
     createElement: (type: string, props: Element['props'], ...children: Element['children']) => ({ type, props, children }),
     forwardRef: (component: unknown) => component,
+    isValidElement: () => false,
     useCallback: (callback: unknown) => callback,
     useRef: (initial: unknown) => refs[cursor++] ?? (refs[cursor - 1] = { current: initial }),
     useState: (initial: unknown) => {

@@ -66,22 +66,24 @@ export function NavTop({ title, onBack, trailing }: NavTopProps) {
   );
 }
 
-const BAND_FADE = 32;
+const BAND_PADDING_BOTTOM = 38;
+const BODY_BAND_FADE_HEIGHT = 128;
 
-/** The band's bottom edge, fading into the page. The id is unique per header: SVG ids are document-wide on web. */
-function BandFade({ height }: { height: number }) {
+function BodyBandFade() {
   const t = useTheme();
   const id = React.useId();
   return (
-    <Svg pointerEvents="none" width="100%" height={height} style={styles.bandFade}>
-      <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={t.band} />
-          <Stop offset="1" stopColor={t.bg} />
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    <View pointerEvents="none" style={styles.bodyBandFade}>
+      <Svg width="100%" height={BODY_BAND_FADE_HEIGHT}>
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={t.band} />
+            <Stop offset="1" stopColor={t.bg} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
   );
 }
 
@@ -104,16 +106,14 @@ export function BandHeader({ title, subtitle, trailing, children, overlap, water
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const large = useLargeText();
-  const fadeHeight = BAND_FADE + (overlap ?? 0);
   return (
-    <View style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: fadeHeight }]}>
+    <View style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: BAND_PADDING_BOTTOM + (overlap ?? 0) }]}>
       <View pointerEvents="none" style={[styles.bandOverscroll, { backgroundColor: t.band }]} />
-      <BandFade height={fadeHeight} />
       {watermark ? <GeckoWatermark tintColor={t.onBand} variant={watermark === 'home' ? 'home' : undefined} overlap={overlap} /> : null}
       <StatusBar barStyle={t.bandStatusDark ? 'light-content' : 'dark-content'} />
       <View style={[styles.bandTitleRow, large && styles.bandTitleRowLarge]}>
         <View style={styles.bandTitleText}>
-          {subtitle ? <Text style={[styles.bandSubtitle, { color: t.onBand }]}>{subtitle}</Text> : null}
+          {subtitle ? <Text style={[styles.bandSubtitle, wordmark && styles.bandWordmarkSubtitle, { color: t.onBand }]}>{subtitle}</Text> : null}
           {wordmark ? (
             <View accessible accessibilityRole="header" accessibilityLabel={title}>
               <WordmarkImage size={33} color={t.bandWordmark} />
@@ -157,6 +157,7 @@ export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
 ) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const bandHeader = React.isValidElement(header) && header.type === BandHeader;
   const tint = refreshTint ?? t.accent;
   const showPullIndicator = Platform.OS === 'ios' && !!onRefresh;
   const [progress, setProgress] = React.useState(0);
@@ -214,7 +215,12 @@ export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
         keyboardDismissMode="on-drag"
         bottomOffset={24}
       >
-        {header ? <View style={{ marginHorizontal: -pad, marginTop: -4 }}>{header}</View> : null}
+        {header ? (
+          <View style={{ marginHorizontal: -pad, marginTop: -4 }}>
+            {header}
+            {bandHeader ? <BodyBandFade /> : null}
+          </View>
+        ) : null}
         {children}
       </KeyboardAwareScrollView>
       {header ? (
@@ -285,18 +291,19 @@ const styles = StyleSheet.create({
   navTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
   bodyRoot: { flex: 1, position: 'relative' },
   bodyScroll: { flex: 1 },
+  bodyBandFade: { position: 'absolute', left: 0, right: 0, top: '100%' },
   adaptiveRow: { flexDirection: 'row' },
   adaptiveStacked: { flexDirection: 'column', alignItems: 'stretch' },
   adaptiveCell: { flexDirection: 'row' },
   bandHeader: { position: 'relative', paddingHorizontal: 20 },
   bandOverscroll: { position: 'absolute', left: 0, right: 0, top: -1000, height: 1000 },
-  bandFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   bandTitleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   bandTitleRowLarge: { flexDirection: 'column', alignItems: 'stretch' },
   bandTitleText: { flex: 1, minWidth: 0 },
   bandTitle: { fontSize: 34, lineHeight: 41, letterSpacing: -0.6 },
   bandTitleAutoLine: { lineHeight: undefined },
   bandSubtitle: { fontSize: 13, fontWeight: '400', marginBottom: 2 },
+  bandWordmarkSubtitle: { marginBottom: 6 },
   bandChildren: { marginTop: 12 },
   actionBar: { paddingHorizontal: 20, paddingTop: 12, borderTopWidth: 1, flexDirection: 'row', gap: 10, alignItems: 'center' },
 });
