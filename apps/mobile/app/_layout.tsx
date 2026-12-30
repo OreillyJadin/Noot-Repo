@@ -83,7 +83,7 @@ function ThemedApp() {
             <Stack.Screen name="saved" options={{ animation: 'none', gestureEnabled: false }} />
             <Stack.Screen name="profile" options={{ animation: 'none', gestureEnabled: false }} />
             <Stack.Screen name="tutor_home" options={{ animation: 'none', gestureEnabled: false }} />
-            <Stack.Screen name="tutor_calendar" options={{ animation: 'none', gestureEnabled: false }} />
+            <Stack.Screen name="tutor_calendar" options={{ animation: 'none' }} />
             <Stack.Screen name="tutor_sessions" options={{ animation: 'none', gestureEnabled: false }} />
             <Stack.Screen name="tutor_profile" options={{ animation: 'none', gestureEnabled: false }} />
             <Stack.Screen name="ambassador_home" options={{ animation: 'none', gestureEnabled: false }} />
