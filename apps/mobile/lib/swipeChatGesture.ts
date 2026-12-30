@@ -9,13 +9,11 @@ export function computeSwipeOffset(startOffset: number, dx: number, actionWidth:
 export function resolveSwipeEnd(
   offset: number,
   vx: number,
-  _isOpen: boolean,
   actionWidth: number,
   rowWidth: number,
 ): 'clear' | 'open' | 'closed' {
   if (vx >= 0.25) return 'closed';
-  if (offset <= -Math.max(actionWidth * 2, rowWidth * 0.52) ||
-      (offset <= -actionWidth * 1.4 && vx <= -0.6)) return 'clear';
+  if (rowWidth > actionWidth && offset <= -Math.max(actionWidth, rowWidth * 0.72)) return 'clear';
   if ((vx <= -0.25 && offset <= -16) || offset <= -actionWidth * 0.45) return 'open';
   return 'closed';
 }

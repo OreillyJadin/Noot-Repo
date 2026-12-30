@@ -1659,12 +1659,12 @@ export const api = {
       .from('bookings')
       .select('status, scheduled_at, duration_minutes')
       .eq('student_id', uid)
-      .in('status', ['pending', 'confirmed', 'completed']);
+      .in('status', ['confirmed', 'completed']);
     if (error) throw error;
     const rows = data ?? [];
     const completed = rows.filter((r) => r.status === 'completed');
     const upcoming = rows.filter((r) =>
-      (r.status === 'pending' || r.status === 'confirmed') &&
+      r.status === 'confirmed' &&
       Date.parse(r.scheduled_at) > nowMs,
     );
     const hoursLearned = completed.reduce((s, r) => s + num(r.duration_minutes) / 60, 0);

@@ -60,6 +60,13 @@ test('checkout selects SetupIntent PaymentSheet mode and confirms the same setup
   assert.match(source('../app/sessions.tsx'), /PaymentUpdateBanner booking=\{b\}/);
 });
 
+test('session extension PaymentSheet enables Apple Pay for the extension hold', () => {
+  const extension = source('../lib/LiveSessionActions.tsx');
+  assert.match(extension, /if \(!hold\.authorized && hold\.clientSecret\) \{\s*const \{ error: initError \} = await initPaymentSheet\(\{[\s\S]*?paymentIntentClientSecret: hold\.clientSecret,[\s\S]*?applePay: \{\s*merchantCountryCode: 'US',\s*cartItems: applePayCartItems\(\{[\s\S]*?chargeCents: hold\.amountCents/);
+  assert.match(extension, /if \(initError\) throw new Error\(initError\.message\)/);
+  assert.match(extension, /paymentError\?\.code === 'Canceled'[\s\S]*?'abandon'/);
+});
+
 test('core maps all deferred payment state and exposes repair actions', () => {
   const api = source('../../../packages/core/src/api/index.ts');
   for (const [model, column] of [

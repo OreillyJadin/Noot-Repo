@@ -51,8 +51,8 @@ export async function readPostAuthRoute({ provenPassword = false, requireActiveA
  * Read the signed-in account and navigate. One that has created its password lands on its
  * role's home; a new one starts onboarding at /verified. If the account can't be read (after
  * retries) it navigates NOWHERE and returns ok: false — a failed request must never put an
- * existing user back into onboarding (ERR-001). Uses router.replace so auth screens don't
- * linger in the back stack.
+ * existing user back into onboarding (ERR-001). Collapse the stack before replacing its
+ * root so neither the landing screen nor auth screens remain in the back stack.
  */
 export async function routeAfterAuth(
   router: ImperativeRouter,
@@ -66,6 +66,7 @@ export async function routeAfterAuth(
   void claimPendingInvite();
   const route = await readPostAuthRoute({ provenPassword });
   if (route.kind === 'unavailable') return { ok: false, role: 'student', onboarding: false };
+  if (router.canDismiss()) router.dismissAll();
   if (route.kind === 'home') {
     setRole(route.role);
     const tutorId = takeSharedTutor();

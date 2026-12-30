@@ -5,6 +5,8 @@ import { computeSwipeOffset, resolveSwipeEnd, shouldCaptureHorizontalSwipe } fro
 
 const screen = readFileSync(new URL('../app/chats.tsx', import.meta.url), 'utf8');
 const row = readFileSync(new URL('../lib/SwipeableChatRow.tsx', import.meta.url), 'utf8');
+const layout = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
+const postAuth = readFileSync(new URL('../lib/postAuth.ts', import.meta.url), 'utf8');
 
 test('each chat row can open or clear its own conversation', () => {
   assert.match(screen, /rows\.map\(\(c\)[\s\S]*?<SwipeableChatRow\s+key=\{c\.id\}\s+onPress=\{\(\) => void open\(c\)\}\s+onClear=\{\(\) => void clear\(c\)\}/);
@@ -55,26 +57,38 @@ test('the row follows the finger from its live position and clamps at both edges
 });
 
 test('slow drags snap according to distance and a short left flick opens', () => {
-  assert.equal(resolveSwipeEnd(-20, 0, false, 84, 350), 'closed');
-  assert.equal(resolveSwipeEnd(-40, 0, false, 84, 350), 'open');
-  assert.equal(resolveSwipeEnd(-16, -0.25, false, 84, 350), 'open');
-  assert.equal(resolveSwipeEnd(-15, -0.7, false, 84, 350), 'closed');
-  assert.equal(resolveSwipeEnd(-84, 0, true, 84, 350), 'open');
-  assert.equal(resolveSwipeEnd(-20, 0, true, 84, 350), 'closed');
-  assert.equal(resolveSwipeEnd(-62, 0.25, true, 84, 350), 'closed');
+  assert.equal(resolveSwipeEnd(-20, 0, 84, 350), 'closed');
+  assert.equal(resolveSwipeEnd(-40, 0, 84, 350), 'open');
+  assert.equal(resolveSwipeEnd(-16, -0.25, 84, 350), 'open');
+  assert.equal(resolveSwipeEnd(-15, -0.7, 84, 350), 'closed');
+  assert.equal(resolveSwipeEnd(-84, 0, 84, 350), 'open');
+  assert.equal(resolveSwipeEnd(-20, 0, 84, 350), 'closed');
+  assert.equal(resolveSwipeEnd(-62, 0.25, 84, 350), 'closed');
 });
 
-test('only a full swipe or a deep, fast flick clears the chat', () => {
-  assert.equal(resolveSwipeEnd(-182, 0, false, 84, 350), 'clear');
-  assert.equal(resolveSwipeEnd(-181, 0, false, 84, 350), 'open');
-  assert.equal(resolveSwipeEnd(-168, 0, false, 84, 250), 'clear');
-  assert.equal(resolveSwipeEnd(-120, -0.6, false, 84, 350), 'clear');
-  assert.equal(resolveSwipeEnd(-120, -0.59, false, 84, 350), 'open');
-  assert.equal(resolveSwipeEnd(-117, -0.8, false, 84, 350), 'open');
+test('first pulls and short fast flicks reveal Clear; only a full swipe clears', () => {
+  assert.equal(resolveSwipeEnd(-252, 0, 84, 350), 'clear');
+  assert.equal(resolveSwipeEnd(-251, 0, 84, 350), 'open');
+  assert.equal(resolveSwipeEnd(-180, 0, 84, 250), 'clear');
+  assert.equal(resolveSwipeEnd(-120, -0.6, 84, 350), 'open');
+  assert.equal(resolveSwipeEnd(-120, -0.59, 84, 350), 'open');
+  assert.equal(resolveSwipeEnd(-117, -0.8, 84, 350), 'open');
+  assert.equal(resolveSwipeEnd(-84, -0.8, 84, 0), 'open');
 });
 
 test('a rightward flick cancels even beyond the full-swipe clear threshold', () => {
-  assert.equal(resolveSwipeEnd(-220, 0.25, false, 84, 350), 'closed');
-  assert.equal(resolveSwipeEnd(-220, 0.25, true, 84, 350), 'closed');
-  assert.equal(resolveSwipeEnd(-220, 0.24, false, 84, 350), 'clear');
+  assert.equal(resolveSwipeEnd(-290, 0.25, 84, 350), 'closed');
+  assert.equal(resolveSwipeEnd(-290, 0.24, 84, 350), 'clear');
+});
+
+test('the open row closes to the right without scrolling the page or popping the stack', () => {
+  assert.equal(shouldCaptureHorizontalSwipe(60, 15, true), true);
+  assert.equal(resolveSwipeEnd(computeSwipeOffset(-84, 60, 84, 350), 0, 84, 350), 'closed');
+  assert.match(screen, /directionalLockEnabled\s+scrollEnabled=\{swipingRowId === null\}/);
+  assert.match(screen, /if \(activeSwipeRow\.current === null\) setOpenRowId\(null\)/);
+  assert.match(layout, /<Stack.Screen name="chats" options=\{\{ animation: 'none', gestureEnabled: false \}\}/);
+});
+
+test('the common post-auth route clears the auth stack only after a successful lookup', () => {
+  assert.match(postAuth, /if \(route\.kind === 'unavailable'\) return [^\n]+\n  if \(router\.canDismiss\(\)\) router\.dismissAll\(\);[\s\S]*?router\.replace\(route\.route\);/);
 });

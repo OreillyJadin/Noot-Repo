@@ -67,7 +67,7 @@ function createSwipe() {
     translateX.setValue(offset);
     if (!gesture.end) return;
 
-    const end = resolveSwipeEnd(offset, gesture.vx, open, ACTION_WIDTH, rowWidth);
+    const end = resolveSwipeEnd(offset, gesture.vx, ACTION_WIDTH, rowWidth);
     drag = null;
     callbacks?.onSwipeStateChange(false);
     if (end !== 'clear') {

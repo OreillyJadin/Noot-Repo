@@ -79,6 +79,7 @@ export default function Chats() {
   const [opening, setOpening] = useState<string | null>(null);
   const [openRowId, setOpenRowId] = useState<string | null>(null);
   const [swipingRowId, setSwipingRowId] = useState<string | null>(null);
+  const activeSwipeRow = useRef<string | null>(null);
   const [clearRevision, setClearRevision] = useState(0);
   const listRevision = useRef(0);
   const clearing = useRef(new Set<string>());
@@ -173,8 +174,9 @@ export default function Chats() {
         refreshTint={t.onBand}
         pad={20}
         header={<BandHeader title="Chats" />}
+        directionalLockEnabled
         scrollEnabled={swipingRowId === null}
-        onScroll={() => { if (swipingRowId === null) setOpenRowId(null); }}
+        onScroll={() => { if (activeSwipeRow.current === null) setOpenRowId(null); }}
       >
         {loading ? (
           <View style={{ gap: 10 }}>
@@ -219,7 +221,9 @@ export default function Chats() {
                   isOpen={openRowId === c.id}
                   onOpenChange={(open) => setOpenRowId((id) => open ? c.id : id === c.id ? null : id)}
                   onSwipeStateChange={(swiping) => {
-                    setSwipingRowId((id) => swiping ? c.id : id === c.id ? null : id);
+                    const id = activeSwipeRow.current;
+                    activeSwipeRow.current = swiping ? c.id : id === c.id ? null : id;
+                    setSwipingRowId(activeSwipeRow.current);
                     if (swiping) setOpenRowId((id) => id === c.id ? id : null);
                   }}
                   accessibilityLabel={`${name}, ${mine ? 'You: ' : ''}${preview}${badgeLabel ? `, ${badgeLabel}` : ''}, ${time}`}
