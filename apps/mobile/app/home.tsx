@@ -255,7 +255,6 @@ export default function Home() {
         header={
           <BandHeader
             wordmark
-            watermark="home"
             title="Home"
             subtitle={formatCampusDate(now, { weekday: 'long', month: 'long', day: 'numeric' })}
             overlap={multiRole ? undefined : 56}

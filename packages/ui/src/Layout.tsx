@@ -6,7 +6,6 @@ import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useTheme } from './ThemeProvider';
-import { GeckoWatermark } from './GeckoWatermark';
 import { WordmarkImage } from './Brand';
 import { Ic } from './Icon';
 import { PullToRefreshIndicator } from './PullToRefreshIndicator';
@@ -67,18 +66,40 @@ export function NavTop({ title, onBack, trailing }: NavTopProps) {
 }
 
 const BAND_PADDING_BOTTOM = 38;
-const BODY_BAND_FADE_HEIGHT = 128;
+const BAND_FADE_BODY_DEPTH = 64;
 
-function BodyBandFade() {
+function BandGradient({ top, headerDepth }: { top: number; headerDepth: number }) {
   const t = useTheme();
-  const id = React.useId();
+  const id = `band-${React.useId().replace(/[^\w-]/g, '')}`;
+  const height = headerDepth + BAND_FADE_BODY_DEPTH;
+  const seam = headerDepth / height;
+  const headerBlend = 0.4;
+  const slope = Math.min(headerBlend / seam, (1 - headerBlend) / (1 - seam));
+  const from = Number.parseInt(t.band.slice(1), 16);
+  const to = Number.parseInt(t.bg.slice(1), 16);
+  const colorAt = (blend: number) => {
+    const rgb = [16, 8, 0].map((shift) => {
+      const start = (from >> shift) & 255;
+      const end = (to >> shift) & 255;
+      return Math.round(start + (end - start) * blend).toString(16).padStart(2, '0');
+    });
+    return `#${rgb.join('')}`;
+  };
+  const stops = Array.from({ length: 17 }, (_, i) => {
+    const after = i > 8;
+    const u = after ? (i - 8) / 8 : i / 8;
+    const span = after ? 1 - seam : seam;
+    const ease = u * u * (3 - 2 * u);
+    const tangent = after ? u * (1 - u) ** 2 : -u * u * (1 - u);
+    const blend = (after ? headerBlend + (1 - headerBlend) * ease : headerBlend * ease) + slope * span * tangent;
+    return <Stop key={i} offset={(after ? seam : 0) + span * u} stopColor={colorAt(blend)} />;
+  });
   return (
-    <View pointerEvents="none" style={styles.bodyBandFade}>
-      <Svg width="100%" height={BODY_BAND_FADE_HEIGHT}>
+    <View pointerEvents="none" style={[styles.bandGradient, { top }]}>
+      <Svg width="100%" height={height}>
         <Defs>
           <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={t.band} />
-            <Stop offset="1" stopColor={t.bg} />
+            {stops}
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
@@ -88,8 +109,6 @@ function BodyBandFade() {
 }
 
 export interface BandHeaderProps {
-  /** 'home' is the whole gecko, top-right, sitting above any overlapping content. */
-  watermark?: boolean | 'home';
   wordmark?: boolean;
   title: string;
   /** Small line above the title, e.g. the date. */
@@ -102,16 +121,24 @@ export interface BandHeaderProps {
   overlap?: number;
 }
 
-export function BandHeader({ title, subtitle, trailing, children, overlap, watermark = false, wordmark = false }: BandHeaderProps) {
+export function BandHeader({ title, subtitle, trailing, children, overlap, wordmark = false }: BandHeaderProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const large = useLargeText();
+  const [titleBottom, setTitleBottom] = React.useState(0);
+  const [height, setHeight] = React.useState(0);
   return (
-    <View style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: BAND_PADDING_BOTTOM + (overlap ?? 0) }]}>
+    <View
+      onLayout={({ nativeEvent: { layout } }) => setHeight(layout.height)}
+      style={[styles.bandHeader, { backgroundColor: t.band, paddingTop: insets.top + 8, paddingBottom: BAND_PADDING_BOTTOM + (overlap ?? 0) }]}
+    >
       <View pointerEvents="none" style={[styles.bandOverscroll, { backgroundColor: t.band }]} />
-      {watermark ? <GeckoWatermark tintColor={t.onBand} variant={watermark === 'home' ? 'home' : undefined} overlap={overlap} /> : null}
+      {titleBottom > 0 && height > titleBottom ? <BandGradient top={titleBottom} headerDepth={height - titleBottom} /> : null}
       <StatusBar barStyle={t.bandStatusDark ? 'light-content' : 'dark-content'} />
-      <View style={[styles.bandTitleRow, large && styles.bandTitleRowLarge]}>
+      <View
+        onLayout={({ nativeEvent: { layout } }) => setTitleBottom(layout.y + layout.height)}
+        style={[styles.bandTitleRow, large && styles.bandTitleRowLarge]}
+      >
         <View style={styles.bandTitleText}>
           {subtitle ? <Text style={[styles.bandSubtitle, wordmark && styles.bandWordmarkSubtitle, { color: t.onBand }]}>{subtitle}</Text> : null}
           {wordmark ? (
@@ -144,6 +171,7 @@ export interface BodyProps {
   /** Enables pull-to-refresh. The spinner shows until the returned promise settles. */
   onRefresh?: () => Promise<unknown> | void;
   scrollEnabled?: React.ComponentProps<typeof ScrollView>['scrollEnabled'];
+  directionalLockEnabled?: React.ComponentProps<typeof ScrollView>['directionalLockEnabled'];
   onScroll?: React.ComponentProps<typeof ScrollView>['onScroll'];
 }
 
@@ -152,12 +180,11 @@ export interface BodyProps {
 // KeyboardAwareScrollView keeps the focused field, and the caret of a growing multiline
 // field, above the keyboard on iOS and Android.
 export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
-  { children, pad = 20, contentStyle, header, refreshTint, onRefresh, scrollEnabled, onScroll },
+  { children, pad = 20, contentStyle, header, refreshTint, onRefresh, scrollEnabled, directionalLockEnabled, onScroll },
   ref,
 ) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const bandHeader = React.isValidElement(header) && header.type === BandHeader;
   const tint = refreshTint ?? t.accent;
   const showPullIndicator = Platform.OS === 'ios' && !!onRefresh;
   const [progress, setProgress] = React.useState(0);
@@ -204,6 +231,7 @@ export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
         }
         style={styles.bodyScroll}
         scrollEnabled={scrollEnabled}
+        directionalLockEnabled={directionalLockEnabled}
         onScroll={showPullIndicator ? handleScroll : onScroll}
         onScrollBeginDrag={showPullIndicator ? () => { didRefreshThisDrag.current = false; } : undefined}
         scrollEventThrottle={onRefresh || onScroll ? 16 : undefined}
@@ -218,7 +246,6 @@ export const Body = React.forwardRef<ScrollView, BodyProps>(function Body(
         {header ? (
           <View style={{ marginHorizontal: -pad, marginTop: -4 }}>
             {header}
-            {bandHeader ? <BodyBandFade /> : null}
           </View>
         ) : null}
         {children}
@@ -291,11 +318,11 @@ const styles = StyleSheet.create({
   navTitle: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '600' },
   bodyRoot: { flex: 1, position: 'relative' },
   bodyScroll: { flex: 1 },
-  bodyBandFade: { position: 'absolute', left: 0, right: 0, top: '100%' },
   adaptiveRow: { flexDirection: 'row' },
   adaptiveStacked: { flexDirection: 'column', alignItems: 'stretch' },
   adaptiveCell: { flexDirection: 'row' },
   bandHeader: { position: 'relative', paddingHorizontal: 20 },
+  bandGradient: { position: 'absolute', left: 0, right: 0 },
   bandOverscroll: { position: 'absolute', left: 0, right: 0, top: -1000, height: 1000 },
   bandTitleRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
   bandTitleRowLarge: { flexDirection: 'column', alignItems: 'stretch' },

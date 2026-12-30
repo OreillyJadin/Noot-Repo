@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useStripe } from '@stripe/stripe-react-native';
 import { api, sessionCountdown, type Booking } from '@noot/core';
 import { Button, useTheme } from '@noot/ui';
+import { applePayCartItems } from './applePaySummary';
 
 type Options = Awaited<ReturnType<typeof api.bookings.extensionOptions>>;
 
@@ -86,6 +87,16 @@ export function LiveSessionActions({
       const { error: initError } = await initPaymentSheet({
         merchantDisplayName: 'Noot',
         paymentIntentClientSecret: hold.clientSecret,
+        applePay: {
+          merchantCountryCode: 'US',
+          cartItems: applePayCartItems({
+            sessionLabel: `${minutes} minutes of extra time`,
+            amountCents: hold.amountCents,
+            studentFeeCents: 0,
+            creditCents: 0,
+            chargeCents: hold.amountCents,
+          }),
+        },
         returnURL: 'noot://stripe-redirect',
       });
       if (initError) throw new Error(initError.message);

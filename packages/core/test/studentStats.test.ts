@@ -7,7 +7,7 @@ test('student stats ignore live and ended-but-unsettled sessions until they are 
   const start = Date.parse('2026-12-27T23:00:00Z');
   let now = start - 1;
   const booking = { status: 'confirmed', scheduled_at: new Date(start).toISOString(), duration_minutes: 90 };
-  let rows = [booking];
+  let rows = [booking, { ...booking, status: 'pending' }];
   let fail = false;
   const sb = initSupabase({ url: 'http://127.0.0.1:54321', anonKey: 'local-anon-key' });
   t.mock.method(sb.auth, 'getSession', async () => ({
@@ -19,6 +19,7 @@ test('student stats ignore live and ended-but-unsettled sessions until they are 
     const url = new URL(input);
     assert.equal(url.pathname, '/rest/v1/bookings');
     assert.equal(url.searchParams.get('student_id'), 'eq.student-id');
+    assert.equal(url.searchParams.get('status'), 'in.(confirmed,completed)');
     return fail ? Response.json({ message: 'Bookings unavailable' }, { status: 400 }) : Response.json(rows);
   });
 

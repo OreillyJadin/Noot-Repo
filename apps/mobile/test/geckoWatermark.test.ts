@@ -12,7 +12,8 @@ const native = {
   StyleSheet: { create: (styles: unknown) => styles, absoluteFill: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 } },
 };
 
-function load(file: string, theme = resolveTheme()): Record<string, any> {
+function load(file: string, theme = resolveTheme(), bandLayout?: number[]): Record<string, any> {
+  let stateIndex = 0;
   const source = readFileSync(new URL(`../../../packages/ui/src/${file}.tsx`, import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, esModuleInterop: true },
@@ -26,7 +27,11 @@ function load(file: string, theme = resolveTheme()): Record<string, any> {
         forwardRef: (component: unknown) => component,
         isValidElement: (value: unknown) => value !== null && typeof value === 'object' && 'type' in value,
         useId: () => 'fade-id',
-        useState: (value: unknown) => [value, () => {}],
+        useState: (value: unknown) => {
+          if (value !== 0 || !bandLayout) return [value, () => {}];
+          const i = stateIndex++ % 2;
+          return [bandLayout[i] ?? value, (next: number) => { bandLayout[i] = next; }];
+        },
         useRef: (value: unknown) => ({ current: value }),
         useCallback: (callback: unknown) => callback,
       };
@@ -72,59 +77,62 @@ test('watermark is an isolated, clipped, decorative 6% layer with no layout or t
   }
 });
 
-test('band watermark is controlled only by its opt-in prop, preserving content and layout', () => {
-    for (const watermark of [undefined, false, true]) {
-      const band = BandHeader({ title: 'Home', children: 'Search', watermark });
-      const marks = band.children.filter((child: any) => child?.type === 'GeckoWatermark');
-      assert.equal(marks.length, watermark ? 1 : 0);
-      if (watermark) assert.equal(marks[0].props.tintColor, '#202621');
-      if (watermark) assert.equal(marks[0].props.variant, undefined);
-      assert.equal(band.children.at(-1).children[0], 'Search');
-      assert.equal(Object.assign({}, ...band.props.style).overflow, undefined);
-    }
-});
-
-test('a solid band is followed by a full-bleed body fade behind the content in all four modes', () => {
+test('the full-width gradient crosses the header bottom at 40% in all four modes', () => {
   for (const direction of ['sage', 'crimson'] as const) {
     for (const dark of [false, true]) {
       const theme = resolveTheme(direction, dark);
-      const { BandHeader, Body } = load('Layout', theme);
-      for (const overlap of [undefined, 56]) {
-        const band = BandHeader({ title: 'Home', overlap });
-        const headerStyle = Object.assign({}, ...band.props.style);
+      for (const overlap of [0, 56]) {
+        const state: number[] = [];
+        const { BandHeader, Body } = load('Layout', theme, state);
+        const titleBottom = 73;
+        const headerDepth = 38 + overlap;
+        const props = { title: 'Home', children: 'Search', overlap };
+        const initial = BandHeader(props);
+        const headerStyle = Object.assign({}, ...initial.props.style);
         assert.equal(headerStyle.backgroundColor, theme.band);
-        assert.equal(headerStyle.paddingBottom, 38 + (overlap ?? 0));
-        assert.equal(band.children.length, 5);
-        assert.equal(band.children[1], null);
+        assert.equal(headerStyle.paddingBottom, headerDepth);
+        assert.equal(initial.children[0].props.style[1].backgroundColor, theme.band);
+        assert.equal(initial.children[1], null);
+        assert.equal(initial.children.at(-1).children[0], 'Search');
+        initial.props.onLayout({ nativeEvent: { layout: { height: titleBottom + headerDepth } } });
+        initial.children[3].props.onLayout({ nativeEvent: { layout: { y: 32, height: 41 } } });
 
-        const header = createElement(BandHeader, { title: 'Home', overlap });
-        const content = createElement('Card', { style: { marginTop: -(overlap ?? 0) } });
+        const band = BandHeader(props);
+        const layer = band.children[1].type(band.children[1].props);
+        assert.equal(layer.props.pointerEvents, 'none');
+        assert.deepEqual(Object.assign({}, ...layer.props.style), { position: 'absolute', top: titleBottom, left: 0, right: 0 });
+        const svg = layer.children[0];
+        assert.equal(svg.props.width, '100%');
+        assert.equal(svg.props.height, headerDepth + 64);
+        const [defs, rect] = svg.children;
+        const gradient = defs.children[0];
+        const stops = gradient.children[0];
+        const mixedAtBottom = theme.band.replace(/[0-9a-f]{2}/gi, (channel, i) => {
+          const start = parseInt(channel, 16);
+          const end = parseInt(theme.bg.slice(i, i + 2), 16);
+          return Math.round(start + (end - start) * 0.4).toString(16).padStart(2, '0');
+        });
+        assert.equal(stops[0].props.stopColor, theme.band.toLowerCase());
+        assert.equal(stops[8].props.offset, headerDepth / svg.props.height);
+        assert.equal(stops[8].props.stopColor, mixedAtBottom);
+        assert.equal(stops.at(-1).props.offset, 1);
+        assert.equal(stops.at(-1).props.stopColor, theme.bg.toLowerCase());
+        assert.equal(rect.props.fill, `url(#${gradient.props.id})`);
+
+        const header = createElement(BandHeader, props);
+        const content = createElement('Card', { style: { marginTop: -overlap } });
         const body = Body({ header, pad: 24, children: content });
         const [headerRow, firstContent] = body.children[0].children;
         assert.equal(firstContent, content);
         assert.equal(headerRow.props.style.marginHorizontal, -24);
-        assert.equal(headerRow.children[0], header);
-        const fade = headerRow.children[1].type();
-        assert.equal(fade.props.pointerEvents, 'none');
-        assert.equal(fade.props.style.position, 'absolute');
-        assert.equal(fade.props.style.top, '100%');
-        assert.equal(fade.props.style.left, 0);
-        assert.equal(fade.props.style.right, 0);
-        const svg = fade.children[0];
-        assert.equal(svg.type, 'Svg');
-        assert.equal(svg.props.width, '100%');
-        assert.equal(svg.props.height, 128);
-        const [defs, rect] = svg.children;
-        const gradient = defs.children[0];
-        assert.deepEqual([gradient.props.x1, gradient.props.y1, gradient.props.x2, gradient.props.y2], ['0', '0', '0', '1']);
-        assert.deepEqual(gradient.children.map((stop: any) => [stop.props.offset, stop.props.stopColor]), [['0', theme.band], ['1', theme.bg]]);
-        assert.equal(rect.props.fill, `url(#${gradient.props.id})`);
+        assert.deepEqual(headerRow.children, [header]);
+        assert.equal(body.children[1].props.style.backgroundColor, theme.band);
       }
     }
   }
 });
 
-test('the body fade is absent with no header or an ordinary search header', () => {
+test('Body does not add a fade with no header or an ordinary search header', () => {
   const { Body } = load('Layout');
   const content = createElement('Card', {});
   const search = createElement('View', {});
@@ -132,28 +140,8 @@ test('the body fade is absent with no header or an ordinary search header', () =
   assert.equal(emptyRow, null);
   assert.equal(emptyBody, content);
   const [searchRow, searchBody] = Body({ header: search, children: content }).children[0].children;
-  assert.equal(searchRow.children[0], search);
-  assert.equal(searchRow.children[1], null);
+  assert.deepEqual(searchRow.children, [search]);
   assert.equal(searchBody, content);
-});
-
-test('Home gecko sits lower at 10%, remains in bounds, and clears the overlapping card', () => {
-  for (const overlap of [undefined, 56]) {
-    const band = BandHeader({ title: 'Home', watermark: 'home', overlap });
-    const mark = band.children.find((child: any) => child?.type === 'GeckoWatermark');
-    assert.equal(mark.props.variant, 'home');
-    assert.equal(mark.props.overlap, overlap);
-    const gecko = GeckoWatermark(mark.props).children[0];
-    assert.equal(gecko.type, 'GeckoMark');
-    const { size, style } = gecko.props;
-    assert.equal(style.opacity, 0.1);
-    assert.equal(style.position, 'absolute');
-    assert.equal(style.tintColor, '#202621');
-    // The art is inset 19.5% from the right and 26.4% from the bottom of the square asset.
-    assert.ok(style.right + size * 0.195 >= 0, 'lizard is not cut off on the right');
-    assert.ok(style.bottom + size * 0.264 >= (overlap ? overlap - 14 : 0), 'lizard is not under the card');
-    assert.equal(style.bottom + size * 0.264, overlap ? 44 : 2);
-  }
 });
 
 test('empty-state watermark preserves minimal content and optional actions', () => {

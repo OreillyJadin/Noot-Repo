@@ -133,16 +133,18 @@ try {
   assert((await auth.signInWithPassword(student.email, DEV_PASSWORD)).ok, 'student signs in through core');
   const future = upcoming.find((booking) => booking.status === 'confirmed');
   assert.ok(future);
-  const studentTotals = { upcomingCount: 2, sessionsCompleted: 2, hoursLearned: 2 };
+  const studentUpcoming = await api.listUpcoming('student');
+  assert.deepEqual(studentUpcoming.map((b) => b.status).sort(), ['confirmed', 'pending']);
+  const studentTotals = { upcomingCount: 1, sessionsCompleted: 2, hoursLearned: 2 };
   assert.deepEqual(await api.studentStats(), studentTotals);
   for (const agoMinutes of [15, 90]) {
     await service.from('bookings').update({ scheduled_at: new Date(now - agoMinutes * 60_000).toISOString() })
       .eq('id', future.id).throwOnError();
-    assert.deepEqual(await api.studentStats(), { ...studentTotals, upcomingCount: 1 });
+    assert.deepEqual(await api.studentStats(), { ...studentTotals, upcomingCount: 0 });
   }
   await service.from('bookings').update({ status: 'completed' }).eq('id', future.id).throwOnError();
-  assert.deepEqual(await api.studentStats(), { upcomingCount: 1, sessionsCompleted: 3, hoursLearned: 3 });
-  console.log('PASS student stats drop live sessions from upcoming and count hours only after completion');
+  assert.deepEqual(await api.studentStats(), { upcomingCount: 0, sessionsCompleted: 3, hoursLearned: 3 });
+  console.log('PASS student stats exclude pending and live sessions from upcoming and count hours only after completion');
 } finally {
   await auth.signOut();
   if (bookings.length) {
