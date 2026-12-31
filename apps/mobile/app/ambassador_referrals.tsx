@@ -25,7 +25,7 @@ export default function AmbassadorReferrals() {
         header={
           <BandHeader title="Refer & earn">
             <Text style={[styles.subtitle, { color: t.onBand }]}>
-              $5 in Noot credit for every friend who completes a session, plus bonuses as you hit your goals.
+              Earn $5 in Noot credit when a friend completes a paid session of at least $20 and 60 minutes, plus bonuses as you hit your goals.
             </Text>
           </BandHeader>
         }

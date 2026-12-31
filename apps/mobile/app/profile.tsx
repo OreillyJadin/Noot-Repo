@@ -228,7 +228,7 @@ export default function Profile() {
         {(showsReferCard(role) || tutorStatus !== 'approved' || !isAmbassador) ? (
           <ListSection label="Earn with noot">
             {showsReferCard(role) ? (
-              <ListRow size="regular" icon={large ? undefined : 'gift'} title={isAmbassador ? 'Refer & earn' : 'Refer a friend'} subtitle={isAmbassador ? "$5 per friend's first session, plus goal bonuses" : '$5 credit when they finish a session'} onPress={openReferrals} />
+              <ListRow size="regular" icon={large ? undefined : 'gift'} title={isAmbassador ? 'Refer & earn' : 'Refer a friend'} subtitle={isAmbassador ? '$5 per qualifying invite, plus goal bonuses' : '$5 credit per qualifying invite'} onPress={openReferrals} />
             ) : null}
             {tutorStatus !== 'approved' ? (
               <ListRow

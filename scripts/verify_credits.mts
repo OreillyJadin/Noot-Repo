@@ -5,7 +5,7 @@
 //   • invite codes: one per user, never client-chosen; claimed by the new account after it
 //     signs in, only an older account's code, never from the sign-up request's metadata
 //   • the ledger: no client writes, no reading anyone else's rows
-//   • earning: $5 to the inviter when the invitee completes a session, once
+//   • earning: $5 to the inviter after the invitee's first session of at least $20 and 60 minutes
 //   • no reward for a session with your own inviter; one invite per email, ever
 //   • ambassador milestones: once each, only once the team approves the ambassador
 //   • spending / returning on a booking; cash-out for approved ambassadors, 7-day hold
@@ -38,6 +38,7 @@ const noRows = (r: { error: { message: string } | null; data: unknown[] | null }
   check(name, !!r.error || (r.data ?? []).length === 0, r.error?.message ?? `${(r.data ?? []).length} rows`);
 
 const created: string[] = [];
+const extensionBookings: string[] = [];
 /** A new account; `referralCode` is what they typed on the sign-up screen, which the app
  *  claims right after their first sign-in (lib/pendingInvite). */
 async function newUser(tag: string, referralCode?: string, email?: string): Promise<{ c: SupabaseClient; uid: string }> {
@@ -56,11 +57,12 @@ async function newUser(tag: string, referralCode?: string, email?: string): Prom
 const { data: sara } = await svc.from('users').select('id').eq('email', 'sara@crimson.ua.edu').single();
 const tutorId = sara!.id as string;
 
-async function completedBooking(studentId: string, status = 'completed'): Promise<string> {
+async function completedBooking(studentId: string, status = 'completed', price = 28, durationMinutes = 60): Promise<string> {
+  const platformFee = Math.round(price * 17.5) / 100;
   const { data, error } = await svc.from('bookings').insert({
     student_id: studentId, tutor_id: tutorId, subject: 'MGT 300',
     scheduled_at: new Date(Date.now() - 864e5).toISOString(),
-    duration_minutes: 60, price: 28, platform_fee: 4.9, tutor_payout_amount: 23.1,
+    duration_minutes: durationMinutes, price, platform_fee: platformFee, tutor_payout_amount: price - platformFee,
     status, session_type: 'in_person',
     cancellation_deadline: new Date(Date.now() - 2 * 864e5).toISOString(),
   }).select('id').single();
@@ -68,6 +70,25 @@ async function completedBooking(studentId: string, status = 'completed'): Promis
   return data.id as string;
 }
 const balance = async (c: SupabaseClient) => (await c.rpc('my_credit_balance')).data as number;
+
+async function extensionBooking(studentId: string, price: number, amountCents: number) {
+  const bookingId = await completedBooking(studentId, 'completed', price, 60);
+  extensionBookings.push(bookingId);
+  const { data, error } = await svc.from('session_extensions').insert({
+    booking_id: bookingId, minutes: 15, original_end: new Date().toISOString(),
+    amount_cents: amountCents, payout_cents: 0, status: 'approved',
+    stripe_payment_intent_id: `pi_verify_credits_${bookingId}`,
+  }).select('id').single();
+  if (error) throw error;
+  const settle = async (refundCents = 0, released = false) => {
+    const now = new Date().toISOString();
+    const { error: settleError } = await svc.from('session_extensions').update({
+      settled_at: now, refunded_cents: refundCents, hold_released_at: released ? now : null,
+    }).eq('id', data.id);
+    if (settleError) throw settleError;
+  };
+  return { bookingId, settle };
+}
 
 try {
   const inviter = await newUser('Inviter');
@@ -134,8 +155,14 @@ try {
   console.log('\n— earning —');
   const pendingB = await completedBooking(friend.uid, 'confirmed');
   check('a booking that is not completed earns nothing', (await svc.rpc('award_invite_rewards', { p_booking: pendingB })).data === 0);
+  const cheapB = await completedBooking(friend.uid, 'completed', 19.99, 60);
+  check('a completed 60-minute booking under $20 earns nothing', (await svc.rpc('award_invite_rewards', { p_booking: cheapB })).data === 0);
+  const shortB = await completedBooking(friend.uid, 'completed', 20, 59);
+  check('a completed $20 booking under 60 minutes earns nothing', (await svc.rpc('award_invite_rewards', { p_booking: shortB })).data === 0);
+  const freeB = await completedBooking(friend.uid, 'completed', 0, 60);
+  check('a completed free booking earns nothing', (await svc.rpc('award_invite_rewards', { p_booking: freeB })).data === 0);
   check('balance starts at $0', (await balance(inviter.c)) === 0);
-  const doneB = await completedBooking(friend.uid);
+  const doneB = await completedBooking(friend.uid, 'completed', 20, 60);
   check("friend's completed session awards 1 reward", (await svc.rpc('award_invite_rewards', { p_booking: doneB })).data === 1);
   check('…and the inviter has $5', (await balance(inviter.c)) === 500, String(await balance(inviter.c)));
   const doneB2 = await completedBooking(friend.uid);
@@ -147,6 +174,24 @@ try {
   const row = (invites.data ?? [])[0];
   check('my_invites shows the friend as completed, first name + initial', row?.completed === true && row?.display_name === 'Friend T.' && row?.reward_cents === 500, JSON.stringify(row ?? invites.error?.message));
   check("my_invites shows nothing to someone who invited no one", ((await stranger.c.rpc('my_invites')).data ?? []).length === 0);
+
+  const extInviter = await newUser('ExtInviter');
+  const extCode = (await extInviter.c.rpc('my_invite_code')).data as string;
+  const extFriend = await newUser('ExtFriend', extCode);
+  const ext = await extensionBooking(extFriend.uid, 15, 585);
+  check('an authorized but unsettled extension does not qualify', (await svc.rpc('award_invite_rewards', { p_booking: ext.bookingId })).data === 0);
+  const lowExt = await extensionBooking(extFriend.uid, 14.5, 566);
+  await lowExt.settle();
+  check('extension student fees do not count toward $20', (await balance(extInviter.c)) === 0);
+  const refundedExt = await extensionBooking(extFriend.uid, 15, 585);
+  await refundedExt.settle(100);
+  check('a partially refunded extension below $20 does not qualify', (await balance(extInviter.c)) === 0);
+  const releasedExt = await extensionBooking(extFriend.uid, 15, 585);
+  await releasedExt.settle(585, true);
+  check('a released extension hold does not qualify', (await balance(extInviter.c)) === 0);
+  await ext.settle();
+  check('settling an extension that brings the price to exactly $20 awards credit', (await balance(extInviter.c)) === 500);
+  check('retrying the extension booking does not award again', (await svc.rpc('award_invite_rewards', { p_booking: ext.bookingId })).data === 0);
 
   console.log('\n— self-dealing, re-signups, legacy —');
   const tutorInviter = await newUser('TutorInv');
@@ -341,6 +386,7 @@ try {
   check('balance drops by $20', (await balance(amb.c)) === before - 2000);
   noRows(await amb.c.from('credit_cashouts').update({ status: 'paid' }).eq('user_id', amb.uid).select(), 'ambassador cannot mark their own cash-out paid');
 } finally {
+  if (extensionBookings.length) await svc.from('session_extensions').delete().in('booking_id', extensionBookings);
   for (const id of created) {
     await svc.from('credit_ledger').delete().eq('user_id', id);
     await svc.from('bookings').delete().eq('student_id', id);

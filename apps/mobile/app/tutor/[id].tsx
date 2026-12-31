@@ -10,11 +10,13 @@ import { readPostAuthRoute } from '../../lib/postAuth';
 import { useApp } from '../../lib/store';
 import { tutorDeepLinkUrl } from '../../lib/tutorShare';
 import { loadSharedTutor, rememberSharedTutor } from '../../lib/tutorShareRoute';
+import { inviteCodeFromParam } from '../../lib/inviteClaim';
 
 type TutorResult = Awaited<ReturnType<typeof loadSharedTutor<TutorSummary>>>;
 
 export default function SharedTutorProfile() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, ref } = useLocalSearchParams<{ id?: string; ref?: string | string[] }>();
+  const inviteCode = inviteCodeFromParam(ref);
   const router = useRouter();
   const t = useTheme();
   const open = useAuthGateOpen();
@@ -51,7 +53,7 @@ export default function SharedTutorProfile() {
 
   const startAuth = (route: '/signin' | '/signup') => {
     if (id) rememberSharedTutor(id);
-    router.replace(route);
+    router.replace(inviteCode ? { pathname: route, params: { ref: inviteCode } } : route);
   };
   const data = result?.id === id ? result?.data : undefined;
   const status = !id ? 'missing' : data?.status;
@@ -83,7 +85,7 @@ export default function SharedTutorProfile() {
                 <Button label="Create account" kind="secondary" onPress={() => startAuth('/signup')} />
               </View>
               {Platform.OS === 'web' ? (
-                <Link href={tutorDeepLinkUrl(id)} style={{ color: t.accentText }}>Open in noot app</Link>
+                <Link href={tutorDeepLinkUrl(id, inviteCode)} style={{ color: t.accentText }}>Open in noot app</Link>
               ) : null}
             </>
           ) : status ? (

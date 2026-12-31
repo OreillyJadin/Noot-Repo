@@ -159,7 +159,9 @@ after the platform fee. Payments are processed by **Stripe**; we never receive o
 full card number.
 
 **Prices.** The price of a session is calculated and fixed **on our servers** from the tutor's
-published rate and the session length. The app cannot alter it.
+published rate and the session length. On paid bookings, students also pay a separate **17%
+service fee**, shown at checkout. That fee is not part of the tutor's earnings. The app cannot
+alter these amounts.
 
 **If you (the student) cancel:**
 
@@ -189,21 +191,21 @@ here removes any right you have to a chargeback through your card issuer.
 
 ## 11. Tutor payouts and our fee
 
-After a session is marked complete, the tutor's earnings are transferred to the Stripe account
-they connected under **Profile → Payout account**. Transfers typically arrive within a few
-business days; the timing is Stripe's, not ours.
+noot deducts a tutor platform fee from the session price (not from the amount including the
+student service fee), and the tutor receives the remainder:
 
-noot retains a platform fee of the session price, and the tutor receives the remainder:
-
-- **17.5%** if the tutor's grades are verified (the Verified badge), or
-- **32.5%** if they are not.
+- **17.5%** for courses with verified grades, or
+- **32.5%** for courses without verified grades, including courses the tutor is currently taking.
 
 The fee is fixed when the session is booked: a tutor who becomes verified after a booking is made
 is paid for that session at the rate in effect when it was booked. We will give notice in the app
 before changing these fees, and a change never applies to a session already booked.
 
-A tutor must have a working payout account connected before funds can be released. We will not
-capture a student's payment for a session we cannot pay out.
+When a paid session is settled as complete, we check the tutor's Stripe payout account before
+capturing the student's payment and initiating the transfer. Set up and maintain that account
+under **Profile → Payout account**. A transfer can still fail after the payment is captured; in
+that case we retry the payout. A transfer to Stripe does not mean funds have reached the tutor's
+bank account. Stripe's payout schedule determines when they arrive.
 
 ## 12. Your content
 

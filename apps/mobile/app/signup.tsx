@@ -8,7 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { Button, Field, useTheme } from '@noot/ui';
 import { api, auth } from '@noot/core';
@@ -19,6 +19,7 @@ import { DateOfBirthPicker } from '../lib/DateOfBirthPicker';
 import { isAdult, isValidDob } from '../lib/age';
 import { routeAfterAuth, ACCOUNT_UNAVAILABLE } from '../lib/postAuth';
 import { AuthNav } from '../lib/AuthNav';
+import { inviteCodeFromParam } from '../lib/inviteClaim';
 
 /** "Ada Lovelace" → ["Ada", "Lovelace"]; single word → first name only. */
 function splitName(full: string): { first: string; last: string } {
@@ -31,6 +32,8 @@ const OPEN_LINK_HERE = Platform.OS === 'web' ? 'Open the link in this browser' :
 export default function SignUp() {
   const t = useTheme();
   const router = useRouter();
+  const { ref } = useLocalSearchParams<{ ref?: string | string[] }>();
+  const linkedCode = inviteCodeFromParam(ref);
   const { setRole } = useApp();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -38,8 +41,10 @@ export default function SignUp() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(linkedCode);
   const [codeStatus, setCodeStatus] = useState<'idle' | 'checking' | 'ok' | 'missing'>('idle');
+
+  useEffect(() => setCode(linkedCode), [linkedCode]);
 
   // Check the invite code as they type (debounced), so a typo shows up before the account
   // exists rather than silently losing their friend the credit.
@@ -151,7 +156,7 @@ export default function SignUp() {
             <Button label={busy ? 'Sending…' : 'Send verification link'} disabled={busy} onPress={handleSend} />
             <Text style={[styles.hint, { color: t.text3 }]}>You&apos;ll set a password after verifying.</Text>
 
-            <Text onPress={() => router.replace('/signin')} style={[styles.link, { color: t.text2, marginTop: 6 }]}>
+            <Text onPress={() => router.replace(linkedCode ? { pathname: '/signin', params: { ref: linkedCode } } : '/signin')} style={[styles.link, { color: t.text2, marginTop: 6 }]}>
               Already have an account? <Text style={{ color: t.accentText, fontWeight: '700' }}>Sign in</Text>
             </Text>
           </>

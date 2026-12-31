@@ -197,7 +197,7 @@ export default function TB2() {
             <View style={styles.lockRow}>
               <Ic name="lock" size={13} color={t.text3} strokeWidth={1.8} />
               <Text style={{ fontSize: 12, color: t.text3 }}>
-                {f.gross === 0 ? 'Admin booking — nothing is charged and there is no payout for this session.' : 'Paid out to your Stripe account after the session.'}
+                {f.gross === 0 ? 'Admin booking — nothing is charged and there is no payout for this session.' : 'Sent to your connected Stripe account when the session is settled as complete. Bank deposit timing depends on Stripe.'}
               </Text>
             </View>
           </Card>

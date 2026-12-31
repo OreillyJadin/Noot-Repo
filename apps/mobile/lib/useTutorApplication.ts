@@ -33,6 +33,7 @@ export function useTutorApplication() {
           transcriptUploaded: app.transcriptUploaded,
           transcriptSkipped: app.transcriptSkipped,
           agreementSignedAt: app.agreementSignedAt,
+          agreementVersion: app.agreementVersion,
           payoutsEnabled: app.payoutsEnabled,
         })
       : null;

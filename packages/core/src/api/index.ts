@@ -1234,7 +1234,7 @@ export const api = {
         sb
           .from('tutor_profiles')
           .select(
-            'bio, approval_status, submitted_at, transcript_url, transcript_skipped, agreement_signed_at, agreement_signed_name, stripe_payouts_enabled, grades_verified_at',
+            'bio, approval_status, submitted_at, transcript_url, transcript_skipped, agreement_signed_at, agreement_signed_name, agreement_version, stripe_payouts_enabled, grades_verified_at',
           )
           .eq('user_id', uid)
           .maybeSingle(),
@@ -1255,6 +1255,7 @@ export const api = {
         transcriptSkipped: !!tp?.transcript_skipped,
         agreementSignedAt: tp?.agreement_signed_at ?? null,
         agreementSignedName: tp?.agreement_signed_name ?? null,
+        agreementVersion: tp?.agreement_version ?? null,
         payoutsEnabled: !!tp?.stripe_payouts_enabled,
         gradesVerified: tp?.grades_verified_at != null,
       };

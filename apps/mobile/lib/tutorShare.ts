@@ -2,16 +2,24 @@ import { create } from 'qrcode';
 
 const APP_URL = 'https://app.trynoot.com';
 
-export function tutorProfileUrl(tutorId: string): string {
-  return `${APP_URL}/tutor/${encodeURIComponent(tutorId)}`;
+function referralQuery(code?: string): string {
+  return code?.trim() ? `?ref=${encodeURIComponent(code.trim())}` : '';
 }
 
-export function tutorDeepLinkUrl(tutorId: string): string {
-  return `noot://tutor/${encodeURIComponent(tutorId)}`;
+export function referralSignupUrl(code: string): string {
+  return `${APP_URL}/signup${referralQuery(code)}`;
 }
 
-export function tutorShareMessage(name: string, tutorId: string): string {
-  return `Check out ${name} on noot: ${tutorProfileUrl(tutorId)}`;
+export function tutorProfileUrl(tutorId: string, code?: string): string {
+  return `${APP_URL}/tutor/${encodeURIComponent(tutorId)}${referralQuery(code)}`;
+}
+
+export function tutorDeepLinkUrl(tutorId: string, code?: string): string {
+  return `noot://tutor/${encodeURIComponent(tutorId)}${referralQuery(code)}`;
+}
+
+export function tutorShareMessage(name: string, tutorId: string, code?: string): string {
+  return `Check out ${name} on noot: ${tutorProfileUrl(tutorId, code)}`;
 }
 
 export function qrSvgPath(value: string): { size: number; path: string } {

@@ -13,6 +13,10 @@ export const PENDING_INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 const norm = (email: string) => email.trim().toLowerCase();
 
+export function inviteCodeFromParam(ref: string | string[] | undefined): string {
+  return typeof ref === 'string' ? ref.trim() : '';
+}
+
 export function makePending(code: string, email: string, now: number): PendingInvite {
   return { code: code.trim(), email: norm(email), savedAt: now };
 }

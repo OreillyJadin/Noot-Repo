@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { create } from 'qrcode';
-import { qrSvgPath, tutorDeepLinkUrl, tutorProfileUrl, tutorShareMessage } from '../lib/tutorShare.ts';
+import { qrSvgPath, referralSignupUrl, tutorDeepLinkUrl, tutorProfileUrl, tutorShareMessage } from '../lib/tutorShare.ts';
 import { decidePostAuthRoute, type AccountState } from '../lib/postAuthRoute.ts';
 import { clearSharedTutor, loadSharedTutor, rememberSharedTutor, takeSharedTutor, tutorIdFromInitialUrl } from '../lib/tutorShareRoute.ts';
 
@@ -25,6 +25,20 @@ test('the QR path matches the link’s QR matrix, leaving four clear modules on 
       assert.equal(dark.has(`${x + 4},${y + 4}`), Boolean(modules.get(y, x)));
     }
   }
+});
+
+test('tutor and signup shares carry exactly one encoded referral parameter', () => {
+  const id = 'tutor-123';
+  const code = ' NOOT+A&B ';
+  const tutorUrl = 'https://app.trynoot.com/tutor/tutor-123?ref=NOOT%2BA%26B';
+  assert.equal(tutorProfileUrl(id, code), tutorUrl);
+  assert.equal(tutorDeepLinkUrl(id, code), 'noot://tutor/tutor-123?ref=NOOT%2BA%26B');
+  assert.equal(tutorShareMessage('Sara N.', id, code), `Check out Sara N. on noot: ${tutorUrl}`);
+  assert.equal(referralSignupUrl(code), 'https://app.trynoot.com/signup?ref=NOOT%2BA%26B');
+  assert.equal(referralSignupUrl('  '), 'https://app.trynoot.com/signup');
+  assert.equal(tutorProfileUrl(id, ''), tutorProfileUrl(id));
+  assert.equal(tutorIdFromInitialUrl(tutorUrl), id);
+  assert.equal(tutorIdFromInitialUrl(tutorDeepLinkUrl(id, code)), id);
 });
 
 test('an empty or too-long payload cannot produce a QR path', () => {
