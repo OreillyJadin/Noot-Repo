@@ -103,6 +103,7 @@ export interface MyTutorProfile {
   transcriptSkipped: boolean;
   agreementSignedAt: Timestamp | null;
   agreementSignedName: string | null;
+  agreementVersion: string | null;
   /** Stripe Connect can pay this tutor out (cached by connect-status). */
   payoutsEnabled: boolean;
   /** An admin checked the transcript: Verified badge + the lower fee. */

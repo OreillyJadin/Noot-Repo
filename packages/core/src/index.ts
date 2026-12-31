@@ -24,6 +24,7 @@ export {
   STEP_REQUIREMENTS,
   REQUIREMENT_LABEL,
   AGREEMENT_VERSION,
+  currentAgreementSignedAt,
   type Requirement,
   type ApplicationFacts,
 } from './tutorApplication';

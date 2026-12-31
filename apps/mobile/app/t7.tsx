@@ -8,7 +8,7 @@ import { View, Text, Pressable, ScrollView, Alert, StyleSheet, type ViewStyle } 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Screen, Body, ActionBar, Button, Card, Field, Divider, Label, ProgressDots, H1, Sub, Ic, useTheme } from '@noot/ui';
-import { api, AGREEMENT_VERSION } from '@noot/core';
+import { api, AGREEMENT_VERSION, currentAgreementSignedAt } from '@noot/core';
 import { useMe, fullName } from '../lib/useMe';
 import { useTutorApplication } from '../lib/useTutorApplication';
 import { AGREEMENT_TITLE, AGREEMENT_SECTIONS, AGREEMENT_CHECKS } from '../lib/tutorAgreement';
@@ -65,7 +65,7 @@ export default function T7() {
     if (me && !prefilled) { setSignature(fullName(me, '')); setPrefilled(true); }
   }, [me, prefilled]);
 
-  const signedAt = app?.agreementSignedAt ?? null;
+  const signedAt = currentAgreementSignedAt(app);
   const allChecked = checks.every(Boolean);
   const canSign = allChecked && signature.trim().length > 0;
   const toggle = (i: number) => setChecks((c) => c.map((v, ci) => (ci === i ? !v : v)));

@@ -24,6 +24,7 @@ export interface ApplicationFacts {
   transcriptUploaded: boolean;
   transcriptSkipped: boolean;
   agreementSignedAt: string | null;
+  agreementVersion: string | null;
   payoutsEnabled: boolean;
 }
 
@@ -47,7 +48,7 @@ export function missingRequirements(f: ApplicationFacts): Requirement[] {
   if (f.courses.length === 0 || f.courses.some((c) => c.hourlyRate < MIN_HOURLY_RATE)) out.push('rates');
   if (f.availabilityCount === 0) out.push('availability');
   if (!f.transcriptUploaded && !f.transcriptSkipped) out.push('transcript');
-  if (!f.agreementSignedAt) out.push('agreement');
+  if (!currentAgreementSignedAt(f)) out.push('agreement');
   if (!f.payoutsEnabled) out.push('payouts');
   return out;
 }
@@ -80,3 +81,7 @@ export const REQUIREMENT_LABEL: Readonly<Record<Requirement, string>> = {
  * this when the real agreement replaces it, and tutors re-sign.
  */
 export const AGREEMENT_VERSION = '2026-09-23-placeholder-payout-v2';
+
+export function currentAgreementSignedAt(f: Pick<ApplicationFacts, 'agreementSignedAt' | 'agreementVersion'> | null): string | null {
+  return f?.agreementVersion === AGREEMENT_VERSION ? f.agreementSignedAt : null;
+}

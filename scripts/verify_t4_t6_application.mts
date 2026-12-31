@@ -97,6 +97,7 @@ try {
   await api.profile.updateAvailability([{ dayOfWeek: 3, startTime: '14:00', endTime: '17:00' }]);
   const signedAt = await api.profile.signAgreement('Quinn Park', 'test-v1');
   check('agreement signature is server-stamped', !Number.isNaN(Date.parse(signedAt)), signedAt);
+  check('the application returns the version that was signed', (await api.profile.getMyTutorProfile()).agreementVersion === 'test-v1');
   await svc.from('tutor_profiles').update({ stripe_payouts_enabled: true }).eq('user_id', uid); // what connect-status caches
   const lowRate = await rejects(() => api.profile.submitTutorApplication());
   check('DENY: no saved course rate still blocks submission', /application incomplete: courses, rates$/.test(lowRate), lowRate);
