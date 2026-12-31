@@ -56,7 +56,7 @@ export default function C4() {
   const rate = courseEntry?.[2] ?? 0;
   const lengthHours = (booking.lengthMin ?? 60) / 60;
   const gross = rate * lengthHours;
-  // Fee follows the course's verification status: 17.5% verified, 32.5% otherwise.
+  // Fee follows the course's verification status.
   const payout = payoutRecap({
     actualAmount: current?.data?.tutorPayoutAmount ?? booking.tutorPayoutAmount,
     estimatedAmount: courseEntry ? tutorPayoutFor(gross, gradesVerified && !courseEntry[4]) : undefined,

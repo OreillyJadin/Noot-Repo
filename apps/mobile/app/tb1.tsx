@@ -43,7 +43,7 @@ export default function TB1() {
   const tutor = booking.tutor; // no TUTORS[0] demo fallback — sessionFacts degrades safely.
   const student = useCounterpart(booking.studentId);
   const studentMeta = [student.year, student.major].filter(Boolean).join(' · ');
-  // Fee follows the course's verification status: 17.5% verified, 32.5% otherwise.
+  // Fee follows the course's verification status.
   const { gradesVerified } = useMe();
   if (!booking.scheduledAt) return <NoSession />;
   const f = sessionFacts(booking, booking.scheduledAt, tutor, gradesVerified);

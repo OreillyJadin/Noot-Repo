@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 // commitments are stated here rather than assumed.
 export default function Terms() {
   return (
-    <LegalPage title="Terms of Service" updated="11 August 2026">
+    <LegalPage title="Terms of Service" updated="31 December 2026">
       <P>
         These terms govern your use of noot. By creating an account you agree to them. If you do not
         agree, do not use noot.
@@ -43,7 +43,8 @@ export default function Terms() {
       <H2>Payments</H2>
       <UL>
         <li>Students pay through the app. Card processing is handled by Stripe.</li>
-        <li>noot takes a service fee from each completed session; the fee is shown before you pay.</li>
+        <li>Students pay a separate 17% service fee, shown at checkout.</li>
+        <li>noot deducts a tutor platform fee from the session price: 13% for courses with verified grades and 30% for other courses, including courses the tutor is currently taking. The rate is fixed when the session is booked.</li>
         <li>Cards are charged after completion, or when a cancellation or no-show makes an amount due. Tutor earnings are paid through Stripe, less the applicable platform fee.</li>
       </UL>
 

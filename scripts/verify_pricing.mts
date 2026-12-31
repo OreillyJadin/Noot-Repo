@@ -59,8 +59,8 @@ step(3, rate > 0, `tutor teaches ${courseCode} at $${rate}/hr → $${expectedPri
 // The tutor must be able to take charges, or every booking is correctly refused.
 await admin.from('tutor_profiles').update({ stripe_charges_enabled: true }).eq('user_id', tutor.userId)
 
-// The fee depends on whether an admin verified the tutor's grades (tracker T6): 32.5%
-// unverified, 17.5% verified. Start unverified; step 6b verifies and books again.
+// The fee depends on whether an admin verified the tutor's grades: 30%
+// unverified, 13% verified. Start unverified; step 6b verifies and books again.
 const { data: before } = await admin
   .from('tutor_profiles').select('grades_verified_at').eq('user_id', tutor.userId).maybeSingle()
 await admin.from('tutor_profiles').update({ grades_verified_at: null, grades_verified_by: null }).eq('user_id', tutor.userId)
@@ -113,9 +113,9 @@ try {
 // The stored row is what complete-session pays out from — check every money column.
 const { data: row } = await admin
   .from('bookings').select('price, student_fee, platform_fee, tutor_payout_amount, subject, status').eq('id', bookingId).maybeSingle()
-const { fee: expFee, payout: expPayout } = split(expectedPrice, 0.325)
+const { fee: expFee, payout: expPayout } = split(expectedPrice, 0.30)
 step(6, Number(row?.price) === expectedPrice && Number(row?.student_fee) === expectedFee && Number(row?.platform_fee) === expFee && Number(row?.tutor_payout_amount) === expPayout,
-  `UNVERIFIED tutor, stored row: price $${row?.price}, student fee $${row?.student_fee}, platform fee $${row?.platform_fee} (expect 32.5% = $${expFee}), payout $${row?.tutor_payout_amount} (expect $${expPayout})`)
+  `UNVERIFIED tutor, stored row: price $${row?.price}, student fee $${row?.student_fee}, platform fee $${row?.platform_fee} (expect 30% = $${expFee}), payout $${row?.tutor_payout_amount} (expect $${expPayout})`)
 step('6a', row?.status === 'pending', `new booking remains a request until tutor acceptance (status=${row?.status})`)
 const { data: attemptedUpdate, error: studentUpdateError } = await raw
   .from('bookings').update({ student_fee: 0 }).eq('id', bookingId).select('id, student_fee')
@@ -123,7 +123,7 @@ const { data: afterStudentUpdate } = await admin.from('bookings').select('studen
 step('6c', !studentUpdateError && (attemptedUpdate ?? []).length === 0 && Number(afterStudentUpdate?.student_fee) === expectedFee,
   `signed-in student update returned ${(attemptedUpdate ?? []).length} rows; stored fee remains $${afterStudentUpdate?.student_fee}`)
 
-// 6b) Same tutor once an admin has verified their grades → 17.5%, locked onto the new booking.
+// 6b) Same tutor once an admin has verified their grades → 13%, locked onto the new booking.
 await admin.from('tutor_profiles').update({ grades_verified_at: new Date().toISOString() }).eq('user_id', tutor.userId)
 {
   const at = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString() // its own slot: +3/+4/+5 are other steps'
@@ -138,9 +138,9 @@ await admin.from('tutor_profiles').update({ grades_verified_at: new Date().toISO
     })
     const { data: r2 } = await admin
       .from('bookings').select('platform_fee, tutor_payout_amount').eq('id', res.bookingId).maybeSingle()
-    const exp = split(expectedPrice, 0.175)
+    const exp = split(expectedPrice, 0.13)
     ok = Number(r2?.platform_fee) === exp.fee && Number(r2?.tutor_payout_amount) === exp.payout
-    detail = `VERIFIED tutor: fee $${r2?.platform_fee} (expect 17.5% = $${exp.fee}), payout $${r2?.tutor_payout_amount} (expect $${exp.payout})`
+    detail = `VERIFIED tutor: fee $${r2?.platform_fee} (expect 13% = $${exp.fee}), payout $${r2?.tutor_payout_amount} (expect $${exp.payout})`
     // The first booking keeps the rate it was made at.
     const { data: r1 } = await admin.from('bookings').select('platform_fee').eq('id', bookingId).maybeSingle()
     ok = ok && Number(r1?.platform_fee) === expFee

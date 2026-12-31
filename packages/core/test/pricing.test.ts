@@ -68,8 +68,8 @@ test('hourly take-home mirrors server fees for every verification/course combina
 });
 
 test('taking a course still uses the higher fee even when the tutor is verified', () => {
-  assert.deepEqual(tutorHourlyEstimate(28, true, false), { gross: 28, net: 23.1, feeRate: 0.175 });
-  assert.deepEqual(tutorHourlyEstimate(28, true, true), { gross: 28, net: 18.9, feeRate: 0.325 });
+  assert.deepEqual(tutorHourlyEstimate(28, true, false), { gross: 28, net: 24.36, feeRate: 0.13 });
+  assert.deepEqual(tutorHourlyEstimate(28, true, true), { gross: 28, net: 19.6, feeRate: 0.30 });
 });
 
 test('unset and invalid rates do not show misleading take-home estimates', () => {

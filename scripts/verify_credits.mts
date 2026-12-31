@@ -58,7 +58,7 @@ const { data: sara } = await svc.from('users').select('id').eq('email', 'sara@cr
 const tutorId = sara!.id as string;
 
 async function completedBooking(studentId: string, status = 'completed', price = 28, durationMinutes = 60): Promise<string> {
-  const platformFee = Math.round(price * 17.5) / 100;
+  const platformFee = Math.round(price * 13) / 100;
   const { data, error } = await svc.from('bookings').insert({
     student_id: studentId, tutor_id: tutorId, subject: 'MGT 300',
     scheduled_at: new Date(Date.now() - 864e5).toISOString(),
@@ -199,8 +199,8 @@ try {
   const buddy = await newUser('Buddy', tiCode);
   const { data: selfDeal } = await svc.from('bookings').insert({
     student_id: buddy.uid, tutor_id: tutorInviter.uid, subject: 'MGT 300',
-    scheduled_at: new Date(Date.now() - 864e5).toISOString(), duration_minutes: 60, price: 28, platform_fee: 4.9,
-    tutor_payout_amount: 23.1, status: 'completed', session_type: 'in_person', cancellation_deadline: new Date(Date.now() - 2 * 864e5).toISOString(),
+    scheduled_at: new Date(Date.now() - 864e5).toISOString(), duration_minutes: 60, price: 28, platform_fee: 3.64,
+    tutor_payout_amount: 24.36, status: 'completed', session_type: 'in_person', cancellation_deadline: new Date(Date.now() - 2 * 864e5).toISOString(),
   }).select('id').single();
   check('a session with the person who invited you earns them nothing', (await svc.rpc('award_invite_rewards', { p_booking: selfDeal!.id })).data === 0);
 
@@ -324,7 +324,7 @@ try {
   await svc.rpc('spend_credit', { p_user: inviter.uid, p_cents: 300, p_payment_intent: 'pi_unlinked' });
   const { data: unlinked } = await svc.from('bookings').insert({
     student_id: inviter.uid, tutor_id: tutorId, subject: 'MGT 300', scheduled_at: new Date(Date.now() + 864e5).toISOString(),
-    duration_minutes: 60, price: 28, platform_fee: 4.9, tutor_payout_amount: 23.1, credit_applied: 3, status: 'cancelled',
+    duration_minutes: 60, price: 28, platform_fee: 3.64, tutor_payout_amount: 24.36, credit_applied: 3, status: 'cancelled',
     session_type: 'in_person', cancellation_deadline: new Date().toISOString(), stripe_payment_intent_id: 'pi_unlinked',
   }).select('id').single();
   check('an unlinked spend is still returned on cancel', (await svc.rpc('return_booking_credit', { p_booking: unlinked!.id, p_percent: 100 })).data === 300);

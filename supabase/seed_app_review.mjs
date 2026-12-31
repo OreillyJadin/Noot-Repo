@@ -46,8 +46,9 @@ const APPLY = process.argv.includes('--apply');
  */
 const CONNECT_ACCOUNT = process.env.DEMO_CONNECT_ACCOUNT ?? null;
 
-/** Must match FEE_RATE in supabase/functions/_shared/booking.ts. */
-const FEE_RATE = 0.175;
+/** Must match supabase/functions/_shared/fees.ts. */
+const VERIFIED_FEE_RATE = 0.13;
+const UNVERIFIED_FEE_RATE = 0.30;
 const round2 = (n) => Math.round(n * 100) / 100;
 
 const admin = createClient(URL, SERVICE, { auth: { persistSession: false } });
@@ -102,18 +103,25 @@ const idFor = Object.fromEntries((users ?? []).map((u) => [u.email, u.id]));
 const missing = emails.filter((e) => !idFor[e]);
 if (missing.length) fail(`these demo accounts do not exist on this project: ${missing.join(', ')}`);
 
-// --- derive prices from the tutor's real rate for that course ---
+// --- derive prices and fees from the tutor's rate and grade verification ---
+const tutorIds = [...new Set(PLAN.map((b) => idFor[b.tutor]))];
+const { data: tutors, error: tutorErr } = await admin
+  .from('tutor_profiles').select('user_id, grades_verified_at').in('user_id', tutorIds);
+if (tutorErr) fail(`tutor lookup failed: ${tutorErr.message}`);
+const verifiedTutorIds = new Set(tutors.filter((t) => t.grades_verified_at != null).map((t) => t.user_id));
+
 const rows = [];
 for (const b of PLAN) {
   const tutorId = idFor[b.tutor];
   const { data: course, error } = await admin
-    .from('tutor_courses').select('hourly_rate')
+    .from('tutor_courses').select('hourly_rate, currently_taking')
     .eq('tutor_id', tutorId).eq('course_code', b.course).maybeSingle();
   if (error) fail(`rate lookup failed for ${b.tutor} / ${b.course}: ${error.message}`);
   if (!course) fail(`${b.tutor} does not teach ${b.course} — fix the plan or the tutor_courses row`);
 
   const price = round2((Number(course.hourly_rate) * b.minutes) / 60);
-  const platformFee = round2(price * FEE_RATE);
+  const verified = verifiedTutorIds.has(tutorId) && course.currently_taking !== true;
+  const platformFee = round2(price * (verified ? VERIFIED_FEE_RATE : UNVERIFIED_FEE_RATE));
   const scheduledAt = day(b.when);
   rows.push({
     booking: {

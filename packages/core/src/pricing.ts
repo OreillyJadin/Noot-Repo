@@ -1,8 +1,8 @@
 // What the app SHOWS about fees. Display only: the server computes every real amount
 // (supabase/functions/_shared/fees.ts), and these must match it. The tutor-side fee is
 // locked onto each booking (bookings.platform_fee / tutor_payout_amount).
-export const VERIFIED_FEE_RATE = 0.175;
-export const UNVERIFIED_FEE_RATE = 0.325;
+export const VERIFIED_FEE_RATE = 0.13;
+export const UNVERIFIED_FEE_RATE = 0.30;
 export const STUDENT_FEE_RATE = 0.17;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

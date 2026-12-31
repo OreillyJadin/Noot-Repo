@@ -58,7 +58,7 @@ test('an older or missing agreement version needs a current signature before con
   assert.equal(currentAgreementSignedAt(complete), complete.agreementSignedAt);
   assert.equal(currentAgreementSignedAt(null), null);
   assert.equal(currentAgreementSignedAt({ ...complete, agreementSignedAt: null }), null);
-  for (const agreementVersion of ['2026-09-23-placeholder', null]) {
+  for (const agreementVersion of ['2026-09-23-placeholder', '2026-09-23-placeholder-payout-v2', null]) {
     const app = { ...complete, agreementVersion };
     assert.equal(currentAgreementSignedAt(app), null);
     assert.deepEqual(missingRequirements(app), ['agreement']);
