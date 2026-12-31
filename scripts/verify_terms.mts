@@ -3,6 +3,7 @@
 // covers the column, the write path through @noot/core, and that it is self-only.
 //
 // Needs: supabase start && node supabase/seed_demo.mjs
+import { readFileSync } from 'node:fs'
 import { DEV_PASSWORD } from './_devPassword.mjs'
 import { initSupabase, api, auth } from '../packages/core/src/index.ts'
 import { createClient } from '@supabase/supabase-js'
@@ -11,7 +12,9 @@ const URL = 'http://127.0.0.1:54321'
 const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0'
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY ??
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU'
-const TERMS_VERSION = '2026-08-11'
+const legal = readFileSync(new globalThis.URL('../apps/mobile/lib/legal.ts', import.meta.url), 'utf8')
+const TERMS_VERSION = /export const TERMS_VERSION = ['"](\d{4}-\d{2}-\d{2})['"]/.exec(legal)?.[1]
+if (!TERMS_VERSION) throw new Error('Missing TERMS_VERSION in apps/mobile/lib/legal.ts')
 
 let pass = 0, fail = 0
 const step = (n: number | string, ok: boolean, msg: string) => {
