@@ -1,10 +1,21 @@
 // Run: pnpm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makePending, parsePending, pendingAction, isFinalRefusal, PENDING_INVITE_TTL_MS } from '../lib/inviteClaim.ts';
+import { inviteCodeFromParam, makePending, parsePending, pendingAction, isFinalRefusal, PENDING_INVITE_TTL_MS } from '../lib/inviteClaim.ts';
 
 const NOW = 1_800_000_000_000;
 const saved = makePending(' NOOT-ABC123 ', ' Ada@Crimson.UA.edu ', NOW);
+
+test('a linked invite prefill can be saved for the signup email only', () => {
+  const linkedCode = inviteCodeFromParam(' NOOT-ABC123 ');
+  const pending = makePending(linkedCode, 'new@crimson.ua.edu', NOW);
+  assert.equal(pending.code, 'NOOT-ABC123');
+  assert.equal(pendingAction(pending, 'new@crimson.ua.edu', NOW), 'claim');
+  assert.equal(pendingAction(pending, 'other@crimson.ua.edu', NOW), 'keep');
+  assert.equal(inviteCodeFromParam(undefined), '');
+  assert.equal(inviteCodeFromParam(' '), '');
+  assert.equal(inviteCodeFromParam(['FIRST', 'SECOND']), '');
+});
 
 test('a saved code round-trips through storage', () => {
   assert.deepEqual(parsePending(JSON.stringify(saved)), { code: 'NOOT-ABC123', email: 'ada@crimson.ua.edu', savedAt: NOW });

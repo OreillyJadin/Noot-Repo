@@ -5,7 +5,7 @@
 //   • invite codes: one per user, never client-chosen; claimed by the new account after it
 //     signs in, only an older account's code, never from the sign-up request's metadata
 //   • the ledger: no client writes, no reading anyone else's rows
-//   • earning: $5 to the inviter when the invitee completes a session, once
+//   • earning: $5 to the inviter after the invitee's first session of at least $20 and 60 minutes
 //   • no reward for a session with your own inviter; one invite per email, ever
 //   • ambassador milestones: once each, only once the team approves the ambassador
 //   • spending / returning on a booking; cash-out for approved ambassadors, 7-day hold
@@ -56,11 +56,12 @@ async function newUser(tag: string, referralCode?: string, email?: string): Prom
 const { data: sara } = await svc.from('users').select('id').eq('email', 'sara@crimson.ua.edu').single();
 const tutorId = sara!.id as string;
 
-async function completedBooking(studentId: string, status = 'completed'): Promise<string> {
+async function completedBooking(studentId: string, status = 'completed', price = 28, durationMinutes = 60): Promise<string> {
+  const platformFee = Math.round(price * 17.5) / 100;
   const { data, error } = await svc.from('bookings').insert({
     student_id: studentId, tutor_id: tutorId, subject: 'MGT 300',
     scheduled_at: new Date(Date.now() - 864e5).toISOString(),
-    duration_minutes: 60, price: 28, platform_fee: 4.9, tutor_payout_amount: 23.1,
+    duration_minutes: durationMinutes, price, platform_fee: platformFee, tutor_payout_amount: price - platformFee,
     status, session_type: 'in_person',
     cancellation_deadline: new Date(Date.now() - 2 * 864e5).toISOString(),
   }).select('id').single();
@@ -134,8 +135,14 @@ try {
   console.log('\n— earning —');
   const pendingB = await completedBooking(friend.uid, 'confirmed');
   check('a booking that is not completed earns nothing', (await svc.rpc('award_invite_rewards', { p_booking: pendingB })).data === 0);
+  const cheapB = await completedBooking(friend.uid, 'completed', 19.99, 60);
+  check('a completed 60-minute booking under $20 earns nothing', (await svc.rpc('award_invite_rewards', { p_booking: cheapB })).data === 0);
+  const shortB = await completedBooking(friend.uid, 'completed', 20, 59);
+  check('a completed $20 booking under 60 minutes earns nothing', (await svc.rpc('award_invite_rewards', { p_booking: shortB })).data === 0);
+  const freeB = await completedBooking(friend.uid, 'completed', 0, 60);
+  check('a completed free booking earns nothing', (await svc.rpc('award_invite_rewards', { p_booking: freeB })).data === 0);
   check('balance starts at $0', (await balance(inviter.c)) === 0);
-  const doneB = await completedBooking(friend.uid);
+  const doneB = await completedBooking(friend.uid, 'completed', 20, 60);
   check("friend's completed session awards 1 reward", (await svc.rpc('award_invite_rewards', { p_booking: doneB })).data === 1);
   check('…and the inviter has $5', (await balance(inviter.c)) === 500, String(await balance(inviter.c)));
   const doneB2 = await completedBooking(friend.uid);

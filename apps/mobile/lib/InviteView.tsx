@@ -3,20 +3,21 @@
 // and pull-to-refresh, and passes `reloadKey` to re-fetch.
 //
 // Everyone: your invite code, your Noot credit, and the people you invited with whether
-// they've completed a session yet ($5 credit each when they do — 0040).
+// they've completed a qualifying session yet ($5 credit each when they do).
 // Ambassadors also see their goals (ambassador_milestones) and cash-out, both of which only
 // pay once the team has approved them; credit earned in the last 7 days can't be cashed out.
 // Cash-outs are paid by Stripe transfer (0088), so an ambassador first sets up the same
 // payout account tutors have (lib/payoutSetup), and sees each request's status below.
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Pressable, Share, Alert, StyleSheet, useWindowDimensions, type TextStyle } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { View, Text, Pressable, Share, Alert, Platform, StyleSheet, useWindowDimensions, type TextStyle } from 'react-native';
 import { Card, Badge, Avatar, Ic, Eyebrow, Skeleton, EmptyState, useTheme, useLargeText, TEXT_CAPS, type IconName } from '@noot/ui';
 import { api, type Cashout, type Invite, type Milestone } from '@noot/core';
 import * as Clipboard from 'expo-clipboard';
+import Svg, { Path } from 'react-native-svg';
 import { useMe } from './useMe';
-import { SITE_URL } from './legal';
 import { errText } from './errText';
 import { openPayoutSetup } from './payoutSetup';
+import { qrSvgPath, referralSignupUrl } from './tutorShare';
 
 const CASHOUT_MIN_CENTS = 1000; // request_credit_cashout's minimum
 
@@ -51,8 +52,11 @@ export function InviteView({
       : <Eyebrow style={{ color: t.text3, ...style }}>{label}</Eyebrow>;
   const [codeWidth, setCodeWidth] = useState(0);
   const [copied, setCopied] = useState(false);
+  const [shareNotice, setShareNotice] = useState<string>();
   const { isAmbassador } = useMe();
   const [code, setCode] = useState<string | null>(null);
+  const inviteUrl = code ? referralSignupUrl(code) : undefined;
+  const qr = useMemo(() => inviteUrl ? qrSvgPath(inviteUrl) : null, [inviteUrl]);
   const [balance, setBalance] = useState<number | null>(null);
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [milestones, setMilestones] = useState<Milestone[]>([]);
@@ -94,10 +98,20 @@ export function InviteView({
   }, [reloadKey, bump, isAmbassador]);
 
   const share = async () => {
-    if (!code) return;
+    if (!inviteUrl) return;
+    setShareNotice(undefined);
+    if (Platform.OS === 'web' && typeof navigator.share !== 'function') {
+      try {
+        if (!await Clipboard.setStringAsync(inviteUrl)) throw new Error('Copy failed');
+        setShareNotice('Invite link copied. Send it to a friend to invite them.');
+      } catch {
+        setShareNotice('Could not copy your invite link. Share your invite code or QR code instead.');
+      }
+      return;
+    }
     try {
       const result = await Share.share({
-        message: `Join me on noot — book a tutor who already aced your course. Use my invite code ${code} when you sign up: ${SITE_URL}`,
+        message: `Join me on noot — book a tutor who already aced your course. Sign up with my invite code ${code}: ${inviteUrl}`,
       });
       if (result.action === Share.sharedAction) {
         void api.analytics.track('invite_shared', result.activityType ? { channel: result.activityType } : {});
@@ -189,7 +203,7 @@ export function InviteView({
               ? 'Their session was refunded'
               : invite.completed
                 ? 'Completed a session'
-                : 'Joined — your $5 comes after their first session'}
+                : 'Joined — waiting for a qualifying session'}
           </Text>
           {large ? <View style={{ flexDirection: 'row' }}>{badge}</View> : null}
         </View>
@@ -273,6 +287,13 @@ export function InviteView({
             <Text style={[styles.copyLabel, { color: code ? t.accentText : t.text3 }]}>{copied ? 'Copied' : 'Copy code'}</Text>
           </Pressable>
         </View>
+        {qr ? (
+          <View style={styles.inviteQr} accessible accessibilityLabel="QR code for your invite link">
+            <Svg width={qr.size * 4} height={qr.size * 4} viewBox={`0 0 ${qr.size} ${qr.size}`}>
+              <Path d={qr.path} fill="#111111" />
+            </Svg>
+          </View>
+        ) : null}
         <Pressable
           onPress={share}
           disabled={!code}
@@ -281,13 +302,14 @@ export function InviteView({
           <Ic name="send" size={18} color={code ? t.onAccent : t.text3} strokeWidth={1.9} />
           <Text style={[styles.shareLabel, { color: code ? t.onAccent : t.text3 }]}>Invite a friend</Text>
         </Pressable>
+        {shareNotice ? <Text accessibilityLiveRegion="polite" style={{ color: t.text2 }}>{shareNotice}</Text> : null}
       </Card>
 
       <Card flat style={{ ...styles.how, backgroundColor: t.surfaceAlt }}>
         {sectionLabel('How it works', { marginBottom: 12 })}
         {([
-          ['user', 'Your friend signs up and enters your code'],
-          ['cap', 'They complete a session on noot'],
+          ['user', 'Your friend uses your link, QR code, or invite code to sign up'],
+          ['cap', 'They complete a paid session of at least $20 and 60 minutes'],
           ['gift', 'You get $5 in Noot credit'],
         ] as [IconName, string][]).map(([ic, label]) => (
           <View key={label} style={styles.step}>
@@ -478,6 +500,7 @@ export function InviteView({
 }
 
 const styles = StyleSheet.create({
+  inviteQr: { alignSelf: 'center', backgroundColor: '#FFFFFF', borderRadius: 16, overflow: 'hidden' },
   balance: { borderRadius: 20, padding: 18 },
   balanceLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 1, opacity: 0.9 },
   balanceLabelGrouped: { fontSize: 14, fontWeight: '600', letterSpacing: 0 },

@@ -82,7 +82,7 @@ export default function AmbassadorHome() {
             <Ic name="gift" size={20} color={t.accent} strokeWidth={1.8} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.ctaTitle, { color: t.text }]}>Invite, earn, cash out</Text>
-              <Text style={[styles.ctaSub, { color: t.text2 }]}>$5 credit per friend who completes a session, plus goal bonuses</Text>
+              <Text style={[styles.ctaSub, { color: t.text2 }]}>$5 credit per qualifying invite, plus goal bonuses</Text>
             </View>
             <Ic name="chevR" size={17} color={t.accent} strokeWidth={2} />
           </Pressable>
@@ -125,7 +125,7 @@ export default function AmbassadorHome() {
                   <View style={{ flex: 1, minWidth: 0, gap: large ? 6 : 0 }}>
                     <Text style={[styles.name, { color: t.text }]}>{i.name}</Text>
                     <Text style={[styles.roleSub, { color: t.text3 }]}>
-                      {i.reversed ? 'Session refunded' : i.completed ? 'Completed a session' : 'Waiting for their first session'}
+                      {i.reversed ? 'Session refunded' : i.completed ? 'Completed a qualifying session' : 'Waiting for a qualifying session'}
                     </Text>
                     {large ? <View style={{ flexDirection: 'row' }}>{badge}</View> : null}
                   </View>

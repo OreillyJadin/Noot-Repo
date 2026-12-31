@@ -3,6 +3,7 @@ import { Alert, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text,
 import * as Clipboard from 'expo-clipboard';
 import Svg, { Path } from 'react-native-svg';
 import { Avatar, Button, H2, Ic, useTheme } from '@noot/ui';
+import { api } from '@noot/core';
 import { qrSvgPath, tutorProfileUrl, tutorShareMessage } from './tutorShare';
 
 type TutorShareModalProps = {
@@ -13,22 +14,33 @@ type TutorShareModalProps = {
 
 export function TutorShareModal({ visible, onClose, tutor }: TutorShareModalProps) {
   const t = useTheme();
-  const url = tutorProfileUrl(tutor.id);
-  const qr = useMemo(() => (visible ? qrSvgPath(url) : null), [url, visible]);
+  const [code, setCode] = useState<string>();
+  const url = code ? tutorProfileUrl(tutor.id, code) : undefined;
+  const qr = useMemo(() => (visible && url ? qrSvgPath(url) : null), [url, visible]);
   const qrPixels = qr ? qr.size * Math.floor(200 / qr.size) : 0;
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
   }, []);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    api.credits.myCode()
+      .then((value) => { if (active) setCode(value || ''); })
+      .catch(() => { if (active) setCode(''); });
+    return () => { active = false; };
+  }, [visible]);
 
   const close = () => {
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
     setCopied(false);
+    setCode(undefined);
     onClose();
   };
 
   const copyLink = async () => {
+    if (!url) return;
     try {
       if (!await Clipboard.setStringAsync(url)) throw new Error('Copy failed');
       setCopied(true);
@@ -40,7 +52,8 @@ export function TutorShareModal({ visible, onClose, tutor }: TutorShareModalProp
   };
 
   const shareLink = async () => {
-    const message = tutorShareMessage(tutor.name, tutor.id);
+    if (!url) return;
+    const message = tutorShareMessage(tutor.name, tutor.id, code);
     if (Platform.OS === 'web') {
       try {
         if (typeof navigator.share === 'function') {
@@ -79,10 +92,12 @@ export function TutorShareModal({ visible, onClose, tutor }: TutorShareModalProp
                 </Svg>
               </View>
             ) : null}
-            <Text selectable style={[styles.center, { color: t.text2 }]}>{url}</Text>
+            <Text selectable={!!url} style={[styles.center, { color: t.text2 }]}>
+              {url ?? (code === '' ? 'Could not load your invite link. Close and try again.' : 'Loading your invite link…')}
+            </Text>
             <View style={styles.actions}>
-              <Button label="Share link" onPress={shareLink} />
-              <Button label={copied ? 'Copied' : 'Copy link'} kind="secondary" onPress={copyLink} />
+              <Button label="Share link" onPress={shareLink} disabled={!url} />
+              <Button label={copied ? 'Copied' : 'Copy link'} kind="secondary" onPress={copyLink} disabled={!url} />
             </View>
           </ScrollView>
         </View>

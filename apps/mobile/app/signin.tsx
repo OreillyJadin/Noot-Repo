@@ -6,12 +6,13 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Link, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Field, useTheme } from '@noot/ui';
 import { auth } from '@noot/core';
 import { useApp } from '../lib/store';
 import { routeAfterAuth, ACCOUNT_UNAVAILABLE } from '../lib/postAuth';
 import { AuthNav } from '../lib/AuthNav';
+import { inviteCodeFromParam } from '../lib/inviteClaim';
 import {
   getBiometricCapability,
   getSavedBiometricEmail,
@@ -22,6 +23,8 @@ import {
 export default function SignIn() {
   const t = useTheme();
   const router = useRouter();
+  const { ref } = useLocalSearchParams<{ ref?: string | string[] }>();
+  const linkedCode = inviteCodeFromParam(ref);
   const { setRole } = useApp();
 
   const [email, setEmail] = useState('');
@@ -133,7 +136,7 @@ export default function SignIn() {
           </>
         ) : null}
 
-        <Link href="/signup" replace asChild>
+        <Link href={linkedCode ? { pathname: '/signup', params: { ref: linkedCode } } : '/signup'} replace asChild>
           <Pressable style={styles.linkTarget}>
             <Text style={[styles.link, { color: t.text2 }]}>New here? <Text style={{ color: t.accentText, fontWeight: '700' }}>Create account</Text></Text>
           </Pressable>
