@@ -18,7 +18,7 @@ export const AGREEMENT_SECTIONS: readonly { heading: string; body: string }[] = 
     heading: '2. Payments and fees',
     body:
       'Students pay a separate 17% service fee at checkout. Noot deducts your platform fee from the session price: ' +
-      '17.5% for courses with verified grades and 32.5% for other courses, including those you are currently taking. ' +
+      '13% for courses with verified grades and 30% for other courses, including those you are currently taking. ' +
       'The rate is fixed when the session is booked. You can see the booking payout before accepting. ' +
       'When a paid session is settled as complete, Noot checks your Stripe payout account before capturing payment ' +
       'and transferring your share. If the transfer fails after capture, Noot retries it. Bank deposit timing depends on Stripe.',

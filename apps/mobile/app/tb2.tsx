@@ -86,7 +86,7 @@ export default function TB2() {
     booking.rescheduleProposedBy === meId;
   const tutor = booking.tutor;
   if (!tutor || !booking.scheduledAt) return <NoSession />;
-  // Fee follows the course's verification status: 17.5% verified, 32.5% otherwise.
+  // Fee follows the course's verification status.
   const currentQuote = quote?.id === bookingId ? quote?.data : undefined;
   const f = sessionFacts(booking, booking.scheduledAt, tutor, gradesVerified, currentQuote ?? undefined);
 

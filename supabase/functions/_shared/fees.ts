@@ -6,9 +6,9 @@
 // verified between booking and completion keeps the rate the booking was made at.
 
 /** Grades verified by an admin (the Verified badge). */
-export const VERIFIED_FEE_RATE = 0.175;
-/** No verified transcript — 15 percentage points more (D5, decided 2026-09-23). */
-export const UNVERIFIED_FEE_RATE = 0.325;
+export const VERIFIED_FEE_RATE = 0.13;
+/** Courses without verified grades, including currently-taking courses. */
+export const UNVERIFIED_FEE_RATE = 0.30;
 export const STUDENT_FEE_RATE = 0.17;
 
 export function feeRateFor(gradesVerified: boolean): number {

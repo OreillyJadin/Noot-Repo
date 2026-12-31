@@ -8,7 +8,7 @@
 //   • decision: 'approved' | 'rejected' — the application. Only a SUBMITTED application
 //     (submitted_at set, 0038) can be decided; a draft is still being filled in.
 //   • verifyGrades: true — an admin checked the transcript. Sets grades_verified_at/_by,
-//     which is the Verified badge and the 17.5% (vs 32.5%) fee. Needs an uploaded transcript.
+//     which is the Verified badge and the lower fee on verified courses. Needs an uploaded transcript.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { requireActiveUser, requireAdmin } from '../_shared/auth.ts';
 import { logAdminAction } from '../_shared/audit.ts';

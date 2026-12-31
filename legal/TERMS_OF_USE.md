@@ -1,6 +1,6 @@
 # noot — Terms of Use
 
-**Effective date: 15 December 2026**
+**Effective date: 31 December 2026**
 
 > **This file is the source of truth for the published Terms of Use.** It exists in the repo so
 > the terms can be reviewed in a diff and so `TERMS_VERSION` in `apps/mobile/lib/legal.ts` has
@@ -194,8 +194,8 @@ here removes any right you have to a chargeback through your card issuer.
 noot deducts a tutor platform fee from the session price (not from the amount including the
 student service fee), and the tutor receives the remainder:
 
-- **17.5%** for courses with verified grades, or
-- **32.5%** for courses without verified grades, including courses the tutor is currently taking.
+- **13%** for courses with verified grades, or
+- **30%** for courses without verified grades, including courses the tutor is currently taking.
 
 The fee is fixed when the session is booked: a tutor who becomes verified after a booking is made
 is paid for that session at the rate in effect when it was booked. We will give notice in the app

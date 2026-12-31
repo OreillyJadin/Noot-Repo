@@ -353,8 +353,8 @@ try {
     );
   };
 
-  await bookAndCheckFee(feeTakingCourse.courseCode, feeSlots[0]!, 0.325, 'currently-taking course');
-  await bookAndCheckFee(feeGradedCourse.courseCode, feeSlots[1]!, 0.175, 'graded course');
+  await bookAndCheckFee(feeTakingCourse.courseCode, feeSlots[0]!, 0.30, 'currently-taking course');
+  await bookAndCheckFee(feeGradedCourse.courseCode, feeSlots[1]!, 0.13, 'graded course');
 } finally {
   await auth.signOut().catch(() => {});
   for (const id of paymentIntentIds) {

@@ -80,7 +80,7 @@ export const REQUIREMENT_LABEL: Readonly<Record<Requirement, string>> = {
  * signature always points at the exact text signed. PLACEHOLDER text is in use (D6); bump
  * this when the real agreement replaces it, and tutors re-sign.
  */
-export const AGREEMENT_VERSION = '2026-09-23-placeholder-payout-v2';
+export const AGREEMENT_VERSION = '2026-12-31-placeholder-fees-v3';
 
 export function currentAgreementSignedAt(f: Pick<ApplicationFacts, 'agreementSignedAt' | 'agreementVersion'> | null): string | null {
   return f?.agreementVersion === AGREEMENT_VERSION ? f.agreementSignedAt : null;
